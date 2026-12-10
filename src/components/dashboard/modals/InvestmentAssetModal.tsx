@@ -1,11 +1,9 @@
 "use client";
 
-import { useState, useRef, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { useState, useRef } from "react";
 import { InvestmentAsset, BondCoupon } from "@/types/finance";
 import { parseFlexibleNumber } from "@/lib/normalize";
-
-const emptySubscribe = () => () => {};
+import { ModalShell } from "@/components/ui/ModalShell";
 import {
   parseDateInputToIso,
   formatIsoToDisplayDate,
@@ -31,11 +29,6 @@ export function InvestmentAssetModal({
   onRefresh,
   onUpsertOptimistic,
 }: InvestmentAssetModalProps) {
-  const mounted = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
   const hiddenDatePickerRef = useRef<HTMLInputElement>(null);
 
   const isEditing = Boolean(asset);
@@ -95,7 +88,7 @@ export function InvestmentAssetModal({
     }
   }
 
-  if (!mounted || !isOpen) return null;
+  if (!isOpen) return null;
 
   const handleSaveAsset = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -204,60 +197,61 @@ export function InvestmentAssetModal({
     }
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
+  return (
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel={isEditing ? "Редагувати актив" : "Додати інвестиційний актив"}
+      containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      panelClassName="relative z-10 flex max-h-[90dvh] min-h-0 w-full max-w-md flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-950 shadow-2xl duration-200 sm:max-h-[85vh] sm:rounded-3xl"
+    >
+      <InvestmentAssetModalHeader isEditing={isEditing} onClose={onClose} />
 
-      <div className="relative z-10 flex max-h-[90dvh] min-h-0 w-full max-w-md flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-950 shadow-2xl duration-200 sm:max-h-[85vh] sm:rounded-3xl">
-        <InvestmentAssetModalHeader isEditing={isEditing} onClose={onClose} />
+      <form
+        onSubmit={handleSaveAsset}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <div className="flex-1 [scrollbar-width:thin] space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
+          {formError && (
+            <p className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-2.5 text-xs text-rose-400">
+              {formError}
+            </p>
+          )}
 
-        <form
-          onSubmit={handleSaveAsset}
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        >
-          <div className="flex-1 [scrollbar-width:thin] space-y-4 overflow-y-auto overscroll-contain px-6 py-4">
-            {formError && (
-              <p className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-2.5 text-xs text-rose-400">
-                {formError}
-              </p>
-            )}
-
-            <InvestmentAssetFormFields
-              name={name}
-              setName={setName}
-              assetType={assetType}
-              setAssetType={setAssetType}
-              currency={currency}
-              setCurrency={setCurrency}
-              invested={invested}
-              setInvested={setInvested}
-              currentVal={currentVal}
-              setCurrentVal={setCurrentVal}
-              yieldPct={yieldPct}
-              setYieldPct={setYieldPct}
-              maturityDateInput={maturityDateInput}
-              setMaturityDateInput={setMaturityDateInput}
-              notes={notes}
-              setNotes={setNotes}
-              clearError={() => setFormError("")}
-              hiddenDatePickerRef={hiddenDatePickerRef}
-              quantity={quantity}
-              setQuantity={setQuantity}
-              couponAmount={couponAmount}
-              setCouponAmount={setCouponAmount}
-              coupons={coupons}
-              setCoupons={setCoupons}
-            />
-          </div>
-
-          <InvestmentAssetModalFooter
-            onClose={onClose}
-            isSubmitting={isSubmitting}
-            isEditing={isEditing}
+          <InvestmentAssetFormFields
+            name={name}
+            setName={setName}
+            assetType={assetType}
+            setAssetType={setAssetType}
+            currency={currency}
+            setCurrency={setCurrency}
+            invested={invested}
+            setInvested={setInvested}
+            currentVal={currentVal}
+            setCurrentVal={setCurrentVal}
+            yieldPct={yieldPct}
+            setYieldPct={setYieldPct}
+            maturityDateInput={maturityDateInput}
+            setMaturityDateInput={setMaturityDateInput}
+            notes={notes}
+            setNotes={setNotes}
+            clearError={() => setFormError("")}
+            hiddenDatePickerRef={hiddenDatePickerRef}
+            quantity={quantity}
+            setQuantity={setQuantity}
+            couponAmount={couponAmount}
+            setCouponAmount={setCouponAmount}
+            coupons={coupons}
+            setCoupons={setCoupons}
           />
-        </form>
-      </div>
-    </div>,
-    document.body
+        </div>
+
+        <InvestmentAssetModalFooter
+          onClose={onClose}
+          isSubmitting={isSubmitting}
+          isEditing={isEditing}
+        />
+      </form>
+    </ModalShell>
   );
 }

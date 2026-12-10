@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Transaction, TransactionReceiptMetadata } from "@/types/finance";
+import { ModalShell } from "@/components/ui/ModalShell";
 import { triggerHaptic } from "@/lib/haptics";
 import { toast } from "sonner";
 import {
@@ -255,75 +256,73 @@ export function TransactionActionSheet({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      {/* Клік по підкладці закриває шторку */}
-      <div className="fixed inset-0" onClick={onClose} />
+    <ModalShell
+      isOpen={Boolean(transaction)}
+      onClose={onClose}
+      ariaLabel={`Редагування транзакції: ${transaction.merchant_raw}`}
+      containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      panelClassName="relative z-10 flex max-h-[88vh] min-h-0 w-full max-w-lg flex-col overscroll-contain rounded-t-[28px] border border-zinc-800/80 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:p-6 sm:pb-6"
+    >
+      <ActionSheetHeader transaction={transaction} onClose={onClose} />
 
-      {/* Шторка (Bottom Sheet) для iPhone / Центрована картка для десктопу */}
-      <div className="relative z-10 flex max-h-[88vh] min-h-0 w-full max-w-lg flex-col overscroll-contain rounded-t-[28px] border border-zinc-800/80 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[90vh] sm:rounded-3xl sm:p-6 sm:pb-6">
-        <ActionSheetHeader transaction={transaction} onClose={onClose} />
+      {/* Скрол-зона вмісту форми з ізольованим overscroll */}
+      <div className="min-h-0 flex-1 [scrollbar-width:thin] space-y-4 overflow-y-auto overscroll-contain pr-1">
+        <ActionSheetMerchantSection
+          cleanTitleInput={cleanTitleInput}
+          onChangeTitle={setCleanTitleInput}
+          isTitleModified={isTitleModified}
+          onSaveTitle={() => handleSave(selectedCategory)}
+          isSubmitting={isSubmitting}
+          saveAsRule={saveAsRule}
+          onToggleSaveAsRule={setSaveAsRule}
+        />
 
-        {/* Скрол-зона вмісту форми з ізольованим overscroll */}
-        <div className="min-h-0 flex-1 [scrollbar-width:thin] space-y-4 overflow-y-auto overscroll-contain pr-1">
-          <ActionSheetMerchantSection
-            cleanTitleInput={cleanTitleInput}
-            onChangeTitle={setCleanTitleInput}
-            isTitleModified={isTitleModified}
-            onSaveTitle={() => handleSave(selectedCategory)}
-            isSubmitting={isSubmitting}
-            saveAsRule={saveAsRule}
-            onToggleSaveAsRule={setSaveAsRule}
-          />
+        <ActionSheetAmortizationSection
+          amount={Number(transaction.amount)}
+          isEmergency={isEmergency}
+          onToggleEmergency={setIsEmergency}
+          amortizationMonths={amortizationMonths}
+          onChangeAmortization={setAmortizationMonths}
+        />
 
-          <ActionSheetAmortizationSection
-            amount={Number(transaction.amount)}
-            isEmergency={isEmergency}
-            onToggleEmergency={setIsEmergency}
-            amortizationMonths={amortizationMonths}
-            onChangeAmortization={setAmortizationMonths}
-          />
+        <ActionSheetCategoryPicker
+          selectedCategory={selectedCategory}
+          onSelectCategory={handleCategorySelect}
+          isSubmitting={isSubmitting}
+        />
 
-          <ActionSheetCategoryPicker
-            selectedCategory={selectedCategory}
-            onSelectCategory={handleCategorySelect}
-            isSubmitting={isSubmitting}
-          />
+        <ActionSheetCommentSection
+          commentInput={commentInput}
+          currentTags={currentTags}
+          onChangeComment={handleCommentChange}
+          onRemoveTag={handleRemoveTag}
+          onOpenTagProject={(tag) => {
+            onClose();
+            onOpenTagProject?.(tag);
+          }}
+        />
 
-          <ActionSheetCommentSection
-            commentInput={commentInput}
-            currentTags={currentTags}
-            onChangeComment={handleCommentChange}
-            onRemoveTag={handleRemoveTag}
-            onOpenTagProject={(tag) => {
-              onClose();
-              onOpenTagProject?.(tag);
-            }}
-          />
+        <ActionSheetReceiptSection
+          transactionId={transaction.id}
+          currentReceipt={currentReceipt}
+          onReceiptChange={setCurrentReceipt}
+          onReceiptUpdated={onReceiptUpdated}
+        />
 
-          <ActionSheetReceiptSection
-            transactionId={transaction.id}
-            currentReceipt={currentReceipt}
-            onReceiptChange={setCurrentReceipt}
-            onReceiptUpdated={onReceiptUpdated}
-          />
-
-          <ActionSheetFooterActions
-            isDirty={isDirty}
-            isSubmitting={isSubmitting}
-            onSave={() => handleSave(selectedCategory)}
-            canSplit={Boolean(
-              onOpenSplit && !transaction.parent_transaction_id
-            )}
-            onSplit={() => {
-              onOpenSplit?.(transaction);
-              onClose();
-            }}
-            isConfirmingDelete={isConfirmingDelete}
-            onConfirmDeleteChange={setIsConfirmingDelete}
-            onDelete={() => onDelete(transaction.id)}
-          />
-        </div>
+        <ActionSheetFooterActions
+          isDirty={isDirty}
+          isSubmitting={isSubmitting}
+          onSave={() => handleSave(selectedCategory)}
+          canSplit={Boolean(onOpenSplit && !transaction.parent_transaction_id)}
+          onSplit={() => {
+            onOpenSplit?.(transaction);
+            onClose();
+          }}
+          isConfirmingDelete={isConfirmingDelete}
+          onConfirmDeleteChange={setIsConfirmingDelete}
+          onDelete={() => onDelete(transaction.id)}
+        />
       </div>
-    </div>
+    </ModalShell>
   );
 }

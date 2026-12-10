@@ -10,6 +10,7 @@ import {
 } from "@/components/bank-statement/types";
 import { StatementDropzoneView } from "@/components/bank-statement/StatementDropzoneView";
 import { ReceiptVerificationView } from "@/components/bank-statement/ReceiptVerificationView";
+import { ModalShell } from "@/components/ui/ModalShell";
 
 export interface BankStatementModalProps {
   isOpen: boolean;
@@ -50,20 +51,6 @@ export function BankStatementModal({
     setIsLoading(false);
     onClose();
   }, [onClose]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleCloseModal();
-    };
-    if (isOpen) {
-      window.addEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "hidden";
-    }
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "unset";
-    };
-  }, [isOpen, handleCloseModal]);
 
   const processFile = useCallback(
     async (file: File) => {
@@ -232,73 +219,73 @@ export function BankStatementModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      {/* Підкладка для закриття кліком */}
-      <div
-        className="fixed inset-0"
-        onClick={handleCloseModal}
-        aria-hidden="true"
-      />
+    <ModalShell
+      isOpen={isOpen}
+      onClose={handleCloseModal}
+      ariaLabel={
+        parsedReceipt
+          ? "Підтвердження квитанції"
+          : "Імпорт виписки або квитанції"
+      }
+      containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      panelClassName="relative z-10 flex max-h-[92vh] min-h-0 w-full max-w-lg flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:rounded-3xl sm:p-6 sm:pb-6"
+    >
+      {/* Grabber Bar для iOS */}
+      <div className="mx-auto mb-3 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/50 sm:hidden" />
 
-      {/* Адаптивна шторка для iPhone / Центрована картка для десктопу */}
-      <div className="relative z-10 flex max-h-[92vh] min-h-0 w-full max-w-lg flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:rounded-3xl sm:p-6 sm:pb-6">
-        {/* Grabber Bar для iOS */}
-        <div className="mx-auto mb-3 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/50 sm:hidden" />
-
-        {/* Заголовок модалки */}
-        <div className="mb-4 flex items-center justify-between border-b border-zinc-800/80 pb-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
-              {parsedReceipt ? (
-                <FileText size={16} />
-              ) : (
-                <FileSpreadsheet size={16} />
-              )}
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white">
-                {parsedReceipt
-                  ? "Підтвердження квитанції"
-                  : "Імпорт виписки або квитанції"}
-              </h3>
-              <p className="text-[11px] text-zinc-400">
-                {parsedReceipt
-                  ? `${parsedReceipt.fileMeta.fileName} (${formatFileSize(parsedReceipt.fileMeta.fileSize)})`
-                  : "Підтримуються виписки (.xlsx, .xls, .csv) та квитанції чи фото чеків (.pdf, .png, .jpg, .webp)"}
-              </p>
-            </div>
+      {/* Заголовок модалки */}
+      <div className="mb-4 flex items-center justify-between border-b border-zinc-800/80 pb-3.5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
+            {parsedReceipt ? (
+              <FileText size={16} />
+            ) : (
+              <FileSpreadsheet size={16} />
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={handleCloseModal}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
-          >
-            <X size={16} />
-          </button>
+          <div>
+            <h3 className="text-base font-bold text-white">
+              {parsedReceipt
+                ? "Підтвердження квитанції"
+                : "Імпорт виписки або квитанції"}
+            </h3>
+            <p className="text-[11px] text-zinc-400">
+              {parsedReceipt
+                ? `${parsedReceipt.fileMeta.fileName} (${formatFileSize(parsedReceipt.fileMeta.fileSize)})`
+                : "Підтримуються виписки (.xlsx, .xls, .csv) та квитанції чи фото чеків (.pdf, .png, .jpg, .webp)"}
+            </p>
+          </div>
         </div>
 
-        {/* Тіло модалки: перегляд розпізнаної квитанції або вибір файлу */}
-        {parsedReceipt ? (
-          <ReceiptVerificationView
-            parsedReceipt={parsedReceipt}
-            investments={investments}
-            onResetFile={() => setParsedReceipt(null)}
-            onClose={handleCloseModal}
-            onSuccess={onSuccess}
-            onInvestmentsChange={onInvestmentsChange}
-          />
-        ) : (
-          <StatementDropzoneView
-            initialType={initialType}
-            isLoading={isLoading}
-            loadingText={loadingText}
-            status={status}
-            fileInputRef={fileInputRef}
-            onFileSelected={handleFileUpload}
-          />
-        )}
+        <button
+          type="button"
+          onClick={handleCloseModal}
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
+        >
+          <X size={16} />
+        </button>
       </div>
-    </div>
+
+      {/* Тіло модалки: перегляд розпізнаної квитанції або вибір файлу */}
+      {parsedReceipt ? (
+        <ReceiptVerificationView
+          parsedReceipt={parsedReceipt}
+          investments={investments}
+          onResetFile={() => setParsedReceipt(null)}
+          onClose={handleCloseModal}
+          onSuccess={onSuccess}
+          onInvestmentsChange={onInvestmentsChange}
+        />
+      ) : (
+        <StatementDropzoneView
+          initialType={initialType}
+          isLoading={isLoading}
+          loadingText={loadingText}
+          status={status}
+          fileInputRef={fileInputRef}
+          onFileSelected={handleFileUpload}
+        />
+      )}
+    </ModalShell>
   );
 }

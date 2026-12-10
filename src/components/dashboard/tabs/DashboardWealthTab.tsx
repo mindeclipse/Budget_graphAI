@@ -18,6 +18,7 @@ import {
 } from "@/types/finance";
 
 import { ChartSkeleton } from "@/components/ui/ChartSkeleton";
+import { ModalShell } from "@/components/ui/ModalShell";
 
 const CapitalHistoryCard = dynamic(
   () =>
@@ -168,42 +169,40 @@ export function DashboardWealthTab({
       />
 
       {/* Модальне вікно для Окупності речей (Cost-per-Use) */}
-      {(isCostPerUseModalOpen || prefillCostPerUse) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div
-            className="fixed inset-0"
+      <ModalShell
+        isOpen={Boolean(isCostPerUseModalOpen || prefillCostPerUse)}
+        onClose={() => {
+          setIsCostPerUseModalOpen(false);
+          setPrefillCostPerUse(null);
+        }}
+        ariaLabel="Трекер окупності речей"
+        containerClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        panelClassName="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-900 p-2 shadow-2xl"
+      >
+        <div className="flex justify-end pt-2 pr-3">
+          <button
+            type="button"
             onClick={() => {
               setIsCostPerUseModalOpen(false);
               setPrefillCostPerUse(null);
             }}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-900 p-2 shadow-2xl">
-            <div className="flex justify-end pt-2 pr-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsCostPerUseModalOpen(false);
-                  setPrefillCostPerUse(null);
-                }}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <CostPerUseCard
-              items={costPerUseItems}
-              totalMoneySaved={costPerUseSavedAmount}
-              onRefresh={onRefreshWealth}
-              prefillItem={prefillCostPerUse}
-              onClearPrefill={() => setPrefillCostPerUse(null)}
-              onAddOptimistic={onAddCostPerUseOptimistic}
-              onIncrementOptimistic={onIncrementCostPerUseOptimistic}
-              onDeleteOptimistic={onDeleteCostPerUseOptimistic}
-            />
-          </div>
+            aria-label="Закрити"
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
-      )}
+        <CostPerUseCard
+          items={costPerUseItems}
+          totalMoneySaved={costPerUseSavedAmount}
+          onRefresh={onRefreshWealth}
+          prefillItem={prefillCostPerUse}
+          onClearPrefill={() => setPrefillCostPerUse(null)}
+          onAddOptimistic={onAddCostPerUseOptimistic}
+          onIncrementOptimistic={onIncrementCostPerUseOptimistic}
+          onDeleteOptimistic={onDeleteCostPerUseOptimistic}
+        />
+      </ModalShell>
     </div>
   );
 }

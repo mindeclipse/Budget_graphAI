@@ -13,6 +13,7 @@ import {
   RuleForm,
   RuleListItem,
 } from "./merchant-rules";
+import { ModalShell } from "@/components/ui/ModalShell";
 
 export type { MerchantRulesModalProps } from "./merchant-rules";
 
@@ -143,145 +144,142 @@ export function MerchantRulesModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      {/* Підкладка */}
-      <div
-        className="fixed inset-0"
-        onClick={() => {
-          triggerHaptic("light");
-          onClose();
-        }}
-      />
+    <ModalShell
+      isOpen={isOpen}
+      onClose={() => {
+        triggerHaptic("light");
+        onClose();
+      }}
+      ariaLabel="Правила мерчантів"
+      containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      panelClassName="relative z-10 flex max-h-[88vh] min-h-0 w-full max-w-xl flex-col overscroll-contain rounded-t-[28px] border border-zinc-800/80 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:rounded-3xl sm:p-6 sm:pb-6"
+    >
+      {/* Grabber Bar */}
+      <div className="mx-auto mb-3.5 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/50 sm:hidden" />
 
-      {/* Модальне вікно */}
-      <div className="relative z-10 flex max-h-[88vh] min-h-0 w-full max-w-xl flex-col overscroll-contain rounded-t-[28px] border border-zinc-800/80 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:rounded-3xl sm:p-6 sm:pb-6">
-        {/* Grabber Bar */}
-        <div className="mx-auto mb-3.5 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/50 sm:hidden" />
-
-        {/* Шапка */}
-        <div className="mb-3.5 flex items-center justify-between border-b border-zinc-800/80 pb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-400">
-              <SlidersHorizontal size={18} />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white">
-                Правила мерчантів
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Автокатегоризація та охайні назви
-              </p>
-            </div>
+      {/* Шапка */}
+      <div className="mb-3.5 flex items-center justify-between border-b border-zinc-800/80 pb-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-400">
+            <SlidersHorizontal size={18} />
           </div>
-          <button
-            onClick={() => {
-              triggerHaptic("light");
-              onClose();
-            }}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Панель пошуку та кнопка створення нового правила */}
-        <div className="mb-3 flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search
-              size={14}
-              className="absolute top-1/2 left-3 -translate-y-1/2 text-zinc-500"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Пошук серед правил..."
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 py-2 pr-3 pl-9 text-base text-white placeholder-zinc-500 focus:border-zinc-700 focus:outline-none sm:text-xs"
-            />
+          <div>
+            <h3 className="text-base font-bold text-white">
+              Правила мерчантів
+            </h3>
+            <p className="text-xs text-zinc-400">
+              Автокатегоризація та охайні назви
+            </p>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic("selection");
-              if (isFormOpen) {
-                resetForm();
-              } else {
-                setIsFormOpen(true);
-              }
-            }}
-            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-800 active:scale-95"
-          >
-            {isFormOpen ? (
-              <>
-                <X size={14} /> Скасувати
-              </>
-            ) : (
-              <>
-                <Plus size={14} className="text-sky-400" /> Додати
-              </>
-            )}
-          </button>
         </div>
-
-        {/* Форма додавання/редагування */}
-        {isFormOpen && (
-          <RuleForm
-            pattern={pattern}
-            normalizedName={normalizedName}
-            categoryName={categoryName}
-            editingPattern={editingPattern}
-            isPending={saveMutation.isPending}
-            onPatternChange={setPattern}
-            onNormalizedNameChange={setNormalizedName}
-            onCategoryNameChange={setCategoryName}
-            onSubmit={handleSubmit}
-            onCancel={resetForm}
-          />
-        )}
-
-        {/* Список правил */}
-        <div className="min-h-0 flex-1 [scrollbar-width:thin] space-y-2 overflow-y-auto overscroll-contain pr-1">
-          {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-12 text-zinc-500">
-              <Loader2 size={24} className="animate-spin" />
-              <p className="mt-2 text-xs">Завантаження правил...</p>
-            </div>
-          ) : filteredRules.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center text-zinc-500">
-              <Tag size={32} className="mb-2 text-zinc-600" />
-              <p className="text-sm font-medium text-zinc-300">
-                {search ? "Нічого не знайдено" : "Правил ще немає"}
-              </p>
-              <p className="mt-1 text-xs text-zinc-500">
-                {search
-                  ? "Спробуйте інший запит"
-                  : "Додайте перше правило для автоматичної категоризації"}
-              </p>
-            </div>
-          ) : (
-            filteredRules.map((rule) => (
-              <RuleListItem
-                key={rule.pattern}
-                rule={rule}
-                isDeleting={deleteMutation.isPending}
-                onEdit={handleStartEdit}
-                onDelete={(pat) => deleteMutation.mutate(pat)}
-              />
-            ))
-          )}
-        </div>
-
-        {/* Футер із загальною кількістю */}
-        <div className="mt-3 flex shrink-0 items-center justify-between border-t border-zinc-800/80 pt-2.5 text-xs text-zinc-500">
-          <span>
-            Всього правил: <b>{rules.length}</b>
-          </span>
-          <span className="text-[11px] text-zinc-500">
-            Працюють автоматично при додаванні витрат
-          </span>
-        </div>
+        <button
+          onClick={() => {
+            triggerHaptic("light");
+            onClose();
+          }}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
+        >
+          <X size={18} />
+        </button>
       </div>
-    </div>
+
+      {/* Панель пошуку та кнопка створення нового правила */}
+      <div className="mb-3 flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search
+            size={14}
+            className="absolute top-1/2 left-3 -translate-y-1/2 text-zinc-500"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Пошук серед правил..."
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 py-2 pr-3 pl-9 text-base text-white placeholder-zinc-500 focus:border-zinc-700 focus:outline-none sm:text-xs"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic("selection");
+            if (isFormOpen) {
+              resetForm();
+            } else {
+              setIsFormOpen(true);
+            }
+          }}
+          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-800 active:scale-95"
+        >
+          {isFormOpen ? (
+            <>
+              <X size={14} /> Скасувати
+            </>
+          ) : (
+            <>
+              <Plus size={14} className="text-sky-400" /> Додати
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Форма додавання/редагування */}
+      {isFormOpen && (
+        <RuleForm
+          pattern={pattern}
+          normalizedName={normalizedName}
+          categoryName={categoryName}
+          editingPattern={editingPattern}
+          isPending={saveMutation.isPending}
+          onPatternChange={setPattern}
+          onNormalizedNameChange={setNormalizedName}
+          onCategoryNameChange={setCategoryName}
+          onSubmit={handleSubmit}
+          onCancel={resetForm}
+        />
+      )}
+
+      {/* Список правил */}
+      <div className="min-h-0 flex-1 [scrollbar-width:thin] space-y-2 overflow-y-auto overscroll-contain pr-1">
+        {isLoading ? (
+          <div className="flex flex-col items-center justify-center py-12 text-zinc-500">
+            <Loader2 size={24} className="animate-spin" />
+            <p className="mt-2 text-xs">Завантаження правил...</p>
+          </div>
+        ) : filteredRules.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center text-zinc-500">
+            <Tag size={32} className="mb-2 text-zinc-600" />
+            <p className="text-sm font-medium text-zinc-300">
+              {search ? "Нічого не знайдено" : "Правил ще немає"}
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              {search
+                ? "Спробуйте інший запит"
+                : "Додайте перше правило для автоматичної категоризації"}
+            </p>
+          </div>
+        ) : (
+          filteredRules.map((rule) => (
+            <RuleListItem
+              key={rule.pattern}
+              rule={rule}
+              isDeleting={deleteMutation.isPending}
+              onEdit={handleStartEdit}
+              onDelete={(pat) => deleteMutation.mutate(pat)}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Футер із загальною кількістю */}
+      <div className="mt-3 flex shrink-0 items-center justify-between border-t border-zinc-800/80 pt-2.5 text-xs text-zinc-500">
+        <span>
+          Всього правил: <b>{rules.length}</b>
+        </span>
+        <span className="text-[11px] text-zinc-500">
+          Працюють автоматично при додаванні витрат
+        </span>
+      </div>
+    </ModalShell>
   );
 }
