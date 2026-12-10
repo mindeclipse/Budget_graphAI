@@ -1,21 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { Toaster } from "sonner";
 import "./globals.css";
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin", "cyrillic"],
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin", "cyrillic"],
-  display: "swap",
-});
 
 const appUrl =
   process.env.APP_URL ||
@@ -84,10 +71,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="uk"
-      className={`${inter.variable} ${jetbrainsMono.variable} bg-zinc-950`}
-    >
+    <html lang="uk" className="bg-zinc-950">
       <body className="bg-zinc-950 font-sans text-zinc-100 antialiased">
         <ServiceWorkerRegister />
         <Providers>{children}</Providers>
