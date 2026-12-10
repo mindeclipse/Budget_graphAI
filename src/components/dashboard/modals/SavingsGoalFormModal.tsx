@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { X, Loader2, CheckCircle2, Plus } from "lucide-react";
 import { SavingsGoal } from "@/types/finance";
 import { parseFlexibleNumber } from "@/lib/normalize";
+
+const emptySubscribe = () => () => {};
 
 export interface SavingsGoalFormModalProps {
   isOpen: boolean;
@@ -21,7 +23,11 @@ export function SavingsGoalFormModal({
   onRefresh,
   onUpsertOptimistic,
 }: SavingsGoalFormModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const isEditing = Boolean(goal);
 
   const [name, setName] = useState("");
@@ -32,28 +38,32 @@ export function SavingsGoalFormModal({
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const resetKey = isOpen ? (goal?.id ?? "new") : null;
+  const [prevResetKey, setPrevResetKey] = useState<string | number | null>(
+    null
+  );
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    if (goal) {
-      setName(goal.name);
-      setTarget(goal.target_amount ? String(goal.target_amount) : "");
-      setCurrent(String(goal.current_amount || 0));
-      setCurrency(goal.currency || "UAH");
-      setTargetDate(goal.target_date ? goal.target_date.substring(0, 10) : "");
-    } else {
-      setName("");
-      setTarget("");
-      setCurrent("");
-      setCurrency("UAH");
-      setTargetDate("");
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (isOpen) {
+      if (goal) {
+        setName(goal.name);
+        setTarget(goal.target_amount ? String(goal.target_amount) : "");
+        setCurrent(String(goal.current_amount || 0));
+        setCurrency(goal.currency || "UAH");
+        setTargetDate(
+          goal.target_date ? goal.target_date.substring(0, 10) : ""
+        );
+      } else {
+        setName("");
+        setTarget("");
+        setCurrent("");
+        setCurrency("UAH");
+        setTargetDate("");
+      }
+      setError("");
     }
-    setError("");
-  }, [isOpen, goal]);
+  }
 
   if (!mounted || !isOpen) return null;
 

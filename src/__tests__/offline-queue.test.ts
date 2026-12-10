@@ -21,14 +21,15 @@ const localStorageMock = {
   },
 };
 
-const listeners: Record<string, Function[]> = {};
+type MockEventHandler = (ev: any) => void;
+const listeners: Record<string, MockEventHandler[]> = {};
 const windowMock = {
   localStorage: localStorageMock,
-  addEventListener: (event: string, cb: Function) => {
+  addEventListener: (event: string, cb: MockEventHandler) => {
     listeners[event] = listeners[event] || [];
     listeners[event].push(cb);
   },
-  removeEventListener: (event: string, cb: Function) => {
+  removeEventListener: (event: string, cb: MockEventHandler) => {
     listeners[event] = (listeners[event] || []).filter((fn) => fn !== cb);
   },
   dispatchEvent: (ev: any) => {

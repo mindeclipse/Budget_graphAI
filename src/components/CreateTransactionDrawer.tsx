@@ -55,6 +55,27 @@ export function CreateTransactionDrawer({
   const [isEmergency, setIsEmergency] = useState(false);
   const [amortizationMonths, setAmortizationMonths] = useState(1);
 
+  const resetKey = isOpen
+    ? `${initialType ?? "expense"}|${initialCategory ?? ""}|${initialMerchant ?? ""}`
+    : null;
+  const [prevResetKey, setPrevResetKey] = useState<string | null>(null);
+
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (resetKey !== null) {
+      const startingType = initialType || "expense";
+      setTransactionType(startingType);
+      setCategory(
+        initialCategory ||
+          (startingType === "income" ? "Інвестиції" : "Продукти")
+      );
+      setMerchant(initialMerchant || "");
+      setDate(new Date().toISOString().split("T")[0]);
+      setIsEmergency(false);
+      setAmortizationMonths(1);
+    }
+  }
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -62,26 +83,12 @@ export function CreateTransactionDrawer({
     if (isOpen) {
       window.addEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "hidden";
-
-      const startingType = initialType || "expense";
-      setTransactionType(startingType);
-
-      if (initialCategory) {
-        setCategory(initialCategory);
-      } else {
-        setCategory(startingType === "income" ? "Інвестиції" : "Продукти");
-      }
-
-      setMerchant(initialMerchant || "");
-      setDate(new Date().toISOString().split("T")[0]);
-      setIsEmergency(false);
-      setAmortizationMonths(1);
     }
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "unset";
     };
-  }, [isOpen, onClose, initialType, initialCategory, initialMerchant]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 

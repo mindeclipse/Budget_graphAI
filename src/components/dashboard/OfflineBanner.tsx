@@ -1,8 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { WifiOff, RefreshCw, CloudAlert } from "lucide-react";
 import { getOfflineQueue } from "@/lib/offline-queue";
+
+const subscribeOnline = (callback: () => void) => {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+};
+
+const subscribeOfflineQueue = (callback: () => void) => {
+  window.addEventListener("offline_queue_changed", callback);
+  return () => {
+    window.removeEventListener("offline_queue_changed", callback);
+  };
+};
 
 interface OfflineBannerProps {
   onSync?: () => Promise<void> | void;
@@ -13,33 +29,16 @@ export function OfflineBanner({
   onSync,
   isSyncing = false,
 }: OfflineBannerProps) {
-  const [isOnline, setIsOnline] = useState<boolean>(true);
-  const [queueCount, setQueueCount] = useState<number>(0);
-
-  useEffect(() => {
-    // Початковий стан
-    if (typeof window !== "undefined") {
-      setIsOnline(navigator.onLine);
-      setQueueCount(getOfflineQueue().length);
-    }
-
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-    const handleQueueChange = (e: Event) => {
-      const customEvent = e as CustomEvent<{ count: number }>;
-      setQueueCount(customEvent.detail?.count ?? getOfflineQueue().length);
-    };
-
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    window.addEventListener("offline_queue_changed", handleQueueChange);
-
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-      window.removeEventListener("offline_queue_changed", handleQueueChange);
-    };
-  }, []);
+  const isOnline = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true
+  );
+  const queueCount = useSyncExternalStore(
+    subscribeOfflineQueue,
+    () => getOfflineQueue().length,
+    () => 0
+  );
 
   // Якщо онлайн і немає транзакцій у черзі — банер не показуємо
   if (isOnline && queueCount === 0) {

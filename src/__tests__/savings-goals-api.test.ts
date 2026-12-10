@@ -16,10 +16,7 @@ vi.mock("@/lib/session", () => ({
 
 // Mock Supabase
 const mockSelect = vi.fn();
-const mockOrder = vi.fn();
-const mockInsert = vi.fn();
 const mockUpdate = vi.fn();
-const mockDelete = vi.fn();
 const mockEq = vi.fn();
 const mockSingle = vi.fn();
 const mockFrom = vi.fn();
@@ -30,7 +27,7 @@ vi.mock("@/lib/supabase-admin", () => ({
   }),
 }));
 
-import { GET, POST, PATCH, PUT, DELETE } from "@/app/api/savings-goals/route";
+import { PATCH, PUT } from "@/app/api/savings-goals/route";
 
 describe("/api/savings-goals API Route", () => {
   beforeEach(() => {

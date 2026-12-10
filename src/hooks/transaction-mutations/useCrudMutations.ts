@@ -119,7 +119,7 @@ export function useCrudMutations() {
           throw new Error(err.error || "Не вдалося створити транзакцію");
         }
         return res.json();
-      } catch (err) {
+      } catch {
         // Fallback в офлайн-чергу у випадку збою мережі
         const tempId = -Date.now();
         const queuedTx: Transaction = {

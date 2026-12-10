@@ -49,12 +49,15 @@ export function TransactionsList({
 }: TransactionsListProps) {
   const INITIAL_BATCH_SIZE = 40;
   const [visibleCount, setVisibleCount] = useState(INITIAL_BATCH_SIZE);
+  const filterKey = `${searchQuery}|${activeTag ?? ""}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   // Скидаємо кількість показаних при зміні фільтрів
-  useEffect(() => {
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
     setVisibleCount(INITIAL_BATCH_SIZE);
-  }, [searchQuery, activeTag]);
+  }
 
   // Плавне фонове підвантаження порціями (Infinite Scroll) через IntersectionObserver
   useEffect(() => {

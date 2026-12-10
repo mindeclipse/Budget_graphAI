@@ -22,17 +22,6 @@ describe("Native iOS Swipe Gestures Physics & Logic", () => {
     created_at: "2026-09-14T12:00:00Z",
   };
 
-  const mockTxIncome: Transaction = {
-    id: 2,
-    merchant_raw: "Зарплата",
-    amount: 45000,
-    currency: "UAH",
-    category_name: "Зарплата/ФОП",
-    source: "manual",
-    type: "income",
-    created_at: "2026-09-14T10:00:00Z",
-  };
-
   beforeEach(() => {
     vi.clearAllMocks();
   });

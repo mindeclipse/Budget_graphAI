@@ -15,15 +15,16 @@ const eslintConfig = defineConfig([
   ]),
   {
     rules: {
-      // Поступове посилення: warning до завершення рефакторингу у Фазах 3-4
+      // Строгий контроль якості коду, хуків та React Compiler
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": [
-        "warn",
+        "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
-      "@typescript-eslint/no-unsafe-function-type": "warn",
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/preserve-manual-memoization": "warn",
+      "@typescript-eslint/no-unsafe-function-type": "error",
+      "react-hooks/set-state-in-effect": "error",
+      "react-hooks/preserve-manual-memoization": "error",
+      "react-hooks/exhaustive-deps": "error",
       // Українська типографіка активно використовує апострофи у JSX-тексті
       "react/no-unescaped-entities": "off",
     },

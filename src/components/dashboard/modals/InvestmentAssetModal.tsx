@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { InvestmentAsset, BondCoupon } from "@/types/finance";
 import { parseFlexibleNumber } from "@/lib/normalize";
+
+const emptySubscribe = () => () => {};
 import {
   parseDateInputToIso,
   formatIsoToDisplayDate,
@@ -29,7 +31,11 @@ export function InvestmentAssetModal({
   onRefresh,
   onUpsertOptimistic,
 }: InvestmentAssetModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const hiddenDatePickerRef = useRef<HTMLInputElement>(null);
 
   const isEditing = Boolean(asset);
@@ -50,42 +56,44 @@ export function InvestmentAssetModal({
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const resetKey = isOpen ? (asset?.id ?? "new") : null;
+  const [prevResetKey, setPrevResetKey] = useState<string | number | null>(
+    null
+  );
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    if (asset) {
-      setName(asset.asset_name || "");
-      setAssetType(asset.asset_type || "bonds");
-      setInvested(String(asset.invested_amount || ""));
-      setCurrentVal(String(asset.current_value || ""));
-      setCurrency(asset.currency || "UAH");
-      setYieldPct(asset.yield_percent ? String(asset.yield_percent) : "");
-      setMaturityDateInput(formatIsoToDisplayDate(asset.maturity_date));
-      setNotes(asset.notes || "");
-      setQuantity(asset.quantity ? String(asset.quantity) : "");
-      setCouponAmount(asset.coupon_amount ? String(asset.coupon_amount) : "");
-      setCoupons(Array.isArray(asset.coupons) ? asset.coupons : []);
-      setIsArchived(Boolean(asset.is_archived));
-    } else {
-      setName("");
-      setAssetType("bonds");
-      setInvested("");
-      setCurrentVal("");
-      setCurrency("UAH");
-      setYieldPct("");
-      setMaturityDateInput("");
-      setNotes("");
-      setQuantity("");
-      setCouponAmount("");
-      setCoupons([]);
-      setIsArchived(false);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (isOpen) {
+      if (asset) {
+        setName(asset.asset_name || "");
+        setAssetType(asset.asset_type || "bonds");
+        setInvested(String(asset.invested_amount || ""));
+        setCurrentVal(String(asset.current_value || ""));
+        setCurrency(asset.currency || "UAH");
+        setYieldPct(asset.yield_percent ? String(asset.yield_percent) : "");
+        setMaturityDateInput(formatIsoToDisplayDate(asset.maturity_date));
+        setNotes(asset.notes || "");
+        setQuantity(asset.quantity ? String(asset.quantity) : "");
+        setCouponAmount(asset.coupon_amount ? String(asset.coupon_amount) : "");
+        setCoupons(Array.isArray(asset.coupons) ? asset.coupons : []);
+        setIsArchived(Boolean(asset.is_archived));
+      } else {
+        setName("");
+        setAssetType("bonds");
+        setInvested("");
+        setCurrentVal("");
+        setCurrency("UAH");
+        setYieldPct("");
+        setMaturityDateInput("");
+        setNotes("");
+        setQuantity("");
+        setCouponAmount("");
+        setCoupons([]);
+        setIsArchived(false);
+      }
+      setFormError("");
     }
-    setFormError("");
-  }, [isOpen, asset]);
+  }
 
   if (!mounted || !isOpen) return null;
 

@@ -1,9 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
-  openShareTargetDb,
   storeSharedReceipt,
   consumeSharedReceipt,
-  DB_NAME,
   STORE_NAME,
 } from "@/lib/share-target/db";
 import { POST, GET } from "@/app/share-target/route";
@@ -22,9 +20,9 @@ describe("Web Share Target API & Storage", () => {
         contains: (name: string) => name === STORE_NAME,
       },
       createObjectStore: vi.fn(),
-      transaction: (storeNames: string[], mode: string) => {
+      transaction: (_storeNames: string[], _mode: string) => {
         const tx = {
-          objectStore: (name: string) => ({
+          objectStore: (_name: string) => ({
             add: (record: any) => {
               const id = autoId++;
               mockStore.set(id, { ...record, id });
@@ -62,7 +60,7 @@ describe("Web Share Target API & Storage", () => {
     };
 
     const fakeIndexedDb = {
-      open: (name: string, version: number) => {
+      open: (_name: string, _version: number) => {
         const req: any = {
           result: fakeDb,
           onupgradeneeded: null,

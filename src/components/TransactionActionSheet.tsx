@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Transaction, TransactionReceiptMetadata } from "@/types/finance";
 import { triggerHaptic } from "@/lib/haptics";
 import { toast } from "sonner";
@@ -71,7 +71,12 @@ export function TransactionActionSheet({
   const [currentReceipt, setCurrentReceipt] =
     useState<TransactionReceiptMetadata | null>(null);
 
-  useEffect(() => {
+  const [prevTransaction, setPrevTransaction] = useState<Transaction | null>(
+    null
+  );
+
+  if (transaction !== prevTransaction) {
+    setPrevTransaction(transaction);
     if (transaction) {
       setCleanTitleInput(transaction.merchant_raw || "");
       setSelectedCategory(transaction.category_name || "");
@@ -104,7 +109,7 @@ export function TransactionActionSheet({
       setAmortizationMonths(amortInit);
       setInitialAmortizationMonths(amortInit);
     }
-  }, [transaction]);
+  }
 
   if (!transaction) return null;
 

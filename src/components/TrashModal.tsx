@@ -25,11 +25,7 @@ export function TrashModal({ isOpen, onClose }: TrashModalProps) {
   const [confirmClear, setConfirmClear] = useState(false);
 
   // Отримання списку транзакцій у кошику
-  const {
-    data: trashItems = [],
-    isLoading,
-    isRefetching,
-  } = useQuery<Transaction[]>({
+  const { data: trashItems = [], isLoading } = useQuery<Transaction[]>({
     queryKey: ["trash"],
     queryFn: async () => {
       const res = await fetch("/api/transactions?trash=true&limit=100");

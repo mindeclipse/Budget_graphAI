@@ -15,7 +15,7 @@ import { handleTextMessage } from "./handlers/text-expense-handler";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   return NextResponse.json({ status: "Telegram Webhook Active" });
 }
 

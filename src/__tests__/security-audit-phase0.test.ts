@@ -30,6 +30,7 @@ import {
   clearOfflineQueue,
 } from "@/lib/offline-queue";
 import { NextRequest } from "next/server";
+import { proxy } from "@/proxy";
 
 describe("Phase 0 Security & Reliability Regressions", () => {
   it("C-01: WebAuthn challenge token MUST NOT validate as a session token", async () => {
@@ -45,8 +46,19 @@ describe("Phase 0 Security & Reliability Regressions", () => {
   it("H-03: Revoked session token is rejected immediately", async () => {
     const token = await createSessionToken("owner");
     expect((await verifySessionToken(token)).valid).toBe(true);
-    revokeSessionToken(token);
+    await revokeSessionToken(token);
     expect((await verifySessionToken(token)).valid).toBe(false);
+  });
+
+  it("PWA Share Target: POST /share-target is not blocked by CSRF check on cross-site OS share", async () => {
+    const req = new NextRequest("https://app.example/share-target", {
+      method: "POST",
+      headers: {
+        "sec-fetch-site": "cross-site",
+      },
+    });
+    const res = await proxy(req);
+    expect(res.status).not.toBe(403);
   });
 
   it("H-03: Session signing in production fails closed without SESSION_SECRET/APP_API_SECRET even if APP_ACCESS_PIN is set", async () => {

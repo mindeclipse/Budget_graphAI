@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { X, Loader2, CheckCircle2 } from "lucide-react";
 import { SavingsGoal } from "@/types/finance";
+
+const emptySubscribe = () => () => {};
 
 export interface SavingsDepositModalProps {
   goal: SavingsGoal | null;
@@ -18,13 +20,13 @@ export function SavingsDepositModal({
   onRefresh,
   onDepositOptimistic,
 }: SavingsDepositModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [depositAmount, setDepositAmount] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (!mounted || !goal) return null;
 

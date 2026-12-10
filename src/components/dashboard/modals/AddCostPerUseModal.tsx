@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { TrendingDown, X, Loader2 } from "lucide-react";
 import { CostPerUseItem } from "@/types/finance";
+
+const emptySubscribe = () => () => {};
 
 interface AddCostPerUseModalProps {
   isOpen: boolean;
@@ -20,7 +22,11 @@ export function AddCostPerUseModal({
   prefillItem = null,
   onAddOptimistic,
 }: AddCostPerUseModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Стейт форми додавання речі
@@ -40,11 +46,11 @@ export function AddCostPerUseModal({
   const [targetCost, setTargetCost] = useState("");
   const [notes, setNotes] = useState(prefillItem?.notes || "");
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const [prevPrefill, setPrevPrefill] =
+    useState<Partial<CostPerUseItem> | null>(prefillItem);
 
-  useEffect(() => {
+  if (prefillItem !== prevPrefill) {
+    setPrevPrefill(prefillItem);
     if (prefillItem) {
       if (prefillItem.item_name) setItemName(prefillItem.item_name);
       if (prefillItem.purchase_price)
@@ -53,7 +59,7 @@ export function AddCostPerUseModal({
       if (prefillItem.category_name) setCategoryName(prefillItem.category_name);
       if (prefillItem.notes) setNotes(prefillItem.notes);
     }
-  }, [prefillItem]);
+  }
 
   if (!isOpen || !mounted) return null;
 

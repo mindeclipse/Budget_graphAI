@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+} from "react";
 import { X, Sparkles } from "lucide-react";
 import { ChatMessage } from "@/types/ai";
 import { generateDynamicQuickPrompts } from "@/lib/client-proactive-alerts";
@@ -72,67 +78,70 @@ export function AIAnalysisDrawer({
     }
   }, [messages, isOpen, isSendingChat]);
 
-  const handleSendMessage = async (textToSend: string) => {
-    if (!textToSend.trim() || isSendingChat) return;
+  const handleSendMessage = useCallback(
+    async (textToSend: string) => {
+      if (!textToSend.trim() || isSendingChat) return;
 
-    const userMessage: ChatMessage = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: textToSend.trim(),
-      createdAt: new Date().toISOString(),
-    };
-
-    const newMessages = [...messages, userMessage];
-    setMessages(newMessages);
-    setChatInput("");
-    setIsSendingChat(true);
-
-    try {
-      const payload = {
-        messages: newMessages.map((m) => ({
-          role: m.role,
-          content: m.content,
-        })),
-        financialContext: {
-          ...financialContext,
-          analysisSummary: analysis?.summary,
-        },
-        preferredModel: selectedModel,
+      const userMessage: ChatMessage = {
+        id: `user-${Date.now()}`,
+        role: "user",
+        content: textToSend.trim(),
+        createdAt: new Date().toISOString(),
       };
 
-      const res = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const newMessages = [...messages, userMessage];
+      setMessages(newMessages);
+      setChatInput("");
+      setIsSendingChat(true);
 
-      if (!res.ok) {
-        throw new Error("Не вдалося отримати відповідь від асистента");
+      try {
+        const payload = {
+          messages: newMessages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+          financialContext: {
+            ...financialContext,
+            analysisSummary: analysis?.summary,
+          },
+          preferredModel: selectedModel,
+        };
+
+        const res = await fetch("/api/ai/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+          throw new Error("Не вдалося отримати відповідь від асистента");
+        }
+
+        const data = await res.json();
+        const botMessage: ChatMessage = {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          content: data.reply,
+          createdAt: new Date().toISOString(),
+          usedModel: data.usedModel,
+        };
+
+        setMessages((prev) => [...prev, botMessage]);
+      } catch {
+        const errorMessage: ChatMessage = {
+          id: `error-${Date.now()}`,
+          role: "assistant",
+          content:
+            "Вибачте, виникла тимчасова затримка зв'язку з моделлю. Спробуйте ще раз через кілька секунд.",
+          createdAt: new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, errorMessage]);
+      } finally {
+        setIsSendingChat(false);
       }
-
-      const data = await res.json();
-      const botMessage: ChatMessage = {
-        id: `assistant-${Date.now()}`,
-        role: "assistant",
-        content: data.reply,
-        createdAt: new Date().toISOString(),
-        usedModel: data.usedModel,
-      };
-
-      setMessages((prev) => [...prev, botMessage]);
-    } catch {
-      const errorMessage: ChatMessage = {
-        id: `error-${Date.now()}`,
-        role: "assistant",
-        content:
-          "Вибачте, виникла тимчасова затримка зв'язку з моделлю. Спробуйте ще раз через кілька секунд.",
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, errorMessage]);
-    } finally {
-      setIsSendingChat(false);
-    }
-  };
+    },
+    [isSendingChat, messages, financialContext, analysis, selectedModel]
+  );
 
   // Якщо передано initialPrompt (наприклад з картки або чіпсу) — автоматично відправляємо його (без дублювання)
   useEffect(() => {
@@ -140,10 +149,12 @@ export function AIAnalysisDrawer({
       const trimmed = initialPrompt.trim();
       if (lastSentPromptRef.current !== trimmed) {
         lastSentPromptRef.current = trimmed;
-        handleSendMessage(trimmed);
+        queueMicrotask(() => {
+          void handleSendMessage(trimmed);
+        });
       }
     }
-  }, [isOpen, initialPrompt]);
+  }, [isOpen, initialPrompt, handleSendMessage]);
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();

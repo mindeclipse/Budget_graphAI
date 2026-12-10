@@ -5,7 +5,6 @@ import {
   sanitizeFormulaInjection,
   normalizePrivatCategory,
   parsePrivatStatementRows,
-  parseBankStatementRows,
 } from "@/lib/bank-statement";
 
 // ─────────────────────────────────────────────────────────────

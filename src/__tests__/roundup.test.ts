@@ -4,14 +4,10 @@ import {
   calculateBalanceRounddown,
   isRoundupTransaction,
   processExpenseRoundup,
-  ROUNDUP_GOAL_NAME,
   ROUNDUP_CATEGORY_NAME,
 } from "@/lib/roundup-utils";
 import { formatQuickSummary } from "@/lib/classify-formatter";
-import {
-  parseBankStatementRows,
-  bankTransactionSchema,
-} from "@/lib/bank-statement";
+import { parseBankStatementRows } from "@/lib/bank-statement";
 
 describe("Roundup Utilities & Business Logic", () => {
   describe("calculateExpenseRoundup (Від витрат до 10 ₴)", () => {
@@ -225,7 +221,7 @@ describe("Roundup Utilities & Business Logic", () => {
                   }),
                 }),
               }),
-              update: (updatePayload: any) => ({
+              update: (_updatePayload: any) => ({
                 eq: async () => ({ error: null }),
               }),
             };

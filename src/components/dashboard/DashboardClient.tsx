@@ -58,10 +58,12 @@ type DemoDataPayload = ReturnType<typeof getDemoData>;
 
 export interface DashboardClientProps {
   initialAuthenticated?: boolean | null;
+  initialDemoMode?: boolean;
 }
 
 export function DashboardClient({
   initialAuthenticated = null,
+  initialDemoMode = false,
 }: DashboardClientProps) {
   // 1. Автентифікація та сесія (з серверною гідратацією стану сесії)
   const {
@@ -115,19 +117,10 @@ export function DashboardClient({
   } = useFinanceQueries(isAuthenticated);
 
   // Демо-режим (ліниве завантаження масиву demo-data.ts лише при активації)
-  const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(initialDemoMode);
   const [isDemoBannerDismissed, setIsDemoBannerDismissed] =
     useState<boolean>(false);
   const [demoData, setDemoData] = useState<DemoDataPayload | null>(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("demo") === "true") {
-        setIsDemoMode(true);
-      }
-    }
-  }, []);
 
   useEffect(() => {
     if (!isDemoMode || demoData) return;
@@ -184,12 +177,12 @@ export function DashboardClient({
   const savingsGoals = useMemo<SavingsGoal[]>(() => {
     if (isDemoMode && demoData) return demoData.savingsGoals;
     return Array.isArray(wealthData?.goals) ? wealthData.goals : [];
-  }, [isDemoMode, demoData, wealthData?.goals]);
+  }, [isDemoMode, demoData, wealthData]);
 
   const investments = useMemo<InvestmentAsset[]>(() => {
     if (isDemoMode && demoData) return demoData.investments;
     return Array.isArray(wealthData?.investments) ? wealthData.investments : [];
-  }, [isDemoMode, demoData, wealthData?.investments]);
+  }, [isDemoMode, demoData, wealthData]);
 
   const categoryBudgets = useMemo<Record<string, number>>(() => {
     if (isDemoMode && demoData) return demoData.categoryBudgets;
@@ -197,7 +190,7 @@ export function DashboardClient({
       typeof wealthData.categoryBudgets === "object"
       ? wealthData.categoryBudgets
       : {};
-  }, [isDemoMode, demoData, wealthData?.categoryBudgets]);
+  }, [isDemoMode, demoData, wealthData]);
 
   const commercialRates = useMemo<{
     USD: number;

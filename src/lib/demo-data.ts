@@ -13,7 +13,6 @@ export function getDemoData() {
   const today = new Date();
   const year = today.getFullYear();
   const month = today.getMonth();
-  const day = today.getDate();
 
   // Зарплатний цикл: розпочався 14 днів тому, триватиме ще 16 днів
   const cycleStart = new Date(today);

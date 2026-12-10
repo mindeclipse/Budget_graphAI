@@ -103,7 +103,7 @@ export async function GET() {
 export async function DELETE() {
   const cookieStore = await cookies();
   const session = cookieStore.get("finance_session")?.value;
-  revokeSessionToken(session);
+  await revokeSessionToken(session);
   cookieStore.delete("finance_session");
   return NextResponse.json({ success: true });
 }

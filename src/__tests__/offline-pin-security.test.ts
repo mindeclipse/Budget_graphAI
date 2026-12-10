@@ -7,7 +7,6 @@ import {
   hasOfflinePinVerifier,
   verifyOfflinePin,
   clearOfflinePinVerifier,
-  resetOfflinePinAttempts,
 } from "@/lib/offline-pin";
 
 describe("Offline PIN Cryptographic Verification & Security", () => {

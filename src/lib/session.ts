@@ -9,8 +9,58 @@ const TOKEN_DOMAIN_PREFIX: Record<TokenPurpose, string> = {
   webauthn_challenge: "webauthn_challenge:v2:",
 };
 
-// In-memory реєстр відкликаних jti (захист від повторного використання токенів після logout)
+// In-memory кеш відкликаних jti + періодична синхронізація з Supabase revoked_sessions
 const revokedJtiMap = new Map<string, number>();
+const REVOKED_SYNC_TTL_MS = 30_000;
+let lastRevokedSyncAt = 0;
+let revokedSyncInFlight: Promise<void> | null = null;
+
+function canUseSupabaseRevocation(): boolean {
+  return Boolean(
+    !process.env.VITEST &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY
+  );
+}
+
+async function syncRevokedSessionsIfStale(nowSec: number): Promise<void> {
+  if (!canUseSupabaseRevocation()) return;
+  if (Date.now() - lastRevokedSyncAt < REVOKED_SYNC_TTL_MS) return;
+
+  if (!revokedSyncInFlight) {
+    revokedSyncInFlight = (async () => {
+      try {
+        const { getSupabaseAdmin } = await import("./supabase-admin");
+        const supabase = getSupabaseAdmin();
+        const { data, error } = await supabase
+          .from("revoked_sessions")
+          .select("jti, expires_at")
+          .gt("expires_at", new Date(nowSec * 1000).toISOString());
+
+        if (!error && Array.isArray(data)) {
+          for (const row of data) {
+            if (row.jti && row.expires_at) {
+              const expSec = Math.floor(
+                new Date(row.expires_at).getTime() / 1000
+              );
+              if (Number.isFinite(expSec) && expSec > nowSec) {
+                revokedJtiMap.set(row.jti, expSec);
+              }
+            }
+          }
+        }
+        lastRevokedSyncAt = Date.now();
+      } catch {
+        // Fail-open до застосування міграції revoked_sessions, щоб не блокувати вхід
+        lastRevokedSyncAt = Date.now();
+      } finally {
+        revokedSyncInFlight = null;
+      }
+    })();
+  }
+
+  await revokedSyncInFlight;
+}
 
 function cleanupRevokedJtis(nowSec: number): void {
   if (revokedJtiMap.size > 500) {
@@ -147,23 +197,50 @@ export async function createSessionToken(
 }
 
 /**
- * Відкликає токен сесії в межах інстансу (викликається при DELETE /api/auth).
+ * Відкликає токен сесії миттєво в пам'яті та персистентно в Supabase (викликається при DELETE /api/auth).
  */
-export function revokeSessionToken(token?: string | null): void {
+export async function revokeSessionToken(token?: string | null): Promise<void> {
   if (!token || typeof token !== "string") return;
   const parts = token.split(".");
   if (parts.length !== 2) return;
+
+  let jti: string | undefined;
+  let exp: number | undefined;
   try {
     const payload = JSON.parse(
       base64UrlDecode(parts[0])
     ) as Partial<SessionPayload>;
     if (payload.jti && typeof payload.exp === "number") {
+      jti = payload.jti;
+      exp = payload.exp;
       const now = Math.floor(Date.now() / 1000);
       cleanupRevokedJtis(now);
-      revokedJtiMap.set(payload.jti, payload.exp);
+      revokedJtiMap.set(jti, exp);
     }
   } catch {
     // ignore malformed tokens
+    return;
+  }
+
+  if (jti && exp && canUseSupabaseRevocation()) {
+    try {
+      const { getSupabaseAdmin } = await import("./supabase-admin");
+      const supabase = getSupabaseAdmin();
+      await supabase.from("revoked_sessions").upsert(
+        {
+          jti,
+          expires_at: new Date(exp * 1000).toISOString(),
+        },
+        { onConflict: "jti" }
+      );
+      // Легке фонове прибирання прострочених записів
+      await supabase
+        .from("revoked_sessions")
+        .delete()
+        .lt("expires_at", new Date().toISOString());
+    } catch {
+      // Ігноруємо, якщо міграція revoked_sessions ще не застосована
+    }
   }
 }
 
@@ -210,6 +287,13 @@ export async function verifySessionToken(
     const expectedSig = await signWithDomain("session", encodedPayload);
     if (!timingSafeEqual(signature, expectedSig)) {
       return { valid: false };
+    }
+
+    if (payload.jti) {
+      await syncRevokedSessionsIfStale(now);
+      if (revokedJtiMap.has(payload.jti)) {
+        return { valid: false };
+      }
     }
 
     return { valid: true, userId: payload.uid };

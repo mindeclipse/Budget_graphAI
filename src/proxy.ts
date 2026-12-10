@@ -95,6 +95,11 @@ export async function proxy(req: NextRequest) {
     return withNoStoreApiHeaders(pathname, NextResponse.next());
   }
 
+  // 2а. Серверний fallback для Web Share Target API (приймає cross-site POST від OS Share Sheet і робить 303 редирект без мутації БД)
+  if (pathname === "/share-target") {
+    return NextResponse.next();
+  }
+
   // 2б. Автентифікація (/api/auth): дозволяємо вхід, але захищаємо мутуючі запити CSRF
   if (pathname.startsWith("/api/auth")) {
     if (pathname.startsWith("/api/auth/webauthn/register")) {

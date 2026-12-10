@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useCallback } from "react";
 import { FileSpreadsheet, FileText, X } from "lucide-react";
 import { InvestmentAsset } from "@/types/finance";
 import { triggerHaptic } from "@/lib/haptics";
@@ -44,12 +44,12 @@ export function BankStatementModal({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleCloseModal = () => {
+  const handleCloseModal = useCallback(() => {
     setParsedReceipt(null);
     setStatus(null);
     setIsLoading(false);
     onClose();
-  };
+  }, [onClose]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -63,154 +63,164 @@ export function BankStatementModal({
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "unset";
     };
-  }, [isOpen]);
+  }, [isOpen, handleCloseModal]);
 
-  const processFile = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) {
-      setStatus({
-        type: "error",
-        text: "Розмір файлу перевищує 5 МБ. Будь ласка, оберіть менший файл.",
-      });
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      return;
-    }
+  const processFile = useCallback(
+    async (file: File) => {
+      if (file.size > 5 * 1024 * 1024) {
+        setStatus({
+          type: "error",
+          text: "Розмір файлу перевищує 5 МБ. Будь ласка, оберіть менший файл.",
+        });
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
 
-    const lowerName = file.name.toLowerCase();
-    const isPdf = lowerName.endsWith(".pdf");
-    const isImage =
-      lowerName.endsWith(".png") ||
-      lowerName.endsWith(".jpg") ||
-      lowerName.endsWith(".jpeg") ||
-      lowerName.endsWith(".webp") ||
-      file.type.startsWith("image/");
-    const isExcelOrCsv =
-      lowerName.endsWith(".xlsx") ||
-      lowerName.endsWith(".xls") ||
-      lowerName.endsWith(".csv");
+      const lowerName = file.name.toLowerCase();
+      const isPdf = lowerName.endsWith(".pdf");
+      const isImage =
+        lowerName.endsWith(".png") ||
+        lowerName.endsWith(".jpg") ||
+        lowerName.endsWith(".jpeg") ||
+        lowerName.endsWith(".webp") ||
+        file.type.startsWith("image/");
+      const isExcelOrCsv =
+        lowerName.endsWith(".xlsx") ||
+        lowerName.endsWith(".xls") ||
+        lowerName.endsWith(".csv");
 
-    if (!isPdf && !isImage && !isExcelOrCsv) {
-      setStatus({
-        type: "error",
-        text: "Дозволені лише файли виписок (.xlsx, .xls, .csv) або квитанцій (.pdf, .png, .jpg, .webp)",
-      });
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      return;
-    }
+      if (!isPdf && !isImage && !isExcelOrCsv) {
+        setStatus({
+          type: "error",
+          text: "Дозволені лише файли виписок (.xlsx, .xls, .csv) або квитанцій (.pdf, .png, .jpg, .webp)",
+        });
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
 
-    setStatus(null);
+      setStatus(null);
 
-    // ── Сценарій 1: Квитанція PDF або фото/скріншот чека (AI-аналіз Gemini) ──────
-    if (isPdf || isImage) {
+      // ── Сценарій 1: Квитанція PDF або фото/скріншот чека (AI-аналіз Gemini) ──────
+      if (isPdf || isImage) {
+        setIsLoading(true);
+        setLoadingText("ШІ аналізує квитанцію (Gemini 3.5)...");
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+          const res = await fetch("/api/transactions/parse-receipt", {
+            method: "POST",
+            body: formData,
+          });
+
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || "Не вдалося розпізнати квитанцію");
+          }
+
+          const rec = data.receipt;
+          const meta = data.fileMeta;
+
+          const receiptData: ParsedReceiptData = {
+            amount: rec.amount,
+            currency: rec.currency || "UAH",
+            recipient: rec.recipient,
+            purpose: rec.purpose,
+            date: rec.date,
+            type: rec.type || initialType,
+            category: rec.category || "Інше",
+            payer: rec.payer,
+            bankName: rec.bankName,
+            isPotentialDuplicate: rec.isPotentialDuplicate,
+            duplicateTxId: rec.duplicateTxId,
+            fileMeta: meta,
+          };
+
+          setParsedReceipt(receiptData);
+          triggerHaptic("success");
+        } catch (err: any) {
+          setStatus({ type: "error", text: err.message });
+        } finally {
+          setIsLoading(false);
+          if (fileInputRef.current) fileInputRef.current.value = "";
+        }
+        return;
+      }
+
+      // ── Сценарій 2: Виписка банку або звіт Inzhur (.xlsx, .xls, .csv) ──────────────
       setIsLoading(true);
-      setLoadingText("ШІ аналізує квитанцію (Gemini 3.5)...");
+      setLoadingText("Обробка та фільтрація виписки...");
 
       const formData = new FormData();
       formData.append("file", file);
 
       try {
-        const res = await fetch("/api/transactions/parse-receipt", {
+        const endpoint =
+          initialType === "investment"
+            ? "/api/transactions/import-inzhur"
+            : "/api/transactions/import-csv";
+
+        let res = await fetch(endpoint, {
           method: "POST",
           body: formData,
         });
 
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || "Не вдалося розпізнати квитанцію");
+        let data = await res.json();
+
+        // Якщо звіт Inzhur не підійшов, автоматичний fallback на стандартну банківську виписку
+        if (
+          !res.ok &&
+          initialType === "investment" &&
+          endpoint === "/api/transactions/import-inzhur"
+        ) {
+          const fallbackRes = await fetch("/api/transactions/import-csv", {
+            method: "POST",
+            body: formData,
+          });
+          if (fallbackRes.ok) {
+            res = fallbackRes;
+            data = await fallbackRes.json();
+          }
         }
 
-        const rec = data.receipt;
-        const meta = data.fileMeta;
+        if (!res.ok) {
+          throw new Error(data.error || "Помилка завантаження виписки");
+        }
 
-        const receiptData: ParsedReceiptData = {
-          amount: rec.amount,
-          currency: rec.currency || "UAH",
-          recipient: rec.recipient,
-          purpose: rec.purpose,
-          date: rec.date,
-          type: rec.type || initialType,
-          category: rec.category || "Інше",
-          payer: rec.payer,
-          bankName: rec.bankName,
-          isPotentialDuplicate: rec.isPotentialDuplicate,
-          duplicateTxId: rec.duplicateTxId,
-          fileMeta: meta,
-        };
-
-        setParsedReceipt(receiptData);
         triggerHaptic("success");
+        setStatus({
+          type: "success",
+          text: `Успішно імпортовано нових операцій: ${data.imported_count ?? data.count ?? 0} (із ${data.total_rows ?? data.total ?? "?"})`,
+        });
+
+        setTimeout(() => {
+          setStatus(null);
+          handleCloseModal();
+          onSuccess?.();
+        }, 1500);
       } catch (err: any) {
         setStatus({ type: "error", text: err.message });
       } finally {
         setIsLoading(false);
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
-      return;
-    }
-
-    // ── Сценарій 2: Виписка банку або звіт Inzhur (.xlsx, .xls, .csv) ──────────────
-    setIsLoading(true);
-    setLoadingText("Обробка та фільтрація виписки...");
-
-    const formData = new FormData();
-    formData.append("file", file);
-
-    try {
-      const endpoint =
-        initialType === "investment"
-          ? "/api/transactions/import-inzhur"
-          : "/api/transactions/import-csv";
-
-      let res = await fetch(endpoint, {
-        method: "POST",
-        body: formData,
-      });
-
-      let data = await res.json();
-
-      // Якщо звіт Inzhur не підійшов, автоматичний fallback на стандартну банківську виписку
-      if (
-        !res.ok &&
-        initialType === "investment" &&
-        endpoint === "/api/transactions/import-inzhur"
-      ) {
-        const fallbackRes = await fetch("/api/transactions/import-csv", {
-          method: "POST",
-          body: formData,
-        });
-        if (fallbackRes.ok) {
-          res = fallbackRes;
-          data = await fallbackRes.json();
-        }
-      }
-
-      if (!res.ok) {
-        throw new Error(data.error || "Помилка завантаження виписки");
-      }
-
-      triggerHaptic("success");
-      setStatus({
-        type: "success",
-        text: `Успішно імпортовано нових операцій: ${data.imported_count ?? data.count ?? 0} (із ${data.total_rows ?? data.total ?? "?"})`,
-      });
-
-      setTimeout(() => {
-        setStatus(null);
-        handleCloseModal();
-        onSuccess?.();
-      }, 1500);
-    } catch (err: any) {
-      setStatus({ type: "error", text: err.message });
-    } finally {
-      setIsLoading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
+    },
+    [initialType, handleCloseModal, onSuccess]
+  );
 
   useEffect(() => {
-    if (isOpen && initialFile) {
-      processFile(initialFile);
-    }
-  }, [isOpen, initialFile]);
+    if (!isOpen || !initialFile) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        void processFile(initialFile);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, initialFile, processFile]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

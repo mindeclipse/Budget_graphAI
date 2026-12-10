@@ -49,22 +49,30 @@ export function RecurringModal({
     };
   }, [isOpen, onClose]);
 
-  useEffect(() => {
-    if (item) {
-      setTitle(item.title);
-      setAmount(item.amount.toString());
-      setCurrency(item.currency || "UAH");
-      setCategory(item.category_name);
-      setDay(item.day_of_month.toString());
-    } else {
-      setTitle("");
-      setAmount("");
-      setCurrency("UAH");
-      setCategory("Підписки та сервіси");
-      setDay("1");
+  const resetKey = isOpen ? (item?.id ?? "new") : null;
+  const [prevResetKey, setPrevResetKey] = useState<string | number | null>(
+    null
+  );
+
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (isOpen) {
+      if (item) {
+        setTitle(item.title);
+        setAmount(item.amount.toString());
+        setCurrency(item.currency || "UAH");
+        setCategory(item.category_name);
+        setDay(item.day_of_month.toString());
+      } else {
+        setTitle("");
+        setAmount("");
+        setCurrency("UAH");
+        setCategory("Підписки та сервіси");
+        setDay("1");
+      }
+      setIsConfirmingDelete(false);
     }
-    setIsConfirmingDelete(false);
-  }, [item, isOpen]);
+  }
 
   if (!isOpen) return null;
 

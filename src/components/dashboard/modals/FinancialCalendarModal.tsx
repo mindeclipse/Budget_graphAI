@@ -58,8 +58,6 @@ export function FinancialCalendarModal({
     setNewType,
     newIsRecurring,
     setNewIsRecurring,
-    newNotifyDays,
-    setNewNotifyDays,
     isSubmittingEvent,
     calendarGrid,
     eventsByDate,

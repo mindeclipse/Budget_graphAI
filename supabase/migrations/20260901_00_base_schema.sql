@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS public.transactions (
   category_name TEXT NOT NULL DEFAULT 'Інше',
   source TEXT NOT NULL DEFAULT 'manual',
   type TEXT NOT NULL DEFAULT 'expense',
-  external_id TEXT,
+  external_id TEXT UNIQUE,
   exclude_from_budget BOOLEAN NOT NULL DEFAULT FALSE,
   tags TEXT[] DEFAULT '{}',
   parent_transaction_id BIGINT REFERENCES public.transactions(id) ON DELETE SET NULL,

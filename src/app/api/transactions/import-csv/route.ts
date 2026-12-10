@@ -102,7 +102,7 @@ export async function POST(req: Request) {
           sheetRows: 10000,
         });
       }
-    } catch (parseErr: any) {
+    } catch {
       return NextResponse.json(
         {
           error:

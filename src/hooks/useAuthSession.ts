@@ -1,8 +1,17 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAutoLock } from "@/hooks/useAutoLock";
 import { clearOfflinePinVerifier } from "@/lib/offline-pin";
 import { useWebAuthn, usePinAuth } from "./auth";
+
+const subscribeOnline = (callback: () => void) => {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+};
 
 async function purgeSensitiveClientCaches(): Promise<void> {
   if (typeof window === "undefined") return;
@@ -30,7 +39,11 @@ export function useAuthSession(initialAuthenticated?: boolean | null) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(
     initialAuthenticated ?? null
   );
-  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const isOnline = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true
+  );
 
   const handleAuthSuccess = useCallback(() => {
     if (typeof window !== "undefined") {
@@ -60,30 +73,22 @@ export function useAuthSession(initialAuthenticated?: boolean | null) {
     onVerificationChange: setIsVerifyingPin,
   });
 
-  // Відстеження стану мережі онлайн/офлайн
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsOnline(navigator.onLine);
-      const handleOnline = () => setIsOnline(true);
-      const handleOffline = () => setIsOnline(false);
-      window.addEventListener("online", handleOnline);
-      window.addEventListener("offline", handleOffline);
-      return () => {
-        window.removeEventListener("online", handleOnline);
-        window.removeEventListener("offline", handleOffline);
-      };
-    }
-  }, []);
-
   // Перевірка активної сесії при першому завантаженні (пропускаємо fetch, якщо сервер уже підтвердив сесію)
   useEffect(() => {
+    let cancelled = false;
     if (
       typeof window !== "undefined" &&
       sessionStorage.getItem("budget_auto_locked") === "true"
     ) {
-      setIsAuthenticated(false);
-      prewarmBiometrics();
-      return;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setIsAuthenticated(false);
+          prewarmBiometrics();
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (initialAuthenticated !== undefined && initialAuthenticated !== null) {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import { X, Plus, Split, Loader2 } from "lucide-react";
 import { SplitItem, SplitTransactionModalProps } from "./types";
 import { SplitBalanceIndicator } from "./SplitBalanceIndicator";
@@ -18,8 +18,11 @@ export function SplitTransactionModal({
   const [items, setItems] = useState<SplitItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [prevTransaction, setPrevTransaction] =
+    useState<typeof transaction>(null);
 
-  useEffect(() => {
+  if (transaction !== prevTransaction) {
+    setPrevTransaction(transaction);
     if (transaction) {
       const half = (Number(transaction.amount) / 2).toFixed(2);
       const rem = (Number(transaction.amount) - Number(half)).toFixed(2);
@@ -38,7 +41,7 @@ export function SplitTransactionModal({
       ]);
       setErrorMsg(null);
     }
-  }, [transaction]);
+  }
 
   const totalAmount = Number(transaction?.amount) || 0;
   const currentSum = items.reduce(

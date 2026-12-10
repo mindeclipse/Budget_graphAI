@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { FINANCE_KEYS, DateRangeFilter } from "./keys";
+import { FINANCE_KEYS } from "./keys";
 import { PersonalCpiReport } from "@/lib/personal-cpi";
 
 const FRESH_FETCH_OPTIONS: RequestInit = {

@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
 import { triggerHaptic } from "@/lib/haptics";
+
+const emptySubscribe = () => () => {};
 
 interface UseWebAuthnProps {
   onSuccess: () => void;
@@ -16,17 +18,15 @@ export function useWebAuthn({
   onError,
   onVerificationChange,
 }: UseWebAuthnProps) {
-  const [isBiometricSupported, setIsBiometricSupported] = useState(false);
+  const isBiometricSupported = useSyncExternalStore(
+    emptySubscribe,
+    () => typeof window !== "undefined" && Boolean(window.PublicKeyCredential),
+    () => false
+  );
 
   // Кеш попередньо завантажених параметрів виклику WebAuthn (Pre-warming)
   const prewarmedOptionsRef = useRef<any>(null);
   const prewarmedTimeRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.PublicKeyCredential) {
-      setIsBiometricSupported(true);
-    }
-  }, []);
 
   // Фонове завантаження WebAuthn challenge для усунення затримки
   const prewarmBiometrics = useCallback(async () => {

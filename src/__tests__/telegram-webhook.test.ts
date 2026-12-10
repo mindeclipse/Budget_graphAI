@@ -8,14 +8,12 @@ import {
   applyMerchantRules,
   parseNaturalLanguageExpense,
   parseMultimodalReceipt,
-  CATEGORY_EMOJIS,
   validateTelegramWebhookSecret,
   isPaceInquiry,
   isCycleSummaryInquiry,
   isEmergencyFundInquiry,
   isWhatIfGuideInquiry,
   parseWhatIfPurchaseQuery,
-  formatPaceResponse,
   formatWhatIfResponse,
   tryFastNaturalLanguageParse,
   formatKyivDate,
@@ -28,7 +26,7 @@ import {
   isChartInquiry,
   handleTelegramChartCommand,
 } from "@/lib/telegram-bot";
-import { getPersistentReplyKeyboard, sendTelegramPhoto } from "@/lib/telegram";
+import { getPersistentReplyKeyboard } from "@/lib/telegram";
 import { generateBudgetDashboardImage } from "@/lib/dashboard-image";
 import { CATEGORIES } from "@/constants/categories";
 

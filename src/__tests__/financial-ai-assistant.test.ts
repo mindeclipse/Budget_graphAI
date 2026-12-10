@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  isFinancialInquiry,
-  handleTelegramFinancialInquiry,
-} from "@/lib/telegram-bot";
+import { isFinancialInquiry } from "@/lib/telegram-bot";
 import {
   loadFinancialAssistantContext,
   generateFinancialAssistantResponse,

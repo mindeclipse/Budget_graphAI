@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { GET, POST, PATCH, DELETE } from "@/app/api/calendar/events/route";
+import { GET, POST, DELETE } from "@/app/api/calendar/events/route";
 import { NextRequest } from "next/server";
 
 vi.mock("@/lib/session", () => ({
