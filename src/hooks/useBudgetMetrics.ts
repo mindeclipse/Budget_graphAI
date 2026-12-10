@@ -147,9 +147,10 @@ export function useBudgetMetrics({
       recurring,
       budgetTransactions,
       usdRate,
-      selectedDate
+      selectedDate,
+      activeCycle?.start_date
     );
-  }, [recurring, budgetTransactions, usdRate, selectedDate]);
+  }, [recurring, budgetTransactions, usdRate, selectedDate, activeCycle]);
 
   const unpaidRecurringTotal = useMemo(() => {
     return upcomingSchedule.metrics.remaining_this_month;

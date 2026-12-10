@@ -155,7 +155,8 @@ export async function GET(req: NextRequest) {
       templates,
       currentPeriodTransactions,
       usdRate,
-      now
+      now,
+      activeCycle?.start_date
     );
 
     metrics.detected_count = detected.length;

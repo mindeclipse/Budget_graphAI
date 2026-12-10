@@ -87,11 +87,24 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // Визначаємо межі активного циклу, щоб регулярний платіж з попереднього циклу (наприклад 01.11)
+    // не блокував списання в поточному циклі (наприклад 30.11)
+    const { data: activeCycle } = await supabaseAdmin
+      .from("budget_cycles")
+      .select("start_date")
+      .eq("is_active", true)
+      .maybeSingle();
+
+    const periodStart = activeCycle?.start_date
+      ? new Date(activeCycle.start_date).toISOString()
+      : startOfMonth;
+
     const { data: existingTransactions, error: txError } = await supabaseAdmin
       .from("transactions")
       .select("merchant_raw, created_at")
       .eq("source", "recurring")
-      .gte("created_at", startOfMonth)
+      .is("deleted_at", null)
+      .gte("created_at", periodStart)
       .lte("created_at", endOfMonth);
 
     if (txError) throw txError;

@@ -13,10 +13,21 @@ export function buildUpcomingSchedule(
   templates: RecurringItem[],
   currentMonthTransactions: Transaction[],
   usdRate: number = 44.0,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  cycleStartDate?: Date | string | null
 ): { upcoming: UpcomingScheduleItem[]; metrics: SubscriptionRadarMetrics } {
   const activeTemplates = templates.filter((t) => t.is_active);
   const currentDay = referenceDate.getDate();
+
+  const parsedCycleStart =
+    cycleStartDate != null ? new Date(cycleStartDate) : null;
+  const hasValidCycleStart =
+    parsedCycleStart !== null && !isNaN(parsedCycleStart.getTime());
+  const refDayStart = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
 
   // Витрати поточного місяця
   const monthExpenses = currentMonthTransactions.filter(
@@ -74,15 +85,44 @@ export function buildUpcomingSchedule(
     let status: ScheduleItemStatus;
     let daysRemaining = tmpl.day_of_month - currentDay;
 
+    if (hasValidCycleStart && parsedCycleStart) {
+      const startYear = parsedCycleStart.getFullYear();
+      const startMonth = parsedCycleStart.getMonth();
+      const startDay = parsedCycleStart.getDate();
+
+      const targetMonthOffset = tmpl.day_of_month >= startDay ? 0 : 1;
+      const targetYearMonth = new Date(
+        startYear,
+        startMonth + targetMonthOffset,
+        1
+      );
+      const daysInTargetMonth = new Date(
+        targetYearMonth.getFullYear(),
+        targetYearMonth.getMonth() + 1,
+        0
+      ).getDate();
+      const clampedDay = Math.min(
+        Math.max(1, tmpl.day_of_month),
+        daysInTargetMonth
+      );
+      const dueDate = new Date(
+        targetYearMonth.getFullYear(),
+        targetYearMonth.getMonth(),
+        clampedDay
+      );
+      daysRemaining = Math.round(
+        (dueDate.getTime() - refDayStart.getTime()) / 86400000
+      );
+    }
+
     if (matchedTx) {
       status = "paid";
       daysRemaining = 0;
       paidThisMonth += Number(matchedTx.amount);
     } else {
-      if (tmpl.day_of_month === currentDay) {
+      if (daysRemaining === 0) {
         status = "due_today";
-        daysRemaining = 0;
-      } else if (tmpl.day_of_month > currentDay) {
+      } else if (daysRemaining > 0) {
         status = "upcoming";
       } else {
         status = "overdue";
@@ -116,6 +156,9 @@ export function buildUpcomingSchedule(
   upcoming.sort((a, b) => {
     if (statusOrder[a.status] !== statusOrder[b.status]) {
       return statusOrder[a.status] - statusOrder[b.status];
+    }
+    if (a.days_remaining !== b.days_remaining) {
+      return a.days_remaining - b.days_remaining;
     }
     return a.day_of_month - b.day_of_month;
   });
