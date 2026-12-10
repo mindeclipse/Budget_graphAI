@@ -82,55 +82,80 @@ export function clearOfflineQueue(): void {
   );
 }
 
+let isSyncInProgress = false;
+
 /**
- * Синхронізація накопичених офлайн-транзакцій із сервером
+ * Синхронізація накопичених офлайн-транзакцій із сервером.
+ * Захищена mutex-блокуванням від дублюючих паралельних запусків
+ * та НЕ видаляє транзакції при тимчасових/auth статусах (401, 403, 408, 429).
  */
 export async function syncOfflineQueue(): Promise<{
   synced: number;
   failed: number;
   remaining: number;
 }> {
+  if (isSyncInProgress) {
+    return { synced: 0, failed: 0, remaining: getOfflineQueue().length };
+  }
+
   const queue = getOfflineQueue();
   if (queue.length === 0) {
     return { synced: 0, failed: 0, remaining: 0 };
   }
 
+  isSyncInProgress = true;
   let syncedCount = 0;
   let failedCount = 0;
   const remainingQueue: QueuedTransaction[] = [];
 
-  for (const item of queue) {
-    try {
-      const res = await fetch("/api/transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(item.payload),
-      });
+  try {
+    for (const item of queue) {
+      try {
+        const res = await fetch("/api/transactions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(item.payload),
+        });
 
-      if (res.ok) {
-        syncedCount++;
-      } else if (res.status >= 400 && res.status < 500) {
-        // Помилка валідації чи 4xx - запис невалідний, видаляємо з черги
-        console.warn(
-          `[OfflineQueue] Transaction ${item.tempId} rejected by server with status ${res.status}`
-        );
-        failedCount++;
-      } else {
-        // Серверна помилка (5xx) чи збій - залишаємо на наступну спробу
+        if (res.ok) {
+          syncedCount++;
+        } else if (
+          res.status === 401 ||
+          res.status === 403 ||
+          res.status === 408 ||
+          res.status === 429
+        ) {
+          // Сесія протухла / rate limit / timeout — зберігаємо транзакцію без втрати даних!
+          console.warn(
+            `[OfflineQueue] Preserving transaction ${item.tempId} after retryable status ${res.status}`
+          );
+          remainingQueue.push({ ...item, retryCount: item.retryCount + 1 });
+          failedCount++;
+        } else if (res.status >= 400 && res.status < 500) {
+          // Постійна помилка валідації (400/422) — запис невалідний, прибираємо з черги
+          console.warn(
+            `[OfflineQueue] Transaction ${item.tempId} rejected by server with status ${res.status}`
+          );
+          failedCount++;
+        } else {
+          // Серверна помилка (5xx) чи збій — залишаємо на наступну спробу
+          remainingQueue.push({ ...item, retryCount: item.retryCount + 1 });
+          failedCount++;
+        }
+      } catch {
+        // Мережа все ще недоступна
         remainingQueue.push({ ...item, retryCount: item.retryCount + 1 });
         failedCount++;
       }
-    } catch {
-      // Мережа все ще недоступна
-      remainingQueue.push({ ...item, retryCount: item.retryCount + 1 });
-      failedCount++;
     }
-  }
 
-  saveOfflineQueue(remainingQueue);
-  return {
-    synced: syncedCount,
-    failed: failedCount,
-    remaining: remainingQueue.length,
-  };
+    saveOfflineQueue(remainingQueue);
+    return {
+      synced: syncedCount,
+      failed: failedCount,
+      remaining: remainingQueue.length,
+    };
+  } finally {
+    isSyncInProgress = false;
+  }
 }

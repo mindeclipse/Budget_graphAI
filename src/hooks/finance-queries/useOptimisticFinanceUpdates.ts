@@ -378,13 +378,10 @@ export function createOptimisticFinanceMutators(queryClient: QueryClient) {
       if (!old) return old;
       const existingItems = old.costPerUse?.items || [];
       const uses = Math.max(1, item.total_uses || 1);
-      const currentCost = Math.round((item.purchase_price / uses) * 100) / 100;
       let moneySaved = 0;
-      let roiPercent = 0;
       if (item.benchmark_cost_per_use && item.benchmark_cost_per_use > 0) {
         const totalBenchmark = item.benchmark_cost_per_use * uses;
         moneySaved = Math.max(0, totalBenchmark - item.purchase_price);
-        roiPercent = Math.round((totalBenchmark / item.purchase_price) * 100);
       }
 
       const newCpu: CostPerUseItem = {

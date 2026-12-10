@@ -4,14 +4,14 @@
 
 ### _Autonomous Personal Finance & Wealth Operating System_
 
-[![Next.js](<https://img.shields.io/badge/Next.js-16.3.4_(Turbopack)-21262d?style=for-the-badge&logo=next.js&logoColor=white&labelColor=161b22>)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.2.8-21262d?style=for-the-badge&logo=react&logoColor=61dafb&labelColor=161b22)](https://react.dev/)
+[![Next.js](<https://img.shields.io/badge/Next.js-16.5.1_(Turbopack_+_React_Compiler)-21262d?style=for-the-badge&logo=next.js&logoColor=white&labelColor=161b22>)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19.2-21262d?style=for-the-badge&logo=react&logoColor=61dafb&labelColor=161b22)](https://react.dev/)
 [![TypeScript](<https://img.shields.io/badge/TypeScript-5.9.3_(Strict)-21262d?style=for-the-badge&logo=typescript&logoColor=3178c6&labelColor=161b22>)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-21262d?style=for-the-badge&logo=tailwindcss&logoColor=38bdf8&labelColor=161b22)](https://tailwindcss.com/)
-[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_RLS-21262d?style=for-the-badge&logo=supabase&logoColor=3ecf8e&labelColor=161b22)](https://supabase.com/)
-[![Google Gemini](https://img.shields.io/badge/Google_Gemini-2.5_%7C_3.5_%7C_3.7_Flash-21262d?style=for-the-badge&logo=googlegemini&logoColor=a855f7&labelColor=161b22)](https://ai.google.dev/)
+[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_RLS_+_Storage-21262d?style=for-the-badge&logo=supabase&logoColor=3ecf8e&labelColor=161b22)](https://supabase.com/)
+[![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.6_%7C_4_Hydrogen_%7C_3.8_%7C_3.5_Lite-21262d?style=for-the-badge&logo=googlegemini&logoColor=a855f7&labelColor=161b22)](https://ai.google.dev/)
 [![WebAuthn](https://img.shields.io/badge/WebAuthn-FIDO2_%7C_Passkeys-21262d?style=for-the-badge&logo=fido&logoColor=60a5fa&labelColor=161b22)](https://fidoalliance.org/)
-[![Vitest](<https://img.shields.io/badge/Vitest-517_Passed_(52_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
+[![Vitest](<https://img.shields.io/badge/Vitest-535_Passed_(54_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Offline--First-21262d?style=for-the-badge&logo=pwa&logoColor=fbbf24&labelColor=161b22)](https://web.dev/progressive-web-apps/)
 
 <p align="center">
@@ -33,7 +33,7 @@
 [🧮 FinTech Engine](#-fintech-engine--algorithms) •
 [🤖 AI & Telegram](#-multimodal-ai--telegram-ecosystem) •
 [📁 Directory Structure](#-repository-structure) •
-[🧪 Testing (517 Tests)](#-testing--quality-assurance) •
+[🧪 Testing (535 Tests)](#-testing--quality-assurance) •
 [📡 API Reference](#-key-api-endpoints) •
 [🚀 Quick Start](#-quick-start)
 
@@ -51,10 +51,10 @@ Most personal finance trackers suffer from three fundamental structural flaws:
 
 **BudgetGraph OS** is engineered to modern enterprise FinTech standards:
 
-- **Zero-Trust Security:** Hardware FIDO2 authentication (Face ID / Touch ID), stateless HMAC-sealed challenge cookies with zero database overhead, client-side PBKDF2 offline PIN cryptography with progressive brute-force lockout, and a strict Content Security Policy.
-- **Offline-First Resilience:** Seamless operation without internet access via a 3-tier Native Service Worker, background sync queue, and TanStack Query v5 optimistic mutations.
+- **Zero-Trust Security:** Hardware FIDO2 authentication (Face ID / Touch ID) with server-side single-use anti-replay challenges, domain-separated HMAC-SHA256 `HttpOnly` sessions (`SESSION_SECRET`), client-side PBKDF2 (600,000 iterations) offline PIN cryptography, atomic PostgreSQL rate limiting, and a strict Content Security Policy.
+- **Offline-First Resilience:** Seamless operation without internet access via a 3-tier Native Service Worker (`v7`), background sync queue with mutex protection, and TanStack Query v5 optimistic mutations.
 - **Non-Linear Financial Mathematics:** Weighted Burn Rate modeling, Personal CPI tracking via the Laspeyres index formula, Cost-Per-Use (CPU) asset amortization, and penny-accurate (0.01 ₴) transaction split validation.
-- **Multi-Agent Multimodal AI:** Cascade of Google Gemini models (2.5 / 3.5 / 3.7 Flash) for real-time receipt OCR via Web Share Target API, full-cycle financial health audits, and Telegram voice message transcription.
+- **Multi-Agent Multimodal AI:** Quality-first cascade of Google Gemini models (`gemini-3.6-flash` → `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite` emergency fallback) for real-time receipt OCR via Web Share Target API, full-cycle financial health audits, and Telegram voice message transcription.
 - **Automated Multi-Source Reconciliation:** High-performance parsers for bank statements (Monobank, PrivatBank) with noise-stripping and REIT broker reports (Inzhur) with bi-directional transfer deduplication.
 - **Interactive In-Memory Sandbox:** Instant zero-setup evaluation populated with realistic financial records (Inzhur REIT distributions, OVDP bonds, Monobank/PrivatBank transactions, and Gemini AI audits) with zero database mutations.
 
@@ -108,13 +108,13 @@ Most personal finance trackers suffer from three fundamental structural flaws:
 
 ### 🛡️ 1. Bank-Grade Security (Zero-Trust)
 
-- **Hardware Biometrics WebAuthn (Passkeys):** Passwordless authentication via Face ID, Touch ID, or hardware security keys (YubiKey) without transmitting credentials over the wire.
-- **Stateless Sealed Challenge Tokens:** WebAuthn cryptographic challenges are packaged into HMAC-SHA256 signed `HttpOnly` cookies (Web Crypto API), eliminating database round-trips during the authentication handshake for **Zero DB Latency**.
+- **Hardware Biometrics WebAuthn (Passkeys):** Passwordless authentication via Face ID, Touch ID, or hardware security keys (YubiKey) with `userVerification: "required"` and server-side single-use anti-replay challenges (`webauthn_challenges`).
+- **Domain-Separated Session Tokens:** `HttpOnly` cookies signed with a dedicated `SESSION_SECRET`, strict token type verification, and server-side revocation (`jti`) on logout.
 - **Clone Detection Counter:** Validates the monotonic hardware signature counter on authenticators to defend against replay and cloned key attacks.
-- **Offline PIN Cryptographic Engine (`src/lib/offline-pin.ts`):** Client-side authentication via PBKDF2 (100,000 SHA-256 iterations with cryptographic salt). Features an automatic tamper-evident counter that triggers a 5-minute lockout after 5 consecutive failed attempts.
-- **Constant-Time Operations:** Protects against timing attacks via `crypto.timingSafeEqual` across all token and PIN verifications.
-- **In-Memory Sliding Window Rate Limiting:** Enforces granular request throttles on sensitive endpoints with compliant `Retry-After` headers.
-- **Strict Content Security Policy (CSP):** The `connect-src 'self'` directive ensures no session tokens or financial payloads can be exfiltrated, while `'unsafe-eval'` has been completely eliminated from script execution boundaries for hardened runtime execution.
+- **Offline PIN Cryptographic Engine (`src/lib/offline-pin.ts`):** Client-side authentication via PBKDF2 (600,000 SHA-256 iterations with cryptographic salt). Features an automatic tamper-evident counter that triggers a 5-minute lockout after 5 consecutive failed attempts.
+- **Constant-Time Operations:** Protects against timing attacks via constant-work `timingSafeEqual` across all token, webhook, and PIN verifications.
+- **Atomic PostgreSQL Rate Limiting:** Enforces per-IP and global PIN lockout via atomic `increment_auth_rate_limit` RPC, plus sliding-window rate limits with `Retry-After` headers.
+- **Strict Content Security Policy (CSP):** `connect-src 'self'`, `frame-ancestors 'none'`, and `object-src 'none'` with zero `'unsafe-eval'`, plus `Cache-Control: no-store` on API responses and private Supabase Storage for receipts.
 
 ### 🧮 2. Non-Linear Financial Mathematics & Behavioral Finance
 
@@ -132,15 +132,15 @@ Most personal finance trackers suffer from three fundamental structural flaws:
 - **Wishlist & Extended Cooling Radar (`src/components/dashboard/wishlist/`):** Behavioral defense against impulsive spending. Features configurable cooling buffers (default 14 days, up to 180 days), target price milestones, manual price revision history tracking, and direct linking to targeted savings goals.
 - **Cost-Per-Use (CPU) Tracker (`src/components/dashboard/modals/AddCostPerUseModal.tsx`):** Quantifies return on investment for major purchases (electronics, gear, clothing) by amortizing cost over usage frequency and ownership lifespan.
 - **Runway & Emergency Fund Simulator:** Calculates financial runway reserves (months of baseline survival upon unexpected income cessation).
-- **Penny-Accurate Transaction Split (`src/components/SplitTransactionModal.tsx`):** Distributes itemized receipts across budget envelopes with exact penny balance enforcement (0.01 ₴).
+- **Penny-Accurate Transaction Split (`src/components/split-transaction/index.tsx`):** Distributes itemized receipts across budget envelopes with exact penny balance enforcement (0.01 ₴).
 - **Smart Round-Up ("Spare Change Vaults") (`src/lib/roundup-utils.ts`):** Virtual coin round-ups (to the nearest 10, 50, or 100 ₴) accelerating targeted savings goals.
 
 ### 🤖 3. Multimodal AI Financial Partner (Google Gemini)
 
-- **Cascade Multi-Model Fallback:**
-  - Primary analytical intelligence: `gemini-3.5-flash` / `gemini-2.5-flash`.
-  - Sub-second categorization & network fallback: `gemini-3.5-flash-lite`.
-  - Heavy synthesis and end-of-cycle audits: `gemini-3.7-flash`.
+- **Quality-First Multi-Model Cascade (`src/lib/gemini.ts`):**
+  - Primary analytical & classification intelligence: `gemini-3.6-flash` (Fast, accurate structured JSON & Ukrainian financial coaching).
+  - Next-gen & deep reasoning fallback: `gemini-4-hydrogen` → `gemini-3.8-flash`.
+  - High-quota emergency safety net (500 RPD): `gemini-3.5-flash-lite` (4th fallback only when primary models hit transient 429/503/504 limits).
 - **Web Share Target Receipt OCR (`/share-target`):** Share photos of paper receipts or bank PDFs directly from the native iOS/Android system share sheet — Gemini Vision extracts merchant name, date, currency, total, line items, and assigns categories instantly.
 - **Context-Aware Financial Advisor (`src/components/AIAnalysisDrawer.tsx`):** Conversational advisor aware of complete spending velocity, category limits, and historical trends, providing proactive recommendations and dynamic prompt chips.
 - **Apple Shortcuts Instant Classifier (`/api/classify`):** Low-latency edge route processing transaction push notifications from Apple Pay in under 400ms.

@@ -23,7 +23,15 @@ export const CategoryStatRow = React.memo(function CategoryStatRow({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => onSelectCategory(cat.name)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelectCategory(cat.name);
+        }
+      }}
       className="group relative cursor-pointer overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/30 p-2.5 transition-all duration-150 hover:border-zinc-700/80 hover:bg-zinc-900/60 active:scale-[0.99]"
     >
       <div

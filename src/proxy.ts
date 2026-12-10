@@ -2,6 +2,78 @@ import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "@/lib/security";
 import { verifySessionToken } from "@/lib/session";
 
+function getAllowedHosts(req: NextRequest): Set<string> {
+  const allowed = new Set<string>();
+  const directHost = req.headers.get("host");
+  if (directHost) allowed.add(directHost.toLowerCase());
+
+  const configuredUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
+  if (configuredUrl) {
+    try {
+      allowed.add(new URL(configuredUrl).host.toLowerCase());
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return allowed;
+}
+
+function checkCsrfOrigin(req: NextRequest): NextResponse | null {
+  if (!["POST", "PATCH", "DELETE", "PUT"].includes(req.method)) {
+    return null;
+  }
+
+  const origin = req.headers.get("origin");
+  const secFetchSite = req.headers.get("sec-fetch-site");
+  const allowedHosts = getAllowedHosts(req);
+
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      if (allowedHosts.size > 0 && !allowedHosts.has(originHost)) {
+        return NextResponse.json(
+          { error: "Forbidden: Cross-Origin request blocked" },
+          { status: 403 }
+        );
+      }
+    } catch {
+      return NextResponse.json(
+        { error: "Forbidden: Invalid Origin header" },
+        { status: 403 }
+      );
+    }
+    return null;
+  }
+
+  // Якщо Origin відсутній, перевіряємо Sec-Fetch-Site для захисту від cross-site форм/редиректів
+  if (
+    secFetchSite &&
+    secFetchSite !== "same-origin" &&
+    secFetchSite !== "none"
+  ) {
+    return NextResponse.json(
+      { error: "Forbidden: Cross-Site request blocked" },
+      { status: 403 }
+    );
+  }
+
+  return null;
+}
+
+function withNoStoreApiHeaders(
+  pathname: string,
+  res: NextResponse
+): NextResponse {
+  if (pathname.startsWith("/api/")) {
+    res.headers.set(
+      "Cache-Control",
+      "private, no-store, no-cache, must-revalidate"
+    );
+    res.headers.set("Pragma", "no-cache");
+  }
+  return res;
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -12,17 +84,24 @@ export async function proxy(req: NextRequest) {
     pathname === "/manifest.json" ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/sw.js" ||
-    pathname.match(/\.(png|jpg|jpeg|svg|webp|ico)$/)
+    (!pathname.startsWith("/api/") &&
+      /\.(png|jpg|jpeg|svg|webp|ico)$/.test(pathname))
   ) {
     return NextResponse.next();
   }
 
-  // 2. Публічні винятки: автентифікація, вебхуки
-  if (
-    pathname.startsWith("/api/auth") ||
-    pathname.startsWith("/api/webhooks")
-  ) {
-    return NextResponse.next();
+  // 2. Вебхуки (мають власну секретну автентифікацію)
+  if (pathname.startsWith("/api/webhooks")) {
+    return withNoStoreApiHeaders(pathname, NextResponse.next());
+  }
+
+  // 2б. Автентифікація (/api/auth): дозволяємо вхід, але захищаємо мутуючі запити CSRF
+  if (pathname.startsWith("/api/auth")) {
+    if (pathname.startsWith("/api/auth/webauthn/register")) {
+      const csrfError = checkCsrfOrigin(req);
+      if (csrfError) return csrfError;
+    }
+    return withNoStoreApiHeaders(pathname, NextResponse.next());
   }
 
   // 3. Авторизація зовнішніх викликів через Bearer-токен (Apple Shortcuts, Cron, Віджет)
@@ -37,7 +116,7 @@ export async function proxy(req: NextRequest) {
       authHeader &&
       timingSafeEqual(authHeader, `Bearer ${appSecretKey}`)
     ) {
-      return NextResponse.next();
+      return withNoStoreApiHeaders(pathname, NextResponse.next());
     }
 
     return NextResponse.json(
@@ -53,9 +132,8 @@ export async function proxy(req: NextRequest) {
       authHeader &&
       timingSafeEqual(authHeader, `Bearer ${appSecretKey}`)
     ) {
-      return NextResponse.next();
+      return withNoStoreApiHeaders(pathname, NextResponse.next());
     }
-    // Якщо Bearer відсутній, продовжуємо перевірку сесії користувача нижче
   }
 
   // В. Віддалений запуск бекапу в Telegram (/api/backup/telegram)
@@ -65,9 +143,8 @@ export async function proxy(req: NextRequest) {
       authHeader &&
       timingSafeEqual(authHeader, `Bearer ${cronSecretKey}`)
     ) {
-      return NextResponse.next();
+      return withNoStoreApiHeaders(pathname, NextResponse.next());
     }
-    // Якщо Bearer відсутній, продовжуємо перевірку сесії користувача нижче
   }
 
   // Г. Віджет для iPhone (/api/widget/summary)
@@ -77,9 +154,8 @@ export async function proxy(req: NextRequest) {
       authHeader &&
       timingSafeEqual(authHeader, `Bearer ${appSecretKey}`)
     ) {
-      return NextResponse.next();
+      return withNoStoreApiHeaders(pathname, NextResponse.next());
     }
-    // Якщо Bearer відсутній, продовжуємо перевірку сесії користувача нижче
   }
 
   // Д. Фоновий планувальник (/api/cron)
@@ -89,18 +165,17 @@ export async function proxy(req: NextRequest) {
       authHeader &&
       timingSafeEqual(authHeader, `Bearer ${cronSecretKey}`)
     ) {
-      return NextResponse.next();
+      return withNoStoreApiHeaders(pathname, NextResponse.next());
     }
 
-    // Для ручного запуску з інтерфейсу або локальної розробки
     const session = req.cookies.get("finance_session")?.value;
     const { valid } = await verifySessionToken(session);
     if (valid) {
-      return NextResponse.next();
+      return withNoStoreApiHeaders(pathname, NextResponse.next());
     }
 
-    if (process.env.NODE_ENV !== "production" && !cronSecretKey) {
-      return NextResponse.next();
+    if (process.env.NODE_ENV === "test" && !cronSecretKey) {
+      return withNoStoreApiHeaders(pathname, NextResponse.next());
     }
 
     return NextResponse.json(
@@ -109,29 +184,9 @@ export async function proxy(req: NextRequest) {
     );
   }
 
-  // 4. Захист від CSRF для всіх сесійних змінюючих запитів браузера (POST, PATCH, DELETE, PUT)
-  if (["POST", "PATCH", "DELETE", "PUT"].includes(req.method)) {
-    const origin = req.headers.get("origin");
-    if (origin) {
-      try {
-        const originHost = new URL(origin).host;
-        const host =
-          req.headers.get("x-forwarded-host") || req.headers.get("host");
-
-        if (host && originHost !== host) {
-          return NextResponse.json(
-            { error: "Forbidden: Cross-Origin request blocked" },
-            { status: 403 }
-          );
-        }
-      } catch {
-        return NextResponse.json(
-          { error: "Forbidden: Invalid Origin header" },
-          { status: 403 }
-        );
-      }
-    }
-  }
+  // 4. Захист від CSRF для всіх сесійних змінюючих запитів браузера
+  const csrfError = checkCsrfOrigin(req);
+  if (csrfError) return csrfError;
 
   const session = req.cookies.get("finance_session")?.value;
   const { valid } = await verifySessionToken(session);
@@ -141,11 +196,10 @@ export async function proxy(req: NextRequest) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    // Для сторінок дозволяємо завантаження UI, де клієнт покаже екран авторизації
     return NextResponse.next();
   }
 
-  return NextResponse.next();
+  return withNoStoreApiHeaders(pathname, NextResponse.next());
 }
 
 export const config = {

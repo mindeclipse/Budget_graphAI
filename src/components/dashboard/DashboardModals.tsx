@@ -42,7 +42,7 @@ const TransactionActionSheet = dynamic(
 );
 const SplitTransactionModal = dynamic(
   () =>
-    import("@/components/SplitTransactionModal").then(
+    import("@/components/split-transaction").then(
       (m) => m.SplitTransactionModal
     ),
   { ssr: false }
@@ -58,11 +58,6 @@ const AIAnalysisDrawer = dynamic(
 const BankStatementModal = dynamic(
   () =>
     import("@/components/BankStatementModal").then((m) => m.BankStatementModal),
-  { ssr: false }
-);
-const InzhurImportModal = dynamic(
-  () =>
-    import("@/components/InzhurImportModal").then((m) => m.InzhurImportModal),
   { ssr: false }
 );
 const TrashModal = dynamic(
@@ -121,7 +116,6 @@ export interface DashboardModalsProps {
   selectedTx: Transaction | null;
   onCloseSelectedTx: () => void;
   onUpdateCategory: (txId: number, category: string) => void;
-  onUpdateTags: (txId: number, newTags: string[]) => void;
   onDeleteTransaction: (txId: number) => void;
   onOpenSplit: (tx: Transaction) => void;
   onOpenTagProject: (tag: string) => void;
@@ -171,11 +165,6 @@ export interface DashboardModalsProps {
   importModalFile?: File | null;
   onInvestmentsChange: () => void;
 
-  // Inzhur Import modal
-  isInzhurImportOpen: boolean;
-  onCloseInzhurImport: () => void;
-  onInzhurSuccess: () => void;
-
   // Trash modal
   isTrashOpen: boolean;
   onCloseTrash: () => void;
@@ -216,7 +205,6 @@ export function DashboardModals({
   selectedTx,
   onCloseSelectedTx,
   onUpdateCategory,
-  onUpdateTags,
   onDeleteTransaction,
   onOpenSplit,
   onOpenTagProject,
@@ -252,10 +240,6 @@ export function DashboardModals({
   importModalFile,
   onInvestmentsChange,
 
-  isInzhurImportOpen,
-  onCloseInzhurImport,
-  onInzhurSuccess,
-
   isTrashOpen,
   onCloseTrash,
 
@@ -288,12 +272,14 @@ export function DashboardModals({
         />
       )}
 
-      <CreateTransactionDrawer
-        isOpen={isCreateExpenseOpen}
-        onClose={onCloseCreateExpense}
-        initialType={createTxInitialType}
-        initialCategory={createTxInitialCategory}
-      />
+      {isCreateExpenseOpen && (
+        <CreateTransactionDrawer
+          isOpen={isCreateExpenseOpen}
+          onClose={onCloseCreateExpense}
+          initialType={createTxInitialType}
+          initialCategory={createTxInitialCategory}
+        />
+      )}
 
       {isAddingRecurring && (
         <RecurringModal
@@ -310,7 +296,6 @@ export function DashboardModals({
           transaction={selectedTx}
           onClose={onCloseSelectedTx}
           onUpdateCategory={onUpdateCategory}
-          onUpdateTags={onUpdateTags}
           onDelete={onDeleteTransaction}
           onOpenSplit={onOpenSplit}
           onOpenTagProject={onOpenTagProject}
@@ -365,14 +350,6 @@ export function DashboardModals({
           initialType={importModalType}
           initialFile={importModalFile}
           onInvestmentsChange={onInvestmentsChange}
-        />
-      )}
-
-      {isInzhurImportOpen && (
-        <InzhurImportModal
-          isOpen={isInzhurImportOpen}
-          onClose={onCloseInzhurImport}
-          onSuccess={onInzhurSuccess}
         />
       )}
 

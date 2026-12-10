@@ -1,3 +1,5 @@
+import { escapeLikePattern } from "./security";
+
 /**
  * Utility functions for automatic spare change roundups (PrivatBank / Privat24 style).
  * - "Від витрат": rounding up expenses to the nearest 10 UAH and saving the change to "Фінансова подушка".
@@ -146,7 +148,7 @@ export async function processExpenseRoundup(
     const { data: existingGoal } = await supabaseAdmin
       .from("savings_goals")
       .select("id, current_amount")
-      .ilike("name", `%${goalName}%`)
+      .ilike("name", `%${escapeLikePattern(goalName)}%`)
       .maybeSingle();
 
     if (existingGoal) {

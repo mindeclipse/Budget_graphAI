@@ -1,7 +1,9 @@
 // Service Worker for BudgetGraph PWA
-const CACHE_VERSION = "v6";
+const CACHE_VERSION = "v7";
 const STATIC_CACHE = `budget-static-${CACHE_VERSION}`;
 const DATA_CACHE = `budget-data-${CACHE_VERSION}`;
+const MAX_STATIC_ENTRIES = 80;
+const MAX_DATA_ENTRIES = 40;
 
 // Базові ресурси App Shell для попереднього кешування
 const APP_SHELL_ASSETS = [
@@ -12,34 +14,62 @@ const APP_SHELL_ASSETS = [
   "/icons/icon-192.png",
   "/icons/icon-192.svg",
   "/icons/icon-512.png",
-  "/icons/icon-512.svg",
 ];
+
+// Обмеження розміру кешу (FIFO eviction) для запобігання необмеженому росту сховища
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length > maxEntries) {
+      const toDelete = keys.slice(0, keys.length - maxEntries);
+      await Promise.all(toDelete.map((k) => cache.delete(k)));
+    }
+  } catch {
+    // ignore cache eviction errors
+  }
+}
 
 // Встановлення Service Worker: кешуємо App Shell
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) => {
-      return cache.addAll(APP_SHELL_ASSETS).catch((err) => {
-        console.warn("[SW] Попереднє кешування деяких ресурсів пропущено:", err);
-      });
-    }).then(() => self.skipWaiting())
+    caches
+      .open(STATIC_CACHE)
+      .then((cache) =>
+        cache.addAll(APP_SHELL_ASSETS).catch((err) => {
+          console.warn("[SW] Попереднє кешування деяких ресурсів пропущено:", err);
+        })
+      )
+      .then(() => self.skipWaiting())
   );
 });
 
 // Активація Service Worker: очищення застарілих кешів
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames
-          .filter((name) => name.startsWith("budget-") && name !== STATIC_CACHE && name !== DATA_CACHE)
-          .map((name) => {
-            console.log("[SW] Видалення старого кешу:", name);
-            return caches.delete(name);
-          })
-      );
-    }).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((cacheNames) =>
+        Promise.all(
+          cacheNames
+            .filter(
+              (name) =>
+                name.startsWith("budget-") &&
+                name !== STATIC_CACHE &&
+                name !== DATA_CACHE
+            )
+            .map((name) => caches.delete(name))
+        )
+      )
+      .then(() => self.clients.claim())
   );
+});
+
+// Повідомлення від клієнта (наприклад очищення чутливого кешу при logout / auto-lock)
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "CLEAR_DATA_CACHE") {
+    event.waitUntil(caches.delete(DATA_CACHE));
+  }
 });
 
 // Обробка мережевих запитів (Fetch)
@@ -47,12 +77,12 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Ігноруємо протоколи, що не є HTTP/HTTPS (наприклад chrome-extension:)
-  if (!url.protocol.startsWith("http")) {
+  // Сувора перевірка протоколу та same-origin (ігноруємо сторонні домени та розширення)
+  if (!url.protocol.startsWith("http") || url.origin !== self.location.origin) {
     return;
   }
 
-  // Ігноруємо Next.js Dev HMR (Hot Module Replacement)
+  // Ігноруємо Next.js Dev HMR
   if (url.pathname.includes("/_next/webpack-hmr")) {
     return;
   }
@@ -74,7 +104,10 @@ self.addEventListener("fetch", (event) => {
               openReq.onupgradeneeded = () => {
                 const db = openReq.result;
                 if (!db.objectStoreNames.contains("shared_items")) {
-                  db.createObjectStore("shared_items", { keyPath: "id", autoIncrement: true });
+                  db.createObjectStore("shared_items", {
+                    keyPath: "id",
+                    autoIncrement: true,
+                  });
                 }
               };
               openReq.onsuccess = () => {
@@ -113,35 +146,39 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Тільки GET запити підлягають кешуванню. POST/PATCH/DELETE/PUT обробляються безпосередньо (офлайн-чергою)
+  // Тільки GET запити підлягають кешуванню
   if (request.method !== "GET") {
     return;
   }
 
-  // 0. Заборона кешування чутливих ендпоінтів автентифікації, біометрії та бекапів (Network Only з graceful offline fallback)
+  // 0. Network-Only для чутливих ендпоінтів автентифікації, бекапів та бінарних чеків
   if (
     url.pathname.startsWith("/api/auth") ||
-    url.pathname.startsWith("/api/backup")
+    url.pathname.startsWith("/api/backup") ||
+    url.pathname.endsWith("/receipt")
   ) {
     event.respondWith(
-      fetch(request).catch(() => {
-        return new Response(
-          JSON.stringify({ error: "offline", message: "Network unavailable" }),
-          { status: 503, headers: { "Content-Type": "application/json" } }
-        );
-      })
+      fetch(request).catch(
+        () =>
+          new Response(
+            JSON.stringify({ error: "offline", message: "Network unavailable" }),
+            { status: 503, headers: { "Content-Type": "application/json" } }
+          )
+      )
     );
     return;
   }
 
-  // 1. Навігаційні запити (HTML сторінки): Network-First з fallback на кешований App Shell
+  // 1. Навігаційні запити (HTML): Network-First з fallback на App Shell
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response.ok) {
             const clone = response.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, clone));
+            caches
+              .open(STATIC_CACHE)
+              .then((cache) => cache.put(request, clone));
           }
           return response;
         })
@@ -161,9 +198,30 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. Статичні ресурси Next.js (_next/static, fonts, svg, favicon): Cache-First з оновленням
+  // 2а. Content-hashed immutable ресурси Next.js (_next/static/*): чистий Cache-First (без зайвого фонового refetch!)
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(
+      caches.match(request).then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        return fetch(request).then((networkResponse) => {
+          if (networkResponse.ok) {
+            const clone = networkResponse.clone();
+            caches.open(STATIC_CACHE).then(async (cache) => {
+              await cache.put(request, clone);
+              await trimCache(STATIC_CACHE, MAX_STATIC_ENTRIES);
+            });
+          }
+          return networkResponse;
+        });
+      })
+    );
+    return;
+  }
+
+  // 2б. Статичні іконки та шрифти: Cache-First з оновленням
   if (
-    url.pathname.startsWith("/_next/static/") ||
     url.pathname.endsWith(".svg") ||
     url.pathname.endsWith(".ico") ||
     url.pathname.endsWith(".png") ||
@@ -172,17 +230,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
         if (cachedResponse) {
-          // Запускаємо фонове оновлення (Stale-While-Revalidate)
-          fetch(request)
-            .then((networkResponse) => {
-              if (networkResponse.ok) {
-                caches.open(STATIC_CACHE).then((cache) => cache.put(request, networkResponse));
-              }
-            })
-            .catch(() => {});
           return cachedResponse;
         }
-
         return fetch(request).then((networkResponse) => {
           if (networkResponse.ok) {
             const clone = networkResponse.clone();
@@ -195,14 +244,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. GET API запити даних: Network-First з кеш fallback у DATA_CACHE
+  // 3. GET API запити даних: Network-First з офлайн-кешем (очищується при logout / auto-lock)
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response.ok) {
             const clone = response.clone();
-            caches.open(DATA_CACHE).then((cache) => cache.put(request, clone));
+            caches.open(DATA_CACHE).then(async (cache) => {
+              await cache.put(request, clone);
+              await trimCache(DATA_CACHE, MAX_DATA_ENTRIES);
+            });
           }
           return response;
         })
@@ -212,7 +264,9 @@ self.addEventListener("fetch", (event) => {
             return cachedData;
           }
           return new Response(
-            JSON.stringify({ error: "Offline: Network unavailable and no cached data found" }),
+            JSON.stringify({
+              error: "Offline: Network unavailable and no cached data found",
+            }),
             { status: 503, headers: { "Content-Type": "application/json" } }
           );
         })
@@ -220,7 +274,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 4. Решта GET запитів: спроба мережі з fallback на кеш
+  // 4. Решта same-origin GET запитів: Network-First з безпечним fallback (ніколи не повертає undefined)
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -230,6 +284,15 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request))
+      .catch(async () => {
+        const cached = await caches.match(request);
+        return (
+          cached ||
+          new Response("Offline", {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          })
+        );
+      })
   );
 });

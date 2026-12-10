@@ -18,8 +18,6 @@ export const FINANCE_KEYS = {
   recurring: ["recurring"] as const,
   radar: ["recurring", "radar"] as const,
   budget: (month: string) => ["budget", month] as const,
-  analyticsPace: (from?: string, to?: string) =>
-    ["analytics", "pace", from, to] as const,
   analyticsCpi: (year?: number, month?: number, from?: string, to?: string) =>
     ["analytics", "cpi", year, month, from, to] as const,
   wealthSummary: ["wealth", "summary"] as const,

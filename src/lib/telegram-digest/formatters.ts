@@ -4,13 +4,7 @@ import { BehavioralCoachAdvice } from "@/types/ai";
 import { Transaction } from "@/types/finance";
 import { WeeklyCategoryBreakdown, CycleTopCategory } from "./types";
 
-export function getAppUrl(): string {
-  return (
-    process.env.APP_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://budget-pwa.vercel.app"
-  );
-}
+export { getAppUrl } from "@/lib/app-url";
 
 export function getKyivWeekKey(d: Date = new Date()): string {
   const dateStr = getKyivDateString(d);

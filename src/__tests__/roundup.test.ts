@@ -11,7 +11,7 @@ import { formatQuickSummary } from "@/lib/classify-formatter";
 import {
   parseBankStatementRows,
   bankTransactionSchema,
-} from "@/lib/bank-statement-parser";
+} from "@/lib/bank-statement";
 
 describe("Roundup Utilities & Business Logic", () => {
   describe("calculateExpenseRoundup (Від витрат до 10 ₴)", () => {

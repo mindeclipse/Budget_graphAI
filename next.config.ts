@@ -1,12 +1,15 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+
 const cspHeader = `
   default-src 'self';
-  script-src 'self' 'unsafe-inline';
+  script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""};
   style-src 'self' 'unsafe-inline';
   img-src 'self' data: blob: https:;
   font-src 'self' data:;
   connect-src 'self';
+  object-src 'none';
   frame-ancestors 'none';
   base-uri 'self';
   form-action 'self';
@@ -17,11 +20,26 @@ const cspHeader = `
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
-  experimental: {
-    optimizePackageImports: ["lucide-react", "recharts"],
-  },
+  reactCompiler: true,
   async headers() {
     return [
+      {
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Content-Type",
+            value: "application/javascript; charset=utf-8",
+          },
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'self'; script-src 'self'",
+          },
+        ],
+      },
       {
         source: "/icons/(.*)",
         headers: [
@@ -53,11 +71,11 @@ const nextConfig: NextConfig = {
           },
           {
             key: "X-Frame-Options",
-            value: "DENY", // Забороняє вбудовувати PWA в сторонній iframe
+            value: "DENY",
           },
           {
             key: "X-Content-Type-Options",
-            value: "nosniff", // Запобігає MIME-sniffing атакам
+            value: "nosniff",
           },
           {
             key: "Referrer-Policy",
@@ -65,7 +83,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=()", // Забороняє браузеру відкривати сенсори
+            value: "camera=(), microphone=(), geolocation=()",
           },
         ],
       },

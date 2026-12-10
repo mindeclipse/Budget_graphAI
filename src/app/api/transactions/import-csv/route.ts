@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifySessionToken } from "@/lib/session";
 import * as XLSX from "xlsx";
-import { parseBankStatementRows } from "@/lib/bank-statement-parser";
+import { parseBankStatementRows } from "@/lib/bank-statement";
 
 export const dynamic = "force-dynamic";
 
@@ -92,12 +92,14 @@ export async function POST(req: Request) {
           cellDates: true,
           cellNF: true,
           raw: true,
+          sheetRows: 10000,
         });
       } else {
         workbook = XLSX.read(buffer, {
           type: "buffer",
           cellDates: true, // SheetJS повертає Date-об'єкти для дат
           cellNF: true, // зберігає числовий формат (для серійних дат)
+          sheetRows: 10000,
         });
       }
     } catch (parseErr: any) {

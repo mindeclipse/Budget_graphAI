@@ -1,7 +1,6 @@
+import { checkAuthSession } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
 import {
   financialEventCreateSchema,
   financialEventUpdateSchema,
@@ -10,13 +9,6 @@ import { CalendarTimelineItem, FinancialEvent } from "@/types/finance";
 import { calculateEstimatedCycleEnd, getKyivDateIso } from "@/lib/cycle-utils";
 
 export const dynamic = "force-dynamic";
-
-async function checkAuthSession(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
 
 function getSafeErrorMessage(error: any): string {
   return process.env.NODE_ENV === "production"

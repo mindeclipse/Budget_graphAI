@@ -77,14 +77,15 @@ describe("AI Advisor & Proactive Alerts", () => {
   });
 
   it("містить правильний ланцюжок відмовостійкості моделей Gemini", () => {
-    expect(GEMINI_FALLBACK_CHAIN).toContain("gemini-3.5-flash");
+    expect(GEMINI_FALLBACK_CHAIN).toContain("gemini-3.6-flash");
+    expect(GEMINI_FALLBACK_CHAIN).toContain("gemini-4-hydrogen");
+    expect(GEMINI_FALLBACK_CHAIN).toContain("gemini-3.8-flash");
     expect(GEMINI_FALLBACK_CHAIN).toContain("gemini-3.5-flash-lite");
-    expect(GEMINI_FALLBACK_CHAIN).toContain("gemini-3.7-flash");
     expect(GEMINI_FALLBACK_CHAIN).not.toContain("gemini-2.5-flash");
 
-    expect(MODEL_FALLBACK_MAP["gemini-3.5-flash"]).toBe("gemini-3.7-flash");
+    expect(MODEL_FALLBACK_MAP["gemini-3.6-flash"]).toBe("gemini-4-hydrogen");
     expect(MODEL_FALLBACK_MAP["gemini-3.5-flash-lite"]).toBe(
-      "gemini-3.5-flash"
+      "gemini-3.6-flash"
     );
   });
 

@@ -98,6 +98,7 @@ export function calculateCapitalYieldMetrics({
   let investmentsCount = 0;
 
   for (const inv of investments) {
+    if (inv.is_archived) continue;
     const valUah = convertToUah(
       Number(inv.current_value) || 0,
       inv.currency,

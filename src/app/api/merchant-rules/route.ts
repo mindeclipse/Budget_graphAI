@@ -1,21 +1,7 @@
+import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
 import { z } from "zod";
-
-async function checkAuthSession(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
-
-function getSafeErrorMessage(error: any): string {
-  return process.env.NODE_ENV === "production"
-    ? "Помилка обробки запиту"
-    : error?.message || "Помилка сервера";
-}
 
 const ruleSchema = z.object({
   pattern: z.string().min(1, "Паттерн не може бути порожнім").max(100),
@@ -80,7 +66,7 @@ export async function POST(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: parsed.error.format() },
+        { error: "Validation failed", details: parsed.error.issues },
         { status: 400 }
       );
     }
@@ -95,11 +81,10 @@ export async function POST(req: NextRequest) {
     ).trim();
 
     const supabase = getSupabaseAdmin();
-    // Перевіряємо case-insensitive збіг патерну, щоб запобігти дублюванню (наприклад: Ovatsiia та ovatsiia)
     const { data: existingRule } = await supabase
       .from("merchant_rules")
       .select("id")
-      .ilike("pattern", cleanPattern)
+      .eq("pattern", cleanPattern)
       .maybeSingle();
 
     let data, error;
@@ -176,7 +161,7 @@ export async function DELETE(req: NextRequest) {
     const { error } = await supabase
       .from("merchant_rules")
       .delete()
-      .ilike("pattern", cleanPattern);
+      .eq("pattern", cleanPattern);
 
     if (error) {
       console.error("[API merchant-rules DELETE] DB error:", error);

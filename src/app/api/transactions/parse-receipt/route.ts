@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifySessionToken } from "@/lib/session";
-import { getGeminiClient, GEMINI_MODELS } from "@/lib/gemini";
+import {
+  getGeminiClient,
+  GEMINI_MODELS,
+  getThinkingConfigForModel,
+} from "@/lib/gemini";
+import { getSafeErrorMessage } from "@/lib/api-auth";
+import { getClientIp } from "@/lib/security";
+import { checkAiRateLimit } from "@/lib/rate-limiter";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -21,12 +28,6 @@ const receiptResultSchema = z.object({
   payer: z.string().optional(),
   bank_name: z.string().optional(),
 });
-
-function getSafeErrorMessage(err: any): string {
-  return process.env.NODE_ENV === "production"
-    ? "Помилка обробки квитанції"
-    : err?.message || "Помилка сервера";
-}
 
 async function checkAuth(req: Request): Promise<boolean> {
   let sessionValue: string | undefined;
@@ -52,6 +53,18 @@ export async function POST(req: Request) {
     // 1. Перевірка авторизованої сесії користувача
     if (!(await checkAuth(req))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // 1б. Захист квоти мультимодального Gemini Vision (макс. 15 чеків / хв)
+    const ip = getClientIp(new Headers(req.headers));
+    const rate = checkAiRateLimit(`parse_receipt_${ip}`, 15, 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          error: `Забагато запитів розпізнавання чеків. Зачекайте ${rate.retryAfterSeconds} с.`,
+        },
+        { status: 429 }
+      );
     }
 
     // 2. Валідація завантаженого файлу
@@ -179,7 +192,7 @@ export async function POST(req: Request) {
         config: {
           responseMimeType: "application/json",
           maxOutputTokens: 4096,
-          thinkingConfig: { thinkingBudget: 0 },
+          thinkingConfig: getThinkingConfigForModel(GEMINI_MODELS.BALANCED),
         },
       });
       rawAiText = aiResponse.text || "";
@@ -207,6 +220,7 @@ export async function POST(req: Request) {
         config: {
           responseMimeType: "application/json",
           maxOutputTokens: 4096,
+          thinkingConfig: getThinkingConfigForModel(GEMINI_MODELS.FAST),
         },
       });
       rawAiText = fallbackResponse.text || "";
@@ -237,7 +251,7 @@ export async function POST(req: Request) {
     if (!validated.success) {
       console.error(
         "[parse-receipt] Validation failed:",
-        validated.error.format()
+        validated.error.issues
       );
       return NextResponse.json(
         { error: "Некоректна структура розпізнаних даних квитанції" },

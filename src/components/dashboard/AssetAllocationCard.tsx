@@ -1,17 +1,7 @@
 "use client";
 
 import { useState, useMemo, memo } from "react";
-import {
-  PieChart,
-  Scale,
-  Sparkles,
-  TrendingDown,
-  ChevronRight,
-  Shield,
-  Layers,
-  ArrowUpRight,
-  CheckCircle2,
-} from "lucide-react";
+import { Scale, Sparkles, TrendingDown, CheckCircle2 } from "lucide-react";
 import { InvestmentAsset, SavingsGoal } from "@/types/finance";
 import { convertToUah } from "@/lib/portfolio-analytics";
 
@@ -52,52 +42,14 @@ const PRESET_TARGETS: Record<StrategyPreset, Record<string, number>> = {
   },
 };
 
-const CATEGORY_META: Record<
-  string,
-  { label: string; color: string; barBg: string; textClass: string }
-> = {
-  bonds: {
-    label: "ОВДП (Облігації)",
-    color: "bg-emerald-500",
-    barBg: "from-emerald-600 to-teal-400",
-    textClass: "text-emerald-400",
-  },
-  reit: {
-    label: "Нерухомість (Inzhur)",
-    color: "bg-indigo-500",
-    barBg: "from-indigo-600 to-violet-400",
-    textClass: "text-indigo-400",
-  },
-  stocks: {
-    label: "Акції / ETF",
-    color: "bg-cyan-500",
-    barBg: "from-cyan-600 to-sky-400",
-    textClass: "text-cyan-400",
-  },
-  deposit: {
-    label: "Депозити",
-    color: "bg-blue-500",
-    barBg: "from-blue-600 to-indigo-400",
-    textClass: "text-blue-400",
-  },
-  savings: {
-    label: "Скарбнички & Кеш",
-    color: "bg-pink-500",
-    barBg: "from-pink-600 to-rose-400",
-    textClass: "text-pink-400",
-  },
-  crypto: {
-    label: "Криптовалюта",
-    color: "bg-amber-500",
-    barBg: "from-amber-600 to-yellow-400",
-    textClass: "text-amber-400",
-  },
-  other: {
-    label: "Інші активи",
-    color: "bg-zinc-500",
-    barBg: "from-zinc-600 to-zinc-400",
-    textClass: "text-zinc-400",
-  },
+const CATEGORY_META: Record<string, { label: string; color: string }> = {
+  bonds: { label: "ОВДП (Облігації)", color: "bg-emerald-500" },
+  reit: { label: "Нерухомість (Inzhur)", color: "bg-indigo-500" },
+  stocks: { label: "Акції / ETF", color: "bg-cyan-500" },
+  deposit: { label: "Депозити", color: "bg-blue-500" },
+  savings: { label: "Скарбнички & Кеш", color: "bg-pink-500" },
+  crypto: { label: "Криптовалюта", color: "bg-amber-500" },
+  other: { label: "Інші активи", color: "bg-zinc-500" },
 };
 
 export const AssetAllocationCard = memo(function AssetAllocationCard({
@@ -177,8 +129,6 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
           catKey,
           label: meta.label,
           color: meta.color,
-          barBg: meta.barBg,
-          textClass: meta.textClass,
           amountUah,
           actualPct,
           targetPct,

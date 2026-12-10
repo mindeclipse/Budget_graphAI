@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { timingSafeEqual } from "@/lib/security";
+import { timingSafeEqual, escapeHtml } from "@/lib/security";
 import { verifySessionToken } from "@/lib/session";
 import { sendTelegramMessage } from "@/lib/telegram";
 import { calculateEstimatedCycleEnd } from "@/lib/cycle-utils";
@@ -74,8 +74,6 @@ export async function GET(req: NextRequest) {
       const dd = String(d.getDate()).padStart(2, "0");
       dateMap.set(days, `${dy}-${dm}-${dd}`);
     });
-
-    const maxHorizonIso = dateMap.get(30)!;
 
     // Паралельні запити до бази
     const [cycleRes, recurringRes, investRes, customEventsRes] =
@@ -307,7 +305,7 @@ export async function GET(req: NextRequest) {
             amountStr = ` (${prefix}${formatUah(alert.amount)} ${alert.currency || "₴"})`;
           }
 
-          messageLines.push(`${icon} ${alert.title}${amountStr}`);
+          messageLines.push(`${icon} ${escapeHtml(alert.title)}${amountStr}`);
         });
         messageLines.push(""); // пустий рядок між секціями
       });
@@ -332,7 +330,12 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     console.error("[API cron/calendar-alerts error]:", error);
     return NextResponse.json(
-      { error: error?.message || "Помилка формування сповіщень" },
+      {
+        error:
+          process.env.NODE_ENV === "production"
+            ? "Помилка формування сповіщень"
+            : error?.message || "Помилка формування сповіщень",
+      },
       { status: 500 }
     );
   }

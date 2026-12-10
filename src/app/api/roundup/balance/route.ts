@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifySessionToken } from "@/lib/session";
-import { timingSafeEqual } from "@/lib/security";
+import { timingSafeEqual, escapeLikePattern } from "@/lib/security";
 import {
   calculateBalanceRounddown,
   ROUNDUP_DEFAULT_STEP,
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: parsed.error.format() },
+        { error: "Validation failed", details: parsed.error.issues },
         { status: 400 }
       );
     }
@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
     const { data: existingGoal } = await supabase
       .from("savings_goals")
       .select("id, current_amount")
-      .ilike("name", `%${goalName}%`)
+      .ilike("name", `%${escapeLikePattern(goalName)}%`)
       .maybeSingle();
 
     if (existingGoal) {

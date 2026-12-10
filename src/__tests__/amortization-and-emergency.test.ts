@@ -13,13 +13,17 @@ import { Transaction } from "@/types/finance";
 
 // Mock Gemini AI client
 const mockGenerateContent = vi.fn();
-vi.mock("@/lib/gemini", () => ({
-  getGeminiClient: vi.fn(() => ({
-    models: {
-      generateContent: mockGenerateContent,
-    },
-  })),
-}));
+vi.mock("@/lib/gemini", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/gemini")>();
+  return {
+    ...actual,
+    getGeminiClient: vi.fn(() => ({
+      models: {
+        generateContent: mockGenerateContent,
+      },
+    })),
+  };
+});
 
 describe("Intelligent Accounting: Amortization & Emergency Shock Expenses", () => {
   beforeEach(() => {

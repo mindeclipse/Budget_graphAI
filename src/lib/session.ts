@@ -2,16 +2,49 @@ import { timingSafeEqual } from "./security";
 
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 днів
 
+type TokenPurpose = "session" | "webauthn_challenge";
+
+const TOKEN_DOMAIN_PREFIX: Record<TokenPurpose, string> = {
+  session: "session:v2:",
+  webauthn_challenge: "webauthn_challenge:v2:",
+};
+
+// In-memory реєстр відкликаних jti (захист від повторного використання токенів після logout)
+const revokedJtiMap = new Map<string, number>();
+
+function cleanupRevokedJtis(nowSec: number): void {
+  if (revokedJtiMap.size > 500) {
+    for (const [jti, exp] of revokedJtiMap.entries()) {
+      if (exp < nowSec) {
+        revokedJtiMap.delete(jti);
+      }
+    }
+  }
+}
+
 function getSecretKey(): string {
-  const secret = process.env.APP_API_SECRET || process.env.APP_ACCESS_PIN;
+  // Виділений SESSION_SECRET (зворотна сумісність з APP_API_SECRET), але НІКОЛИ не APP_ACCESS_PIN
+  const secret = process.env.SESSION_SECRET || process.env.APP_API_SECRET;
   if (!secret) {
     if (process.env.NODE_ENV === "production") {
       throw new Error(
-        "[Critical Security Error] APP_API_SECRET or APP_ACCESS_PIN must be configured in production environment."
+        "[Critical Security Error] SESSION_SECRET (or APP_API_SECRET) must be configured in production environment."
+      );
+    }
+    if (process.env.APP_ACCESS_PIN && !process.env.VITEST) {
+      console.warn(
+        "[Security Warning] SESSION_SECRET is not set; using dev fallback key instead of APP_ACCESS_PIN."
       );
     }
     return "dev_fallback_key_for_testing_purposes_only_32_bytes_min";
   }
+
+  if (process.env.NODE_ENV === "production" && secret.length < 16) {
+    throw new Error(
+      "[Critical Security Error] SESSION_SECRET must be at least 16 characters long in production."
+    );
+  }
+
   return secret;
 }
 
@@ -63,14 +96,35 @@ async function getCryptoKey(): Promise<CryptoKey> {
   );
 }
 
+async function signWithDomain(
+  purpose: TokenPurpose,
+  encodedPayload: string
+): Promise<string> {
+  const key = await getCryptoKey();
+  const signingInput = `${TOKEN_DOMAIN_PREFIX[purpose]}${encodedPayload}`;
+  const signatureBytes = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(signingInput)
+  );
+  return bytesToBase64Url(new Uint8Array(signatureBytes));
+}
+
+function generateJti(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return bytesToBase64Url(bytes);
+}
+
 export interface SessionPayload {
+  typ: "session";
   uid: string;
+  jti: string;
   iat: number;
   exp: number;
 }
 
 /**
- * Створює криптографічно підписаний HMAC-SHA256 токен сесії.
+ * Створює криптографічно підписаний HMAC-SHA256 токен сесії з розділенням доменів.
  * Формат токена: <payload_base64url>.<signature_base64url>
  */
 export async function createSessionToken(
@@ -78,28 +132,44 @@ export async function createSessionToken(
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
+    typ: "session",
     uid: userId,
+    jti: generateJti(),
     iat: now,
     exp: now + SESSION_TTL_SECONDS,
   };
 
   const payloadStr = JSON.stringify(payload);
   const encodedPayload = base64UrlEncode(payloadStr);
+  const encodedSignature = await signWithDomain("session", encodedPayload);
 
-  const key = await getCryptoKey();
-  const signatureBytes = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(encodedPayload)
-  );
-
-  const encodedSignature = bytesToBase64Url(new Uint8Array(signatureBytes));
   return `${encodedPayload}.${encodedSignature}`;
 }
 
 /**
+ * Відкликає токен сесії в межах інстансу (викликається при DELETE /api/auth).
+ */
+export function revokeSessionToken(token?: string | null): void {
+  if (!token || typeof token !== "string") return;
+  const parts = token.split(".");
+  if (parts.length !== 2) return;
+  try {
+    const payload = JSON.parse(
+      base64UrlDecode(parts[0])
+    ) as Partial<SessionPayload>;
+    if (payload.jti && typeof payload.exp === "number") {
+      const now = Math.floor(Date.now() / 1000);
+      cleanupRevokedJtis(now);
+      revokedJtiMap.set(payload.jti, payload.exp);
+    }
+  } catch {
+    // ignore malformed tokens
+  }
+}
+
+/**
  * Перевіряє валідність HMAC-SHA256 токена сесії.
- * Використовує постійне за часом порівняння для захисту від Timing Attacks.
+ * Суворо перевіряє domain separation, поле typ === "session", непорожній uid, TTL та відкликання.
  */
 export async function verifySessionToken(
   token?: string | null
@@ -117,27 +187,27 @@ export async function verifySessionToken(
 
   try {
     const payloadStr = base64UrlDecode(encodedPayload);
-    const payload: SessionPayload = JSON.parse(payloadStr);
+    const payload = JSON.parse(payloadStr) as Partial<SessionPayload>;
 
-    if (!payload.exp || typeof payload.exp !== "number") {
+    if (
+      payload.typ !== "session" ||
+      typeof payload.uid !== "string" ||
+      payload.uid.trim().length === 0 ||
+      typeof payload.exp !== "number"
+    ) {
       return { valid: false };
     }
 
     const now = Math.floor(Date.now() / 1000);
     if (payload.exp < now) {
-      // Сесія застаріла
       return { valid: false };
     }
 
-    // Перевірка підпису через HMAC
-    const key = await getCryptoKey();
-    const expectedSigBytes = await crypto.subtle.sign(
-      "HMAC",
-      key,
-      new TextEncoder().encode(encodedPayload)
-    );
-    const expectedSig = bytesToBase64Url(new Uint8Array(expectedSigBytes));
+    if (payload.jti && revokedJtiMap.has(payload.jti)) {
+      return { valid: false };
+    }
 
+    const expectedSig = await signWithDomain("session", encodedPayload);
     if (!timingSafeEqual(signature, expectedSig)) {
       return { valid: false };
     }
@@ -156,6 +226,7 @@ export interface WebAuthnChallengeCredential {
 }
 
 export interface WebAuthnChallengePayload {
+  typ: "webauthn_challenge";
   challenge: string;
   credentials: WebAuthnChallengeCredential[];
   iat: number;
@@ -163,8 +234,8 @@ export interface WebAuthnChallengePayload {
 }
 
 /**
- * Запечатує WebAuthn challenge та інформацію про дозволені ключі в HMAC-підписаний токен.
- * Це усуває необхідність додаткового SELECT-запиту до Supabase при верифікації входу.
+ * Запечатує WebAuthn challenge в HMAC-підписаний токен з окремим доменом підпису.
+ * Токен цього типу криптографічно несумісний з verifySessionToken().
  */
 export async function sealChallengeToken(
   challenge: string,
@@ -173,6 +244,7 @@ export async function sealChallengeToken(
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const payload: WebAuthnChallengePayload = {
+    typ: "webauthn_challenge",
     challenge,
     credentials,
     iat: now,
@@ -181,21 +253,16 @@ export async function sealChallengeToken(
 
   const payloadStr = JSON.stringify(payload);
   const encodedPayload = base64UrlEncode(payloadStr);
-
-  const key = await getCryptoKey();
-  const signatureBytes = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(encodedPayload)
+  const encodedSignature = await signWithDomain(
+    "webauthn_challenge",
+    encodedPayload
   );
 
-  const encodedSignature = bytesToBase64Url(new Uint8Array(signatureBytes));
   return `${encodedPayload}.${encodedSignature}`;
 }
 
 /**
  * Перевіряє валідність запечатаного токена WebAuthn challenge.
- * Повертає payload лише у разі валідного HMAC-підпису та відсутності застарівання.
  */
 export async function verifyChallengeToken(
   token?: string | null
@@ -213,9 +280,14 @@ export async function verifyChallengeToken(
 
   try {
     const payloadStr = base64UrlDecode(encodedPayload);
-    const payload: WebAuthnChallengePayload = JSON.parse(payloadStr);
+    const payload = JSON.parse(payloadStr) as Partial<WebAuthnChallengePayload>;
 
-    if (!payload.exp || typeof payload.exp !== "number") {
+    if (
+      payload.typ !== "webauthn_challenge" ||
+      typeof payload.challenge !== "string" ||
+      !Array.isArray(payload.credentials) ||
+      typeof payload.exp !== "number"
+    ) {
       return { valid: false };
     }
 
@@ -224,19 +296,15 @@ export async function verifyChallengeToken(
       return { valid: false };
     }
 
-    const key = await getCryptoKey();
-    const expectedSigBytes = await crypto.subtle.sign(
-      "HMAC",
-      key,
-      new TextEncoder().encode(encodedPayload)
+    const expectedSig = await signWithDomain(
+      "webauthn_challenge",
+      encodedPayload
     );
-    const expectedSig = bytesToBase64Url(new Uint8Array(expectedSigBytes));
-
     if (!timingSafeEqual(signature, expectedSig)) {
       return { valid: false };
     }
 
-    return { valid: true, payload };
+    return { valid: true, payload: payload as WebAuthnChallengePayload };
   } catch {
     return { valid: false };
   }

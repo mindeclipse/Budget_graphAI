@@ -44,6 +44,13 @@ export function BankStatementModal({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const handleCloseModal = () => {
+    setParsedReceipt(null);
+    setStatus(null);
+    setIsLoading(false);
+    onClose();
+  };
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") handleCloseModal();
@@ -57,13 +64,6 @@ export function BankStatementModal({
       document.body.style.overflow = "unset";
     };
   }, [isOpen]);
-
-  const handleCloseModal = () => {
-    setParsedReceipt(null);
-    setStatus(null);
-    setIsLoading(false);
-    onClose();
-  };
 
   const processFile = async (file: File) => {
     if (file.size > 5 * 1024 * 1024) {
@@ -292,7 +292,3 @@ export function BankStatementModal({
     </div>
   );
 }
-
-// Зворотна сумісність для попередніх імпортів
-export const CsvImportModal = BankStatementModal;
-export type CsvImportModalProps = BankStatementModalProps;

@@ -1,20 +1,6 @@
+import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
-
-async function checkAuthSession(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
-
-function getSafeErrorMessage(error: any): string {
-  return process.env.NODE_ENV === "production"
-    ? "Помилка обробки запиту"
-    : error?.message || "Помилка сервера";
-}
 
 export async function POST(req: NextRequest) {
   try {

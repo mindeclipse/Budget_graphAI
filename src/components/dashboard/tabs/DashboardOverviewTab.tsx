@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { CategoryBreakdown } from "@/components/dashboard/CategoryBreakdown";
+import { CategoryBreakdown } from "@/components/dashboard/category-breakdown";
 import { SubscriptionRadar } from "@/components/dashboard/SubscriptionRadar";
 import { AICard } from "@/components/dashboard/AICard";
 import { Transaction, BudgetCycle, RecurringItem } from "@/types/finance";
@@ -11,22 +11,7 @@ import {
   SubscriptionRadarResult,
 } from "@/lib/subscription-radar";
 
-// Пульсуючий прелоадер-скелетон для відкладеного завантаження графіків Recharts
-function ChartSkeleton({ height = "h-44 md:h-52" }: { height?: string }) {
-  return (
-    <div className="relative animate-pulse rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
-      <div className="mb-3 flex items-center justify-between">
-        <div className="h-3.5 w-36 rounded bg-zinc-800/80" />
-        <div className="h-3 w-10 rounded bg-zinc-800/80" />
-      </div>
-      <div
-        className={`${height} flex w-full items-center justify-center rounded-xl bg-zinc-800/30`}
-      >
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-700 border-t-zinc-400 opacity-40" />
-      </div>
-    </div>
-  );
-}
+import { ChartSkeleton } from "@/components/ui/ChartSkeleton";
 
 // Code Splitting для важких аналітичних графіків Recharts
 const DailyDynamicsChart = dynamic(

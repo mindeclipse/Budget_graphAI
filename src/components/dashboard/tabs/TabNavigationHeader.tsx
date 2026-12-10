@@ -8,9 +8,15 @@ export function TabNavigationHeader({
   onTabChange,
 }: TabNavigationHeaderProps) {
   return (
-    <div className="mb-6 hidden rounded-2xl border border-zinc-800 bg-zinc-900/80 p-1 backdrop-blur-md md:flex">
+    <div
+      role="tablist"
+      aria-label="Розділи дашборду"
+      className="mb-6 hidden rounded-2xl border border-zinc-800 bg-zinc-900/80 p-1 backdrop-blur-md md:flex"
+    >
       <button
         type="button"
+        role="tab"
+        aria-selected={activeTab === "overview"}
         onClick={() => onTabChange("overview")}
         className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-all ${
           activeTab === "overview"
@@ -22,6 +28,8 @@ export function TabNavigationHeader({
       </button>
       <button
         type="button"
+        role="tab"
+        aria-selected={activeTab === "history"}
         onClick={() => onTabChange("history")}
         className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-all ${
           activeTab === "history"
@@ -33,6 +41,8 @@ export function TabNavigationHeader({
       </button>
       <button
         type="button"
+        role="tab"
+        aria-selected={activeTab === "wealth"}
         onClick={() => onTabChange("wealth")}
         className={`flex-1 rounded-xl py-2 text-xs font-semibold transition-all ${
           activeTab === "wealth"

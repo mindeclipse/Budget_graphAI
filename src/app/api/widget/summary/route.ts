@@ -8,6 +8,8 @@ import {
   getCycleDateRange,
   calculateCycleDaysRemaining,
   DEFAULT_BUDGET_LIMIT,
+  getRollingHabitBaselineIso,
+  applyCreatedAtOrderAndLimit,
 } from "@/lib/cycle-utils";
 import { getKyivDateString } from "@/lib/behavioral-metrics";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
@@ -85,31 +87,32 @@ export async function GET(req: NextRequest) {
       Math.round((daysPassed / totalDays) * 100)
     );
 
-    // 2. Постійні щомісячні витрати (підписки/шаблони)
-    const { data: recurringItems } = await supabase
-      .from("recurring_templates")
-      .select(
-        "id, title, amount, currency, day_of_month, is_active, category_name"
-      )
-      .eq("is_active", true);
+    // 2-3. Паралельне завантаження шаблонів, курсу та транзакцій (ковзне вікно 120 днів)
+    const fetchStart = getRollingHabitBaselineIso(cycleRange.startDate, now);
 
-    const usdRate = await getUsdRate();
-
-    // 3. Транзакції: витягуємо всі валідні від 15 серпня (базова лінія звичок)
-    const habitBaselineIso = "2026-08-15T00:00:00.000Z";
-    const fetchStart =
-      cycleRange.startDate.toISOString() < habitBaselineIso
-        ? cycleRange.startDate.toISOString()
-        : habitBaselineIso;
-
-    const { data: transactions, error: txError } = await supabase
-      .from("transactions")
-      .select(
-        "id, amount, created_at, type, source, merchant_raw, category_name, exclude_from_budget, metadata"
-      )
-      .is("deleted_at", null)
-      .gte("created_at", fetchStart)
-      .order("created_at", { ascending: false });
+    const [
+      { data: recurringItems },
+      usdRate,
+      { data: transactions, error: txError },
+    ] = await Promise.all([
+      supabase
+        .from("recurring_templates")
+        .select(
+          "id, title, amount, currency, day_of_month, is_active, category_name"
+        )
+        .eq("is_active", true),
+      getUsdRate(),
+      applyCreatedAtOrderAndLimit(
+        supabase
+          .from("transactions")
+          .select(
+            "id, amount, created_at, type, source, merchant_raw, category_name, exclude_from_budget, metadata"
+          )
+          .is("deleted_at", null)
+          .gte("created_at", fetchStart),
+        1000
+      ),
+    ]);
 
     if (txError) {
       console.error("[WidgetSummary] Transaction query error:", txError);

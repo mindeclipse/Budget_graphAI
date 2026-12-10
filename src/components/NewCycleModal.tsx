@@ -27,7 +27,7 @@ export function NewCycleModal({
     `Зарплатний цикл ${new Date().toLocaleDateString("uk-UA", { month: "long" })}`
   );
   const [limit, setLimit] = useState<number>(defaultLimit);
-  const [startDate, setStartDate] = useState(
+  const [startDate, setStartDate] = useState(() =>
     new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
       .toISOString()
       .slice(0, 16)

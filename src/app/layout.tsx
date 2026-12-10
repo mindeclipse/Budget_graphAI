@@ -1,8 +1,21 @@
 import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { Toaster } from "sonner";
 import "./globals.css";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+  display: "swap",
+});
 
 const appUrl =
   process.env.APP_URL ||
@@ -60,8 +73,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
   themeColor: "#09090b",
   interactiveWidget: "resizes-content",
@@ -73,8 +84,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="uk" className="bg-zinc-950">
-      <body className="bg-zinc-950 text-zinc-100 antialiased">
+    <html
+      lang="uk"
+      className={`${geistSans.variable} ${geistMono.variable} bg-zinc-950`}
+    >
+      <body className="bg-zinc-950 font-sans text-zinc-100 antialiased">
         <ServiceWorkerRegister />
         <Providers>{children}</Providers>
         <Toaster

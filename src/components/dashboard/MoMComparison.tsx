@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus, Scale } from "lucide-react";
 import { calculatePersonalCpi, PersonalCpiReport } from "@/lib/personal-cpi";
-import { usePersonalCpiQuery } from "@/hooks/useFinanceQueries";
+import { usePersonalCpiQuery } from "@/hooks/finance-queries";
 import {
   MoMComparisonProps,
   calculateMoMDiffs,

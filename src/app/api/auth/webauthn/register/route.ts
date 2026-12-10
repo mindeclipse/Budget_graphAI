@@ -5,36 +5,31 @@ import {
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
+import {
+  verifySessionToken,
+  sealChallengeToken,
+  verifyChallengeToken,
+} from "@/lib/session";
 import { invalidateWebAuthnCache } from "@/lib/webauthn-cache";
+import {
+  getWebAuthnRpInfo,
+  storeServerChallenge,
+  consumeServerChallenge,
+} from "@/lib/webauthn-rp";
 
-function getRpInfo(req: Request) {
-  const host =
-    req.headers.get("x-forwarded-host") ||
-    req.headers.get("host") ||
-    "localhost:3000";
-  const proto =
-    req.headers.get("x-forwarded-proto") ||
-    (host.includes("localhost") ? "http" : "https");
-  const [rpID] = host.split(":");
-  return { rpID, expectedOrigin: `${proto}://${host}` };
-}
-
-// GET: генерація виклику (challenge) для створення Passkey
+// GET: генерація підписаного виклику (challenge) для створення Passkey
 export async function GET(req: Request) {
   const cookieStore = await cookies();
   const session = cookieStore.get("finance_session")?.value;
   const { valid } = await verifySessionToken(session);
 
-  // Реєструвати пристрій дозволено лише після пройденої авторизації
   if (!valid) {
     return NextResponse.json({ error: "Не авторизовано" }, { status: 401 });
   }
 
-  const { rpID } = getRpInfo(req);
+  const { rpID } = getWebAuthnRpInfo(req);
   const supabase = getSupabaseAdmin();
 
-  // Отримуємо вже зареєстровані ключі через адмін-клієнт
   const { data: existing, error: fetchError } = await supabase
     .from("webauthn_credentials")
     .select("id, transports");
@@ -63,12 +58,14 @@ export async function GET(req: Request) {
     excludeCredentials,
     authenticatorSelection: {
       residentKey: "preferred",
-      userVerification: "preferred",
+      userVerification: "required",
     },
   });
 
-  // Зберігаємо challenge у тимчасову куку на 5 хвилин
-  cookieStore.set("webauthn_reg_challenge", options.challenge, {
+  await storeServerChallenge(options.challenge, "register", 300);
+  const sealedChallenge = await sealChallengeToken(options.challenge, [], 300);
+
+  cookieStore.set("webauthn_reg_challenge", sealedChallenge, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
@@ -76,7 +73,11 @@ export async function GET(req: Request) {
     path: "/",
   });
 
-  return NextResponse.json(options);
+  return NextResponse.json(options, {
+    headers: {
+      "Cache-Control": "private, no-store, no-cache, must-revalidate",
+    },
+  });
 }
 
 // POST: перевірка криптографічної відповіді пристрою та запис публічного ключа
@@ -85,19 +86,37 @@ export async function POST(req: Request) {
   const session = cookieStore.get("finance_session")?.value;
   const { valid } = await verifySessionToken(session);
 
-  // Реєструвати пристрій дозволено лише за наявності активної сесії
   if (!valid) {
     return NextResponse.json({ error: "Не авторизовано" }, { status: 401 });
   }
 
-  const expectedChallenge = cookieStore.get("webauthn_reg_challenge")?.value;
-
-  if (!expectedChallenge) {
+  const rawChallengeCookie = cookieStore.get("webauthn_reg_challenge")?.value;
+  if (!rawChallengeCookie) {
     return NextResponse.json({ error: "Виклик застарів" }, { status: 400 });
   }
 
+  const { valid: challengeValid, payload } =
+    await verifyChallengeToken(rawChallengeCookie);
+  cookieStore.delete("webauthn_reg_challenge");
+
+  if (!challengeValid || !payload) {
+    return NextResponse.json(
+      { error: "Недійсний або прострочений виклик" },
+      { status: 400 }
+    );
+  }
+
+  const expectedChallenge = payload.challenge;
+  const consumed = await consumeServerChallenge(expectedChallenge, "register");
+  if (!consumed) {
+    return NextResponse.json(
+      { error: "Виклик уже використано або застарів" },
+      { status: 400 }
+    );
+  }
+
   const body = await req.json();
-  const { rpID, expectedOrigin } = getRpInfo(req);
+  const { rpID, expectedOrigin } = getWebAuthnRpInfo(req);
 
   try {
     const verification = await verifyRegistrationResponse({
@@ -105,6 +124,7 @@ export async function POST(req: Request) {
       expectedChallenge,
       expectedOrigin,
       expectedRPID: rpID,
+      requireUserVerification: true,
     });
 
     if (!verification.verified || !verification.registrationInfo) {
@@ -139,8 +159,6 @@ export async function POST(req: Request) {
     }
 
     invalidateWebAuthnCache();
-
-    cookieStore.delete("webauthn_reg_challenge");
 
     return NextResponse.json({ success: true });
   } catch (err) {

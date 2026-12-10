@@ -11,7 +11,6 @@ export function useDashboardModals() {
     "expense" | "investment"
   >("expense");
   const [importModalFile, setImportModalFile] = useState<File | null>(null);
-  const [isInzhurImportOpen, setIsInzhurImportOpen] = useState(false);
   const [isCreateExpenseOpen, setIsCreateExpenseOpen] = useState(false);
   const [createTxInitialType, setCreateTxInitialType] = useState<
     "expense" | "income"
@@ -62,9 +61,6 @@ export function useDashboardModals() {
     setIsImportModalOpen(false);
     setImportModalFile(null);
   }, []);
-
-  const openInzhurImport = useCallback(() => setIsInzhurImportOpen(true), []);
-  const closeInzhurImport = useCallback(() => setIsInzhurImportOpen(false), []);
 
   const openCreateExpense = useCallback(
     (type: "expense" | "income" = "expense", category?: string) => {
@@ -129,12 +125,6 @@ export function useDashboardModals() {
     openImportModal,
     closeImportModal,
     setIsImportModalOpen,
-
-    // Inzhur
-    isInzhurImportOpen,
-    openInzhurImport,
-    closeInzhurImport,
-    setIsInzhurImportOpen,
 
     // Create Expense
     isCreateExpenseOpen,

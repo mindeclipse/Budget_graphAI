@@ -1,5 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { Transaction } from "@/types/finance";
+import { stripReceiptBase64 } from "@/lib/receipt-storage";
 
 export const ALLOWED_TRANSACTION_TYPES = [
   "investment",
@@ -138,7 +139,7 @@ export async function fetchTransactionsList(
       }));
       error = fallbackRes.error;
     } else {
-      let fallbackData: any[] = [];
+      const fallbackData: any[] = [];
       let fallbackOffset = offset;
       let fallbackRemaining = requestedLimit;
       let fallbackError: any = null;
@@ -174,7 +175,7 @@ export async function fetchTransactionsList(
     throw error;
   }
 
-  const transactions = data || [];
+  const transactions = (data || []).map((t) => stripReceiptBase64(t));
   return {
     transactions,
     count: transactions.length,

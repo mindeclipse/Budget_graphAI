@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   TrendingDown,
   TrendingUp,
-  Tag,
   PiggyBank,
   Edit2,
   Target,
@@ -240,7 +239,7 @@ export function WishlistItemRow({
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-violet-600 to-indigo-400 transition-all duration-500"
+              className="h-full rounded-full bg-linear-to-r from-violet-600 to-indigo-400 transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
           </div>

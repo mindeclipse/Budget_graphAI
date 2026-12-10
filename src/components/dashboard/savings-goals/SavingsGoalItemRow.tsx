@@ -88,7 +88,7 @@ export function SavingsGoalItemRow({
 
           <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-400 transition-all duration-500"
+              className="h-full rounded-full bg-linear-to-r from-emerald-600 to-teal-400 transition-all duration-500"
               style={{ width: `${percent}%` }}
             />
           </div>

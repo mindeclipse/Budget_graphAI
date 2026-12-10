@@ -36,9 +36,18 @@ export function ProjectTransactionsTab({
         return (
           <div
             key={t.id}
+            role="button"
+            tabIndex={0}
             onClick={() => {
               onClose();
               onSelectTransaction?.(t);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClose();
+                onSelectTransaction?.(t);
+              }
             }}
             className="group flex cursor-pointer items-center justify-between rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-3 transition-all duration-150 hover:translate-x-0.5 hover:border-zinc-700 hover:bg-zinc-900/80 active:scale-[0.99]"
           >

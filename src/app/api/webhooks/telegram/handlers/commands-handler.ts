@@ -18,13 +18,7 @@ import {
   handleTelegramWhatIfCommand,
 } from "@/lib/telegram-bot";
 
-function getAppUrl(): string {
-  return (
-    process.env.APP_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://budget-pwa.vercel.app"
-  );
-}
+import { getAppUrl } from "@/lib/app-url";
 
 export async function handleStartHelpCommand(): Promise<void> {
   const welcomeText = [

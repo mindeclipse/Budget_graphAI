@@ -1,22 +1,8 @@
+import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
 import { savingsGoalSchema, savingsGoalUpdateSchema } from "@/lib/validations";
 import { z } from "zod";
-
-async function checkAuthSession(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
-
-function getSafeErrorMessage(error: any): string {
-  return process.env.NODE_ENV === "production"
-    ? "Помилка обробки запиту"
-    : error?.message || "Помилка сервера";
-}
 
 const depositActionSchema = z.object({
   action: z.literal("deposit"),
@@ -102,7 +88,7 @@ export async function POST(req: Request) {
     const parsed = savingsGoalSchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: parsed.error.format() },
+        { error: "Validation failed", details: parsed.error.issues },
         { status: 400 }
       );
     }
@@ -124,7 +110,7 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             error:
-              "Для збереження скарбнички без цілі виконайте SQL-команду в Supabase: ALTER TABLE public.savings_goals ALTER COLUMN target_amount DROP NOT NULL;",
+              "Схема бази даних потребує оновлення міграції для скарбничок без фіксованої цілі.",
           },
           { status: 400 }
         );
@@ -153,7 +139,7 @@ export async function PATCH(req: Request) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: parsed.error.format() },
+        { error: "Validation failed", details: parsed.error.issues },
         { status: 400 }
       );
     }
@@ -180,7 +166,7 @@ export async function PATCH(req: Request) {
         return NextResponse.json(
           {
             error:
-              "Для збереження скарбнички без цілі виконайте SQL-команду в Supabase: ALTER TABLE public.savings_goals ALTER COLUMN target_amount DROP NOT NULL;",
+              "Схема бази даних потребує оновлення міграції для скарбничок без фіксованої цілі.",
           },
           { status: 400 }
         );

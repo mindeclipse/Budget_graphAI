@@ -40,6 +40,10 @@ const cacheDir = fm.documentsDirectory();
 const cacheFile = fm.joinPath(cacheDir, "budgetgraph_widget_cache.json");
 
 async function fetchWidgetData() {
+  if (!baseUrl.startsWith("https://")) {
+    console.error("Blocked insecure non-HTTPS baseUrl for widget API request");
+    return { data: null, isOffline: true };
+  }
   const endpoint = `${baseUrl}/api/widget/summary`;
   const req = new Request(endpoint);
   req.timeoutInterval = 10;

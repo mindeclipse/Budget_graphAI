@@ -18,11 +18,7 @@ export interface ParsedReceiptData {
   };
 }
 
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
-}
+export { formatFileSize } from "@/lib/transaction-helpers";
 
 export function toDateTimeLocalString(isoOrDateStr: string): string {
   try {

@@ -1,5 +1,37 @@
 import { z } from "zod";
 
+const isoDateOptionalSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Дата повинна бути у форматі РРРР-ММ-ДД")
+  .nullable()
+  .optional()
+  .or(z.literal("").transform(() => null));
+
+const boundedMetadataSchema = z
+  .record(z.string(), z.any())
+  .refine(
+    (obj) => {
+      try {
+        // Дозволяємо вкладений receipt до завершення міграції в Storage, але обмежуємо довільні ключі
+        const { receipt, ...rest } = obj;
+        const restSize = JSON.stringify(rest).length;
+        if (restSize > 16_384) return false;
+        if (
+          receipt !== undefined &&
+          JSON.stringify(receipt).length > 7_500_000
+        ) {
+          return false;
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    { message: "Розмір metadata перевищує допустимий ліміт" }
+  )
+  .optional()
+  .nullable();
+
 export const transactionCreateSchema = z.object({
   amount: z
     .number()
@@ -36,7 +68,7 @@ export const transactionCreateSchema = z.object({
     .array(z.string().trim().min(1).max(50))
     .max(30, "Максимум 30 тегів")
     .optional(),
-  metadata: z.record(z.string(), z.any()).optional().nullable(),
+  metadata: boundedMetadataSchema,
 });
 
 export const transactionUpdateSchema = z.object({
@@ -50,7 +82,7 @@ export const transactionUpdateSchema = z.object({
     .optional(),
   save_as_rule: z.boolean().optional(),
   exclude_from_budget: z.boolean().optional(),
-  metadata: z.record(z.string(), z.any()).optional().nullable(),
+  metadata: boundedMetadataSchema,
 });
 
 export const recurringTemplateSchema = z.object({
@@ -85,7 +117,7 @@ export const savingsGoalSchema = z.object({
     z.coerce.number().min(0, "Сума не може бути від'ємною").default(0)
   ),
   currency: z.enum(["UAH", "USD", "EUR", "PLN"]).default("UAH"),
-  target_date: z.string().nullable().optional(),
+  target_date: isoDateOptionalSchema,
 });
 
 export const savingsGoalUpdateSchema = savingsGoalSchema.partial().extend({
@@ -105,9 +137,9 @@ export const investmentAssetSchema = z.object({
   current_value: z.number().min(0, "Поточна вартість не може бути від'ємною"),
   currency: z.enum(["UAH", "USD", "EUR", "PLN"]).default("UAH"),
   yield_percent: z.number().nullable().optional(),
-  maturity_date: z.string().nullable().optional(),
+  maturity_date: isoDateOptionalSchema,
   notes: z.string().trim().max(500).nullable().optional(),
-  coupons: z.array(bondCouponSchema).optional().default([]),
+  coupons: z.array(bondCouponSchema).max(120).optional().default([]),
   quantity: z.preprocess(
     (val) => (val === "" || val === undefined ? null : val),
     z.coerce
@@ -158,7 +190,8 @@ export const transactionSplitSchema = z.object({
         merchant_raw: z.string().trim().min(1).max(255).optional(),
       })
     )
-    .min(2, "Для спліту необхідно щонайменше 2 частини"),
+    .min(2, "Для спліту необхідно щонайменше 2 частини")
+    .max(50, "Максимум 50 частин у спліті"),
 });
 
 export const wishlistItemSchema = z.object({
@@ -202,11 +235,12 @@ export const wishlistItemSchema = z.object({
     .array(
       z.object({
         date: z.string(),
-        price: z.number(),
+        price: z.number().positive(),
         source: z.enum(["manual", "auto"]).optional(),
-        notes: z.string().optional(),
+        notes: z.string().max(300).optional(),
       })
     )
+    .max(500)
     .optional(),
   savings_goal_id: z.number().int().positive().nullable().optional(),
 });
@@ -226,8 +260,8 @@ export const wishlistResolveSchema = z.object({
     "update_price",
     "link_savings_goal",
   ]),
-  extend_days: z.number().int().positive().optional(),
-  new_price: z.number().positive().optional(),
+  extend_days: z.number().int().positive().max(365).optional(),
+  new_price: z.number().positive().max(100_000_000).optional(),
   price_source: z.enum(["manual", "auto"]).optional(),
   price_notes: z.string().max(200).optional(),
   savings_goal_id: z.number().int().positive().nullable().optional(),
@@ -260,7 +294,7 @@ export const costPerUseUpdateSchema = costPerUseSchema.partial().extend({
 export const costPerUseActionSchema = z.object({
   id: z.coerce.number().int().positive("ID обов'язковий"),
   action: z.literal("log_use"),
-  increment: z.number().int().positive().default(1),
+  increment: z.number().int().positive().max(1000).default(1),
 });
 
 export const financialEventCreateSchema = z.object({
@@ -279,6 +313,7 @@ export const financialEventCreateSchema = z.object({
   event_type: z.enum(["expense", "income", "reminder"]).default("reminder"),
   notify_days_before: z
     .array(z.number().int().min(0).max(30))
+    .max(10)
     .default([7, 3, 1]),
   is_completed: z.boolean().default(false),
   notes: z.string().trim().max(1000).nullable().optional(),

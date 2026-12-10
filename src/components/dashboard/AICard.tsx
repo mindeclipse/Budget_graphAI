@@ -11,6 +11,7 @@ import {
   Send,
 } from "lucide-react";
 import { AIAnalysisResponse, SupportedGeminiModel } from "@/types/ai";
+import { GEMINI_MODELS, GEMINI_MODEL_OPTIONS } from "@/lib/gemini";
 import {
   generateProactiveAlerts,
   generateDynamicQuickPrompts,
@@ -59,7 +60,7 @@ export function AICard({
   categoryStats = [],
   categoryBudgets = {},
   radarUpcoming = [],
-  selectedModel = "gemini-3.5-flash",
+  selectedModel = GEMINI_MODELS.BALANCED,
   onModelChange,
 }: AICardProps) {
   const [quickInput, setQuickInput] = useState("");
@@ -172,9 +173,11 @@ export function AICard({
                 }
                 className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 focus:ring-1 focus:ring-purple-500 focus:outline-none"
               >
-                <option value="gemini-3.5-flash">Flash (Швидка)</option>
-                <option value="gemini-3.7-flash">3.7 Flash (Міркування)</option>
-                <option value="gemini-3.5-flash-lite">Lite (Економна)</option>
+                {GEMINI_MODEL_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             )}
 

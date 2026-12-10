@@ -21,22 +21,15 @@ import {
   recordFailedAttempt,
   resetRateLimit,
 } from "@/lib/rate-limiter";
+import {
+  getWebAuthnRpInfo,
+  storeServerChallenge,
+  consumeServerChallenge,
+} from "@/lib/webauthn-rp";
 
-function getRpInfo(req: Request) {
-  const host =
-    req.headers.get("x-forwarded-host") ||
-    req.headers.get("host") ||
-    "localhost:3000";
-  const proto =
-    req.headers.get("x-forwarded-proto") ||
-    (host.includes("localhost") ? "http" : "https");
-  const [rpID] = host.split(":");
-  return { rpID, expectedOrigin: `${proto}://${host}` };
-}
-
-// GET: запит параметрів для виклику сканера Face ID / Touch ID (з pre-warming підтримкою)
+// GET: запит параметрів для виклику сканера Face ID / Touch ID
 export async function GET(req: Request) {
-  const { rpID } = getRpInfo(req);
+  const { rpID } = getWebAuthnRpInfo(req);
   const supabase = getSupabaseAdmin();
 
   let credentials = getCachedCredentials();
@@ -71,15 +64,14 @@ export async function GET(req: Request) {
       id: c.id,
       transports: c.transports,
     })),
-    userVerification: "preferred",
+    userVerification: "required",
   });
 
-  // Запечатуємо challenge та публічні ключі в HMAC-підписаний токен
-  const sealedChallenge = await sealChallengeToken(
-    options.challenge,
-    credentials,
-    300 // 5 хвилин
-  );
+  // Зберігаємо challenge на сервері для атомарного anti-replay
+  await storeServerChallenge(options.challenge, "login", 300);
+
+  // Запечатуємо лише challenge у доменно-відокремлений HMAC cookie (без витоку public_key у cookie)
+  const sealedChallenge = await sealChallengeToken(options.challenge, [], 300);
 
   const cookieStore = await cookies();
   cookieStore.set("webauthn_auth_challenge", sealedChallenge, {
@@ -90,10 +82,14 @@ export async function GET(req: Request) {
     path: "/",
   });
 
-  return NextResponse.json(options);
+  return NextResponse.json(options, {
+    headers: {
+      "Cache-Control": "private, no-store, no-cache, must-revalidate",
+    },
+  });
 }
 
-// POST: швидка перевірка підпису Face ID без повторного SELECT до бази даних
+// POST: верифікація підпису Face ID / Touch ID із захистом від Replay та перебору
 export async function POST(req: Request) {
   const ip = getClientIp(new Headers(req.headers));
   const rateKey = `webauthn_${ip}`;
@@ -114,27 +110,56 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Виклик застарів" }, { status: 400 });
   }
 
-  const body = await req.json();
-  const { rpID, expectedOrigin } = getRpInfo(req);
+  // Сувора перевірка HMAC-підпису та TTL challenge (без непідписаного fallback!)
+  const { valid, payload } = await verifyChallengeToken(rawChallengeCookie);
+  if (!valid || !payload) {
+    cookieStore.delete("webauthn_auth_challenge");
+    await recordFailedAttempt(rateKey);
+    return NextResponse.json(
+      { error: "Недійсний або прострочений виклик" },
+      { status: 400 }
+    );
+  }
+
+  const expectedChallenge = payload.challenge;
+
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Некоректний запит" }, { status: 400 });
+  }
+
+  if (!body?.id || typeof body.id !== "string") {
+    return NextResponse.json(
+      { error: "Відсутній ідентифікатор пристрою" },
+      { status: 400 }
+    );
+  }
+
+  // Одноразове атомарне споживання challenge (захист від Replay-атаки)
+  const challengeConsumed = await consumeServerChallenge(
+    expectedChallenge,
+    "login"
+  );
+  cookieStore.delete("webauthn_auth_challenge");
+
+  if (!challengeConsumed) {
+    await recordFailedAttempt(rateKey);
+    return NextResponse.json(
+      { error: "Виклик уже використано або застарів" },
+      { status: 400 }
+    );
+  }
+
+  const { rpID, expectedOrigin } = getWebAuthnRpInfo(req);
   const supabase = getSupabaseAdmin();
 
-  // 1. Спроба валідації запечатаного токена (Zero DB SELECT Latency)
-  const { valid, payload } = await verifyChallengeToken(rawChallengeCookie);
+  // Шукаємо обліковий запис у кеші або БД
+  const cachedCredentials = getCachedCredentials();
+  let dbCredential = cachedCredentials?.find((c) => c.id === body.id) || null;
 
-  let expectedChallenge: string;
-  let dbCredential: {
-    id: string;
-    public_key: string;
-    counter: number;
-    transports?: any;
-  } | null = null;
-
-  if (valid && payload) {
-    expectedChallenge = payload.challenge;
-    dbCredential = payload.credentials.find((c) => c.id === body.id) || null;
-  } else {
-    // Безпечний fallback для застарілих / незапечатаних кук
-    expectedChallenge = rawChallengeCookie;
+  if (!dbCredential) {
     const { data: fetchCredential, error: fetchError } = await supabase
       .from("webauthn_credentials")
       .select("id, transports, public_key, counter")
@@ -142,7 +167,7 @@ export async function POST(req: Request) {
       .maybeSingle();
 
     if (fetchError || !fetchCredential) {
-      console.error("[WebAuthn Login POST] Fallback fetch error:", fetchError);
+      await recordFailedAttempt(rateKey);
       return NextResponse.json(
         { error: "Пристрій не розпізнано" },
         { status: 404 }
@@ -151,19 +176,13 @@ export async function POST(req: Request) {
     dbCredential = fetchCredential;
   }
 
-  if (!dbCredential) {
-    return NextResponse.json(
-      { error: "Пристрій не розпізнано" },
-      { status: 404 }
-    );
-  }
-
   try {
     const verification = await verifyAuthenticationResponse({
       response: body,
       expectedChallenge,
       expectedOrigin,
       expectedRPID: rpID,
+      requireUserVerification: true,
       credential: {
         id: dbCredential.id,
         publicKey: Buffer.from(dbCredential.public_key, "base64url"),
@@ -180,21 +199,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // Скидаємо лічильник помилок при успішному вході
     await resetRateLimit(rateKey);
 
     const newCounter = verification.authenticationInfo.newCounter;
+    updateCachedCredentialCounter(dbCredential.id, newCounter);
 
-    // Оновлюємо лічильник у локальному пам'ятному кеші
-    if (dbCredential) {
-      updateCachedCredentialCounter(dbCredential.id, newCounter);
-    }
-
-    // Захист від Replay: одноразове спалювання challenge
-    cookieStore.delete("webauthn_auth_challenge");
-
-    // Виставляємо підписану сесійну куку на 30 днів
-    const sessionToken = await createSessionToken();
+    const sessionToken = await createSessionToken("owner");
     cookieStore.set("finance_session", sessionToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -203,7 +213,6 @@ export async function POST(req: Request) {
       path: "/",
     });
 
-    // Оновлення лічильника в БД (захист від клонування ключів)
     try {
       const { error: updateError } = await supabase
         .from("webauthn_credentials")
@@ -221,10 +230,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
+    await recordFailedAttempt(rateKey);
     console.error("Помилка біометричної аутентифікації:", err);
     return NextResponse.json(
       { error: "Помилка автентифікації" },
-      { status: 500 }
+      { status: 401 }
     );
   }
 }

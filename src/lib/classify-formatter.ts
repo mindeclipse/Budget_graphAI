@@ -2,6 +2,8 @@ import {
   getCycleDateRange,
   calculateCycleDaysRemaining,
   DEFAULT_BUDGET_LIMIT,
+  getRollingHabitBaselineIso,
+  applyCreatedAtOrderAndLimit,
 } from "@/lib/cycle-utils";
 import { getUsdRate } from "@/lib/currency";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
@@ -99,31 +101,29 @@ export async function computeSafeDailyBudget(
     const range = getCycleDateRange(activeCycle, now);
     const daysRemaining = calculateCycleDaysRemaining(activeCycle, now, now);
 
-    // 2. Постійні щомісячні витрати (підписки/шаблони)
-    const { data: recurringItems } = await supabaseAdmin
-      .from("recurring_templates")
-      .select(
-        "id, title, amount, currency, day_of_month, is_active, category_name"
-      )
-      .eq("is_active", true);
+    // 2-3. Паралельне завантаження шаблонів, курсу та транзакцій (ковзне вікно 120 днів)
+    const fetchStart = getRollingHabitBaselineIso(range.startDate, now);
 
-    const usdRate = await getUsdRate();
-
-    // 3. Транзакції активного циклу + базова лінія для аналізу звичок (з 15 серпня)
-    const habitBaselineIso = "2026-08-15T00:00:00.000Z";
-    const fetchStart =
-      range.startDate.toISOString() < habitBaselineIso
-        ? range.startDate.toISOString()
-        : habitBaselineIso;
-
-    const { data: periodTx } = await supabaseAdmin
-      .from("transactions")
-      .select(
-        "id, amount, currency, type, source, exclude_from_budget, created_at, merchant_raw, category_name, metadata"
-      )
-      .gte("created_at", fetchStart)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false });
+    const [{ data: recurringItems }, usdRate, { data: periodTx }] =
+      await Promise.all([
+        supabaseAdmin
+          .from("recurring_templates")
+          .select(
+            "id, title, amount, currency, day_of_month, is_active, category_name"
+          )
+          .eq("is_active", true),
+        getUsdRate(),
+        applyCreatedAtOrderAndLimit(
+          supabaseAdmin
+            .from("transactions")
+            .select(
+              "id, amount, currency, type, source, exclude_from_budget, created_at, merchant_raw, category_name, metadata"
+            )
+            .gte("created_at", fetchStart)
+            .is("deleted_at", null),
+          1000
+        ),
+      ]);
 
     const validTx = ((periodTx || []) as unknown as Transaction[]).filter(
       (t) => t.type === "expense" && !t.exclude_from_budget

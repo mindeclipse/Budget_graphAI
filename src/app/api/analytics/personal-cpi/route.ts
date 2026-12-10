@@ -53,37 +53,48 @@ export async function GET(req: NextRequest) {
 
     const supabase = getSupabaseAdmin();
 
-    // 2. Вибірка транзакцій для поточного періоду (Strict projection: лише необхідні поля)
-    const { data: currData, error: currErr } = await supabase
-      .from("transactions")
-      .select("id, amount, category_name, created_at, type")
-      .is("deleted_at", null)
-      .eq("type", "expense")
-      .gte("created_at", currentStart.toISOString())
-      .lte("created_at", currentEnd.toISOString())
-      .order("created_at", { ascending: false });
-
-    if (currErr) {
-      return NextResponse.json({ error: currErr.message }, { status: 500 });
-    }
-
-    // 3. Спроба вибірки за аналогічний період минулого року (YoY)
+    // 2-3. Паралельна вибірка поточного періоду та YoY (Strict projection + .limit)
     const yoyStart = new Date(currentStart);
     yoyStart.setFullYear(yoyStart.getFullYear() - 1);
     const yoyEnd = new Date(currentEnd);
     yoyEnd.setFullYear(yoyEnd.getFullYear() - 1);
 
-    const { data: yoyData, error: yoyErr } = await supabase
-      .from("transactions")
-      .select("id, amount, category_name, created_at, type")
-      .is("deleted_at", null)
-      .eq("type", "expense")
-      .gte("created_at", yoyStart.toISOString())
-      .lte("created_at", yoyEnd.toISOString())
-      .order("created_at", { ascending: false });
+    const [
+      { data: currData, error: currErr },
+      { data: yoyData, error: yoyErr },
+    ] = await Promise.all([
+      supabase
+        .from("transactions")
+        .select("id, amount, category_name, created_at, type")
+        .is("deleted_at", null)
+        .eq("type", "expense")
+        .gte("created_at", currentStart.toISOString())
+        .lte("created_at", currentEnd.toISOString())
+        .order("created_at", { ascending: false })
+        .limit(2000),
+      supabase
+        .from("transactions")
+        .select("id, amount, category_name, created_at, type")
+        .is("deleted_at", null)
+        .eq("type", "expense")
+        .gte("created_at", yoyStart.toISOString())
+        .lte("created_at", yoyEnd.toISOString())
+        .order("created_at", { ascending: false })
+        .limit(2000),
+    ]);
 
-    if (yoyErr) {
-      return NextResponse.json({ error: yoyErr.message }, { status: 500 });
+    if (currErr || yoyErr) {
+      const dbErr = currErr || yoyErr;
+      console.error("[API personal-cpi] DB error:", dbErr);
+      return NextResponse.json(
+        {
+          error:
+            process.env.NODE_ENV === "production"
+              ? "Помилка розрахунку персональної інфляції"
+              : dbErr?.message || "DB error",
+        },
+        { status: 500 }
+      );
     }
 
     let comparisonTransactions: CpiTransaction[] = (yoyData ||
@@ -142,13 +153,19 @@ export async function GET(req: NextRequest) {
       { cpi: report },
       {
         headers: {
-          "Cache-Control": "private, s-maxage=300, stale-while-revalidate=600",
+          "Cache-Control": "private, max-age=300, stale-while-revalidate=600",
         },
       }
     );
   } catch (error: any) {
+    console.error("[API personal-cpi error]:", error);
     return NextResponse.json(
-      { error: error?.message || "Internal server error" },
+      {
+        error:
+          process.env.NODE_ENV === "production"
+            ? "Помилка розрахунку персональної інфляції"
+            : error?.message || "Internal server error",
+      },
       { status: 500 }
     );
   }

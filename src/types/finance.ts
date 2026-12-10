@@ -21,6 +21,8 @@ export interface TransactionReceiptMetadata {
   fileSize: number;
   mimeType: string;
   base64?: string;
+  storagePath?: string;
+  hasContent?: boolean;
   bankName?: string;
   purpose?: string;
   payer?: string;

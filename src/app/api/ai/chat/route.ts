@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { z } from "zod";
 import { verifySessionToken } from "@/lib/session";
 import {
   getGeminiClient,
   GEMINI_FALLBACK_CHAIN,
   GEMINI_MODELS,
+  getThinkingConfigForModel,
 } from "@/lib/gemini";
 import {
   AIChatRequest,
@@ -14,6 +16,22 @@ import {
 
 import { checkAiRateLimit } from "@/lib/rate-limiter";
 import { getClientIp } from "@/lib/security";
+
+const ALLOWED_MODELS_SET = new Set<string>(GEMINI_FALLBACK_CHAIN);
+
+const aiChatRequestSchema = z.object({
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().trim().min(1).max(4000),
+      })
+    )
+    .min(1)
+    .max(50),
+  financialContext: z.record(z.string(), z.any()).optional().default({}),
+  preferredModel: z.string().optional(),
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -46,15 +64,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const payload: AIChatRequest = await req.json();
-    const { messages, financialContext, preferredModel } = payload;
-
-    if (!Array.isArray(messages) || messages.length === 0) {
+    const rawPayload = await req.json();
+    const parsedPayload = aiChatRequestSchema.safeParse(rawPayload);
+    if (!parsedPayload.success) {
       return NextResponse.json(
-        { error: "Потрібно надати хоча б одне повідомлення" },
+        { error: "Некоректний формат запиту чату" },
         { status: 400 }
       );
     }
+
+    const { messages, preferredModel } = parsedPayload.data;
+    const financialContext = (parsedPayload.data.financialContext ||
+      {}) as AIChatRequest["financialContext"];
+
+    const safePreferredModel: SupportedGeminiModel | undefined =
+      preferredModel && ALLOWED_MODELS_SET.has(preferredModel)
+        ? (preferredModel as SupportedGeminiModel)
+        : undefined;
 
     const ai = getGeminiClient();
 
@@ -155,7 +181,7 @@ ${
     // 4. Безвідмовний мультимодельний Fallback-каскад (Zero Downtime)
     // Первинна: якісна gemini-3.5-flash. Фолбек: gemini-3.5-flash-lite (500 RPD) для захисту від переліміту
     const targetModel: SupportedGeminiModel =
-      preferredModel || GEMINI_MODELS.BALANCED;
+      safePreferredModel || GEMINI_MODELS.BALANCED;
     const candidateModels: SupportedGeminiModel[] = [
       targetModel,
       ...GEMINI_FALLBACK_CHAIN.filter((m) => m !== targetModel),
@@ -171,16 +197,8 @@ ${
         const config: Record<string, any> = {
           systemInstruction,
           maxOutputTokens: 4096,
+          thinkingConfig: getThinkingConfigForModel(currentModel),
         };
-
-        // Для моделей flash з підтримкою thinking (gemini-3.5-flash, gemini-3.7-flash)
-        // вимикаємо thinkingBudget, щоб уникнути з'їдання вихідних токенів та затримок генерації.
-        // Модель flash-lite не підтримує thinkingConfig (повертає 400), тому для неї поле не передається.
-        if (!currentModel.includes("lite")) {
-          config.thinkingConfig = {
-            thinkingBudget: 0,
-          };
-        }
 
         const response = await ai.models.generateContent({
           model: currentModel,
@@ -223,7 +241,12 @@ ${
   } catch (error: any) {
     console.error("AI Chat API Error:", error);
     return NextResponse.json(
-      { error: error?.message || "Помилка генерації відповіді в чаті" },
+      {
+        error:
+          process.env.NODE_ENV === "production"
+            ? "Помилка генерації відповіді в чаті"
+            : error?.message || "Помилка генерації відповіді в чаті",
+      },
       { status: 500 }
     );
   }

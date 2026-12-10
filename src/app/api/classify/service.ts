@@ -1,8 +1,14 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { cleanMerchantRaw } from "@/lib/normalize";
 import { getGeminiClient, GEMINI_MODELS } from "@/lib/gemini";
+import { CATEGORIES, INCOME_CATEGORIES } from "@/constants/categories";
 import { getFastMerchantMatch } from "./heuristics";
 import { classifySchema, CLASSIFY_SYSTEM_INSTRUCTION } from "./schemas";
+
+const ALLOWED_CATEGORIES_SET = new Set<string>([
+  ...CATEGORIES,
+  ...INCOME_CATEGORIES,
+]);
 
 export interface ClassificationResult {
   cleanTitle: string;
@@ -82,11 +88,11 @@ export async function classifyMerchant(
       });
     } catch (primaryErr) {
       console.warn(
-        `Primary classification model ${GEMINI_MODELS.CLASSIFICATION} failed, falling back to ${GEMINI_MODELS.FAST}:`,
+        `Primary classification model ${GEMINI_MODELS.CLASSIFICATION} failed, falling back to ${GEMINI_MODELS.NEXT_GEN}:`,
         primaryErr
       );
       response = await ai.models.generateContent({
-        model: GEMINI_MODELS.FAST,
+        model: GEMINI_MODELS.NEXT_GEN,
         contents: prompt,
         config: {
           systemInstruction: CLASSIFY_SYSTEM_INSTRUCTION,
@@ -98,20 +104,30 @@ export async function classifyMerchant(
     }
 
     const parsed = JSON.parse(response.text || "{}");
-    cleanTitle = parsed.cleanTitle || cleaned;
-    categoryName = parsed.categoryName || "Інше";
+    const rawCleanTitle =
+      typeof parsed.cleanTitle === "string" && parsed.cleanTitle.trim()
+        ? parsed.cleanTitle.trim().slice(0, 150)
+        : cleaned;
+    const rawCategoryName =
+      typeof parsed.categoryName === "string" ? parsed.categoryName.trim() : "";
+
+    cleanTitle = rawCleanTitle;
+    // Валідація категорії від AI по allowlist (захист від prompt-injection отруєння merchant_rules)
+    categoryName = ALLOWED_CATEGORIES_SET.has(rawCategoryName)
+      ? rawCategoryName
+      : "Інше";
     classificationSource = "gemini_ai";
 
-    // Кешуємо нове правило в базу
+    // Кешуємо нове правило в базу (лише з валідною категорією)
     const patternToSave = cleanMerchantRaw(rawMerchant || cleaned)
       .trim()
       .toLowerCase();
 
-    if (patternToSave) {
+    if (patternToSave && ALLOWED_CATEGORIES_SET.has(categoryName)) {
       const { data: existingRule } = await supabaseAdmin
         .from("merchant_rules")
         .select("id")
-        .ilike("pattern", patternToSave)
+        .eq("pattern", patternToSave)
         .maybeSingle();
 
       if (existingRule) {

@@ -6,7 +6,6 @@ import {
   Plus,
   Search,
   X,
-  HelpCircle,
   ChevronDown,
   Trash2,
   SlidersHorizontal,

@@ -43,13 +43,15 @@ ${CATEGORIES.map((c) => `  - "${c}"`).join("\n")}
 `;
 
   const prompt = `Повідомлення користувача: "${text}"`;
-  const { getGeminiClient } = await import("@/lib/gemini");
+  const { getGeminiClient, GEMINI_FAST_CHAIN, getThinkingConfigForModel } =
+    await import("@/lib/gemini");
   const ai = getGeminiClient();
 
-  const candidateModels: SupportedGeminiModel[] = [
+  const candidateModels: SupportedGeminiModel[] = GEMINI_FAST_CHAIN ?? [
+    "gemini-3.6-flash",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.7-flash",
   ];
 
   let rawAiText = "";
@@ -61,8 +63,11 @@ ${CATEGORIES.map((c) => `  - "${c}"`).join("\n")}
         config: {
           systemInstruction,
           temperature: 0.1,
-          maxOutputTokens: 512,
+          maxOutputTokens: 1024,
           responseMimeType: "application/json",
+          ...(typeof getThinkingConfigForModel === "function"
+            ? { thinkingConfig: getThinkingConfigForModel(model) }
+            : {}),
         },
       });
       if (response.text) {

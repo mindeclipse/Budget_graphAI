@@ -38,7 +38,7 @@ export function MobileBottomBar({
       {/* М'який темний градієнт для усунення просвічування тексту під островом */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-24 bg-gradient-to-t from-black via-zinc-950/80 to-transparent md:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-24 bg-linear-to-t from-black via-zinc-950/80 to-transparent md:hidden"
       />
 
       {/* Острів-капсула в самому низу екрана */}
@@ -50,6 +50,7 @@ export function MobileBottomBar({
           {/* 1. Вкладка: Аналітика & Бюджет */}
           <button
             type="button"
+            aria-current={activeTab === "overview" ? "page" : undefined}
             onClick={() => handleTabClick("overview")}
             className={`flex flex-1 touch-manipulation flex-col items-center justify-center rounded-xl px-1 py-1.5 transition-all active:scale-95 ${
               activeTab === "overview"
@@ -66,6 +67,7 @@ export function MobileBottomBar({
           {/* 2. Вкладка: Історія */}
           <button
             type="button"
+            aria-current={activeTab === "history" ? "page" : undefined}
             onClick={() => handleTabClick("history")}
             className={`flex flex-1 touch-manipulation flex-col items-center justify-center rounded-xl px-1 py-1.5 transition-all active:scale-95 ${
               activeTab === "history"
@@ -92,6 +94,7 @@ export function MobileBottomBar({
           {/* 4. Вкладка: Капітал */}
           <button
             type="button"
+            aria-current={activeTab === "wealth" ? "page" : undefined}
             onClick={() => handleTabClick("wealth")}
             className={`flex flex-1 touch-manipulation flex-col items-center justify-center rounded-xl px-1 py-1.5 transition-all active:scale-95 ${
               activeTab === "wealth"

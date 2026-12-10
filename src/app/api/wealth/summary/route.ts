@@ -1,23 +1,9 @@
+import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
 import { getCommercialRates } from "@/lib/currency";
 
 export const dynamic = "force-dynamic";
-
-async function checkAuthSession(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
-
-function getSafeErrorMessage(error: any): string {
-  return process.env.NODE_ENV === "production"
-    ? "Помилка обробки запиту"
-    : error?.message || "Помилка сервера";
-}
 
 export async function GET(req: Request) {
   try {
@@ -62,7 +48,7 @@ export async function GET(req: Request) {
       supabaseAdmin
         .from("wishlist_items")
         .select(
-          "id, title, estimated_price, currency, category_name, url, notes, cooling_days, cooling_end_date, status, resolved_at, created_at"
+          "id, title, estimated_price, currency, category_name, url, notes, cooling_days, cooling_end_date, status, resolved_at, created_at, initial_price, target_price, price_history, savings_goal_id"
         )
         .order("created_at", { ascending: false }),
       supabaseAdmin

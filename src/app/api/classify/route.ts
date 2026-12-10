@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error: "Помилка валідації даних",
-          details: validationResult.error.format(),
+          details: validationResult.error.issues,
         },
         { status: 400 }
       );

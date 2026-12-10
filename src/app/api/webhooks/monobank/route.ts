@@ -1,10 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getCategoryByMcc } from "@/lib/mcc-mapper";
 import { checkDailyBudgetThreshold } from "@/lib/budget-alerts";
 import { applyMerchantRules } from "@/lib/bot/parsers/merchant-rules";
 import { isoCodeToCurrency, getCurrencyRate } from "@/lib/currency";
-import { timingSafeEqual } from "@/lib/security";
+import { timingSafeEqual, getClientIp } from "@/lib/security";
+import { checkAiRateLimit } from "@/lib/rate-limiter";
+
+const monobankWebhookSchema = z.object({
+  type: z.string(),
+  data: z
+    .object({
+      statementItem: z
+        .object({
+          id: z.string().min(1).max(128),
+          time: z.number().int().positive(),
+          description: z.string().max(500).optional(),
+          mcc: z.number().int().optional(),
+          amount: z.number().finite(),
+          operationAmount: z.number().finite().optional(),
+          currencyCode: z.number().int().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
 
 export const dynamic = "force-dynamic";
 
@@ -40,15 +61,26 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const ip = getClientIp(req.headers);
+  const rate = checkAiRateLimit(`mono_webhook_${ip}`, 120, 60 * 1000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   try {
-    const body = await req.json();
+    const rawBody = await req.json();
+    const parsedBody = monobankWebhookSchema.safeParse(rawBody);
 
     // Перевіряємо тип повідомлення: Monobank надсилає "StatementItem"
-    if (body.type !== "StatementItem" || !body.data?.statementItem) {
+    if (
+      !parsedBody.success ||
+      parsedBody.data.type !== "StatementItem" ||
+      !parsedBody.data.data?.statementItem
+    ) {
       return NextResponse.json({ received: true });
     }
 
-    const item = body.data.statementItem;
+    const item = parsedBody.data.data.statementItem;
     const rawAmount = Number(item.amount);
     if (!rawAmount || isNaN(rawAmount)) {
       return NextResponse.json({ received: true });
@@ -60,7 +92,7 @@ export async function POST(req: NextRequest) {
     const transactionType = isExpense ? "expense" : "income";
 
     const rawMerchantName = item.description?.trim() || "Monobank операція";
-    const mccCategory = getCategoryByMcc(item.mcc);
+    const mccCategory = getCategoryByMcc(item.mcc ?? 0);
 
     const supabaseAdmin = getSupabaseAdmin();
 

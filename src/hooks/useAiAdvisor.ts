@@ -59,7 +59,7 @@ export function useAiAdvisor({
   const [aiAnalysis, setAiAnalysis] = useState<AIAnalysisResponse | null>(null);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [selectedAiModel, setSelectedAiModel] =
-    useState<SupportedGeminiModel>("gemini-3.5-flash");
+    useState<SupportedGeminiModel>("gemini-3.6-flash");
 
   const aiFinancialContext = useMemo<AIChatFinancialContext>(() => {
     const coolingCount = wishlistItems.filter(

@@ -5,7 +5,7 @@ import {
   sanitizeFormulaInjection,
   parseInzhurStatementRows,
   inzhurTransactionSchema,
-} from "@/lib/inzhur-parser";
+} from "@/lib/inzhur";
 
 describe("Inzhur Statement Parser & Security", () => {
   describe("Formula Injection Sanitization (CSV / Excel Injection Defense)", () => {

@@ -102,15 +102,18 @@ describe("Security & Authentication", () => {
   });
 
   describe("getClientIp", () => {
-    it("витягує перший IP з x-forwarded-for", () => {
+    it("витягує правий (довірений проксі) IP з x-forwarded-for та ігнорує підробний лівий", () => {
       const headers = new Headers({
         "x-forwarded-for": "203.0.113.195, 70.41.3.18, 150.172.238.178",
       });
-      expect(getClientIp(headers)).toBe("203.0.113.195");
+      expect(getClientIp(headers)).toBe("150.172.238.178");
     });
 
-    it("витягує IP з x-real-ip якщо x-forwarded-for відсутній", () => {
-      const headers = new Headers({ "x-real-ip": "198.51.100.42" });
+    it("віддає пріоритет x-real-ip над x-forwarded-for", () => {
+      const headers = new Headers({
+        "x-forwarded-for": "1.2.3.4, 198.51.100.42",
+        "x-real-ip": "198.51.100.42",
+      });
       expect(getClientIp(headers)).toBe("198.51.100.42");
     });
 

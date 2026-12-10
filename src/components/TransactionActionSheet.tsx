@@ -26,7 +26,6 @@ export interface TransactionActionSheetProps {
     cleanTitle?: string,
     saveAsRule?: boolean
   ) => void | Promise<void>;
-  onUpdateTags: (txId: number, newTags: string[]) => void | Promise<void>;
   onDelete: (txId: number) => void | Promise<void>;
   onOpenSplit?: (tx: Transaction) => void;
   onOpenTagProject?: (tag: string) => void;
@@ -47,7 +46,6 @@ export function TransactionActionSheet({
   transaction,
   onClose,
   onUpdateCategory,
-  onUpdateTags,
   onDelete,
   onOpenSplit,
   onOpenTagProject,
@@ -220,7 +218,7 @@ export function TransactionActionSheet({
   const handleCommentChange = (text: string) => {
     setCommentInput(text);
     const parsed = extractTagsAndComment(text);
-    let newTags = [...parsed.tags];
+    const newTags = [...parsed.tags];
     if (isEmergency && !newTags.includes("форсмажор")) {
       newTags.push("форсмажор");
     }
@@ -235,7 +233,7 @@ export function TransactionActionSheet({
     const updated = removeTagFromText(commentInput, tagToRemove);
     setCommentInput(updated);
     const parsed = extractTagsAndComment(updated);
-    let newTags = [...parsed.tags];
+    const newTags = [...parsed.tags];
     if (
       isEmergency &&
       tagToRemove !== "форсмажор" &&

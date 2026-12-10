@@ -30,8 +30,9 @@ export async function generateBehavioralCoachAdvice(
   params: GenerateBehavioralAdviceParams
 ): Promise<BehavioralCoachAdvice> {
   const candidateModels: SupportedGeminiModel[] = [
-    GEMINI_MODELS.REASONING, // gemini-3.7-flash (глибокі міркування для тижневого звіту)
-    GEMINI_MODELS.BALANCED, // gemini-3.5-flash (високоякісний резерв)
+    GEMINI_MODELS.REASONING, // gemini-3.8-flash (глибокі міркування для тижневого звіту)
+    GEMINI_MODELS.NEXT_GEN, // gemini-4-hydrogen (резерв наступного покоління)
+    GEMINI_MODELS.BALANCED, // gemini-3.6-flash (високоякісний резерв)
     GEMINI_MODELS.FAST, // gemini-3.5-flash-lite (страховка 500 RPD)
   ];
 
@@ -251,7 +252,7 @@ ${params.totalCycleSaved > 0 ? `- Відкладено у подушку без�
 Відповідай ділово, без привітань, чітко й лаконічно.
 `;
 
-    const modelToUse = GEMINI_MODELS.BALANCED || "gemini-3.5-flash";
+    const modelToUse = GEMINI_MODELS.BALANCED;
     const result = await ai.models.generateContent({
       model: modelToUse,
       contents: prompt,

@@ -1,12 +1,17 @@
 "use client";
 
 import { useState, memo } from "react";
+import dynamic from "next/dynamic";
 import { Clock, Plus } from "lucide-react";
 import { WishlistItem } from "@/types/finance";
 import { WishlistCardProps, WishlistFilterType } from "./wishlist/types";
 import { WishlistSavedBanner } from "./wishlist/WishlistSavedBanner";
 import { WishlistItemRow } from "./wishlist/WishlistItemRow";
-import { AddWishlistModal } from "./modals/AddWishlistModal";
+
+const AddWishlistModal = dynamic(
+  () => import("./modals/AddWishlistModal").then((m) => m.AddWishlistModal),
+  { ssr: false }
+);
 
 export type { WishlistCardProps };
 
@@ -171,13 +176,15 @@ export const WishlistCard = memo(function WishlistCard({
       </div>
 
       {/* Модальне вікно додавання нового бажання */}
-      <AddWishlistModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onSuccess={onRefresh}
-        onAddOptimistic={onAddOptimistic}
-        savingsGoals={savingsGoals}
-      />
+      {isAddModalOpen && (
+        <AddWishlistModal
+          isOpen={isAddModalOpen}
+          onClose={() => setIsAddModalOpen(false)}
+          onSuccess={onRefresh}
+          onAddOptimistic={onAddOptimistic}
+          savingsGoals={savingsGoals}
+        />
+      )}
     </div>
   );
 });

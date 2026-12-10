@@ -124,12 +124,29 @@ export async function checkRateLimit(ip: string): Promise<RateLimitResult> {
 
 /**
  * Фіксація невдалої спроби входу в розподіленій базі Supabase.
+ * Використовує атомарний Postgres RPC (захист від TOCTOU race condition) із fallback на upsert/memory.
  */
-export async function recordFailedAttempt(ip: string): Promise<void> {
+export async function recordFailedAttempt(
+  ip: string,
+  maxAttempts: number = MAX_ATTEMPTS
+): Promise<void> {
   try {
     const supabase = getSupabaseAdmin();
     const now = new Date();
 
+    // 1. Спроба атомарного інкременту через Postgres RPC
+    const { error: rpcErr } = await supabase.rpc("increment_auth_rate_limit", {
+      p_ip: ip,
+      p_max_attempts: maxAttempts,
+      p_block_minutes: Math.round(BLOCK_DURATION_MS / 60000),
+      p_window_minutes: Math.round(ATTEMPT_WINDOW_MS / 60000),
+    });
+
+    if (!rpcErr) {
+      return;
+    }
+
+    // 2. Fallback на SELECT + UPSERT, якщо RPC ще не мігровано в БД
     const { data: existing, error: fetchErr } = await supabase
       .from("auth_rate_limits")
       .select("attempts")
@@ -146,7 +163,7 @@ export async function recordFailedAttempt(ip: string): Promise<void> {
     }
 
     const newAttempts = (existing?.attempts || 0) + 1;
-    const isBlocked = newAttempts >= MAX_ATTEMPTS;
+    const isBlocked = newAttempts >= maxAttempts;
     const blockedUntil = isBlocked
       ? new Date(now.getTime() + BLOCK_DURATION_MS).toISOString()
       : null;

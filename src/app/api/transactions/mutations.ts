@@ -1,4 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { after } from "next/server";
 import { cleanMerchantRaw } from "@/lib/normalize";
 import { checkDailyBudgetThreshold } from "@/lib/budget-alerts";
 
@@ -17,11 +18,17 @@ export async function insertTransaction(
     throw error;
   }
 
-  // Перевірка денного ліміту для сповіщення в Telegram
+  // Фонова перевірка денного ліміту через Next.js 16 after() (не блокує відповідь клієнту)
   if (transactionData.type === "expense") {
-    await checkDailyBudgetThreshold().catch((alertErr) => {
-      console.error("[API transactions POST] Budget alert error:", alertErr);
-    });
+    const runAlert = () =>
+      checkDailyBudgetThreshold().catch((alertErr) => {
+        console.error("[API transactions POST] Budget alert error:", alertErr);
+      });
+    try {
+      after(runAlert);
+    } catch {
+      await runAlert();
+    }
   }
 
   return data;
@@ -94,11 +101,8 @@ export async function updateTransactionRecord(
   if (txError) throw txError;
 
   if (save_as_rule && category_name) {
-    const { data: currentTx } = await supabase
-      .from("transactions")
-      .select("metadata, merchant_raw")
-      .eq("id", id)
-      .maybeSingle();
+    // Використовуємо вже повернений рядок з .update().select() без зайвого SELECT-запиту
+    const currentTx = updatedRows?.[0];
 
     const sourceMerchant =
       currentTx?.metadata?.raw_merchant ||
@@ -111,7 +115,7 @@ export async function updateTransactionRecord(
         const { data: existingRule } = await supabase
           .from("merchant_rules")
           .select("id")
-          .ilike("pattern", pattern)
+          .eq("pattern", pattern)
           .maybeSingle();
 
         if (existingRule) {

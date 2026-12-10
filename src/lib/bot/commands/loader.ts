@@ -5,7 +5,12 @@ import {
   loadPastAmortizationObligations,
   UpcomingObligation,
 } from "@/lib/weighted-pacing";
-import { getCycleDateRange, FALLBACK_BUDGET_LIMIT } from "@/lib/cycle-utils";
+import {
+  getCycleDateRange,
+  FALLBACK_BUDGET_LIMIT,
+  getRollingHabitBaselineIso,
+  applyCreatedAtOrderAndLimit,
+} from "@/lib/cycle-utils";
 import { getUsdRate } from "@/lib/currency";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import { Transaction } from "@/types/finance";
@@ -51,20 +56,28 @@ export async function loadCycleContext(
     cycleConfig?.budget_limit || FALLBACK_BUDGET_LIMIT
   );
 
-  const habitBaselineIso = "2026-08-15T00:00:00.000Z";
-  const fetchStart =
-    startDate.toISOString() < habitBaselineIso
-      ? startDate.toISOString()
-      : habitBaselineIso;
+  const fetchStart = getRollingHabitBaselineIso(startDate, now);
 
-  const { data: txs } = await supabaseAdmin
-    .from("transactions")
-    .select(
-      "id, amount, currency, merchant_raw, category_name, source, type, created_at, exclude_from_budget, metadata, deleted_at"
-    )
-    .is("deleted_at", null)
-    .gte("created_at", fetchStart)
-    .lte("created_at", endDate.toISOString());
+  const [{ data: txs }, { data: recurring }, usdRate] = await Promise.all([
+    applyCreatedAtOrderAndLimit(
+      supabaseAdmin
+        .from("transactions")
+        .select(
+          "id, amount, currency, merchant_raw, category_name, source, type, created_at, exclude_from_budget, metadata, deleted_at"
+        )
+        .is("deleted_at", null)
+        .gte("created_at", fetchStart)
+        .lte("created_at", endDate.toISOString()),
+      1000
+    ),
+    supabaseAdmin
+      .from("recurring_templates")
+      .select(
+        "id, title, amount, currency, day_of_month, is_active, category_name"
+      )
+      .eq("is_active", true),
+    getUsdRate(),
+  ]);
 
   const allValidTransactions = (txs || []) as Transaction[];
 
@@ -72,15 +85,6 @@ export async function loadCycleContext(
     const d = new Date(t.created_at);
     return d >= startDate && d <= endDate;
   });
-
-  const { data: recurring } = await supabaseAdmin
-    .from("recurring_templates")
-    .select(
-      "id, title, amount, currency, day_of_month, is_active, category_name"
-    )
-    .eq("is_active", true);
-
-  const usdRate = await getUsdRate();
 
   const schedule = buildUpcomingSchedule(
     recurring || [],

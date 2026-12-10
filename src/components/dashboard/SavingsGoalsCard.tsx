@@ -1,10 +1,24 @@
 "use client";
 
 import { useState, memo } from "react";
+import dynamic from "next/dynamic";
 import { PiggyBank, Plus } from "lucide-react";
 import { SavingsGoal } from "@/types/finance";
-import { SavingsDepositModal } from "@/components/dashboard/modals/SavingsDepositModal";
-import { SavingsGoalFormModal } from "@/components/dashboard/modals/SavingsGoalFormModal";
+
+const SavingsDepositModal = dynamic(
+  () =>
+    import("@/components/dashboard/modals/SavingsDepositModal").then(
+      (m) => m.SavingsDepositModal
+    ),
+  { ssr: false }
+);
+const SavingsGoalFormModal = dynamic(
+  () =>
+    import("@/components/dashboard/modals/SavingsGoalFormModal").then(
+      (m) => m.SavingsGoalFormModal
+    ),
+  { ssr: false }
+);
 import {
   SavingsGoalsCardProps,
   CURRENCY_SYMBOLS,
@@ -99,24 +113,28 @@ export const SavingsGoalsCard = memo(function SavingsGoalsCard({
         onDelete={handleDeleteGoal}
       />
 
-      {/* Модальні вікна */}
-      <SavingsDepositModal
-        goal={goalToDeposit}
-        onClose={() => setGoalToDeposit(null)}
-        onRefresh={onRefresh}
-        onDepositOptimistic={onDepositOptimistic}
-      />
+      {/* Модальні вікна (ліниве завантаження лише при відкритті) */}
+      {goalToDeposit && (
+        <SavingsDepositModal
+          goal={goalToDeposit}
+          onClose={() => setGoalToDeposit(null)}
+          onRefresh={onRefresh}
+          onDepositOptimistic={onDepositOptimistic}
+        />
+      )}
 
-      <SavingsGoalFormModal
-        isOpen={isFormOpen}
-        goal={goalToEdit}
-        onClose={() => {
-          setIsFormOpen(false);
-          setGoalToEdit(null);
-        }}
-        onRefresh={onRefresh}
-        onUpsertOptimistic={onUpsertOptimistic}
-      />
+      {isFormOpen && (
+        <SavingsGoalFormModal
+          isOpen={isFormOpen}
+          goal={goalToEdit}
+          onClose={() => {
+            setIsFormOpen(false);
+            setGoalToEdit(null);
+          }}
+          onRefresh={onRefresh}
+          onUpsertOptimistic={onUpsertOptimistic}
+        />
+      )}
     </div>
   );
 });

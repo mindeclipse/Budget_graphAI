@@ -19,6 +19,63 @@ export interface TelegramReplyMarkup {
   one_time_keyboard?: boolean;
 }
 
+const MAX_TELEGRAM_FILE_BYTES = 5 * 1024 * 1024; // 5 МБ
+
+function getTelegramCredentials(): { token: string; chatId: string } | null {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) return null;
+  return { token, chatId };
+}
+
+async function telegramApiRequest(
+  method: string,
+  body: Record<string, unknown> | FormData,
+  options?: {
+    timeoutMs?: number;
+    token?: string;
+    logLabel?: string;
+    silent?: boolean;
+  }
+): Promise<{ ok: boolean; errorText?: string }> {
+  const token = options?.token ?? process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return { ok: false };
+
+  const isFormData = body instanceof FormData;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST",
+      ...(isFormData
+        ? { body }
+        : {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 5000),
+    });
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      if (!options?.silent) {
+        console.error(
+          `Failed Telegram ${options?.logLabel ?? method}:`,
+          errorText
+        );
+      }
+      return { ok: false, errorText };
+    }
+    return { ok: true };
+  } catch (error) {
+    if (!options?.silent) {
+      console.error(
+        `Network error in Telegram ${options?.logLabel ?? method}:`,
+        error
+      );
+    }
+    return { ok: false };
+  }
+}
+
 export function getPersistentReplyKeyboard(): TelegramReplyMarkup {
   return {
     keyboard: [
@@ -34,64 +91,39 @@ export async function sendTelegramMessage(
   text: string,
   replyMarkup?: TelegramReplyMarkup
 ): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-
-  if (!token || !chatId) {
+  const creds = getTelegramCredentials();
+  if (!creds) {
     console.warn("Telegram alert skipped: missing credentials in environment.");
     return false;
   }
 
-  try {
-    const payload: Record<string, any> = {
-      chat_id: chatId,
-      text,
-      parse_mode: "HTML",
-    };
+  const payload: Record<string, unknown> = {
+    chat_id: creds.chatId,
+    text,
+    parse_mode: "HTML",
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  };
 
-    if (replyMarkup) {
-      payload.reply_markup = replyMarkup;
-    }
+  const res = await telegramApiRequest("sendMessage", payload, {
+    token: creds.token,
+    logLabel: "sendMessage",
+  });
 
-    const res = await fetch(
-      `https://api.telegram.org/bot${token}/sendMessage`,
+  if (!res.ok && res.errorText?.includes("can't parse entities")) {
+    const plainText = text.replace(/<[^>]*>/g, "");
+    const fallback = await telegramApiRequest(
+      "sendMessage",
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(5000),
-      }
+        chat_id: creds.chatId,
+        text: plainText,
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+      },
+      { token: creds.token, logLabel: "sendMessage (plain fallback)" }
     );
-
-    if (!res.ok) {
-      const err = await res.text();
-      console.error("Failed to send Telegram message:", err);
-      // Fallback: If Telegram cannot parse HTML entities, strip tags and send as plain text
-      if (err.includes("can't parse entities")) {
-        const plainText = text.replace(/<[^>]*>/g, "");
-        const fallbackRes = await fetch(
-          `https://api.telegram.org/bot${token}/sendMessage`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              chat_id: chatId,
-              text: plainText,
-              ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-            }),
-            signal: AbortSignal.timeout(5000),
-          }
-        );
-        return fallbackRes.ok;
-      }
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error("Network error sending Telegram message:", error);
-    return false;
+    return fallback.ok;
   }
+
+  return res.ok;
 }
 
 export async function answerTelegramCallbackQuery(
@@ -99,31 +131,15 @@ export async function answerTelegramCallbackQuery(
   text?: string,
   showAlert = false
 ): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return false;
-
-  try {
-    const payload: Record<string, any> = {
-      callback_query_id: callbackQueryId,
-      show_alert: showAlert,
-    };
-    if (text) payload.text = text;
-
-    const res = await fetch(
-      `https://api.telegram.org/bot${token}/answerCallbackQuery`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(5000),
-      }
-    );
-
-    return res.ok;
-  } catch (error) {
-    console.error("Error answering Telegram callback query:", error);
-    return false;
-  }
+  const payload: Record<string, unknown> = {
+    callback_query_id: callbackQueryId,
+    show_alert: showAlert,
+    ...(text ? { text } : {}),
+  };
+  const res = await telegramApiRequest("answerCallbackQuery", payload, {
+    logLabel: "answerCallbackQuery",
+  });
+  return res.ok;
 }
 
 export async function editTelegramMessageText(
@@ -132,41 +148,17 @@ export async function editTelegramMessageText(
   text: string,
   replyMarkup?: TelegramReplyMarkup
 ): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return false;
-
-  try {
-    const payload: Record<string, any> = {
-      chat_id: chatId,
-      message_id: messageId,
-      text,
-      parse_mode: "HTML",
-    };
-    if (replyMarkup) {
-      payload.reply_markup = replyMarkup;
-    }
-
-    const res = await fetch(
-      `https://api.telegram.org/bot${token}/editMessageText`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(5000),
-      }
-    );
-
-    if (!res.ok) {
-      const err = await res.text();
-      console.error("Failed to edit Telegram message:", err);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error("Network error editing Telegram message:", error);
-    return false;
-  }
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    parse_mode: "HTML",
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  };
+  const res = await telegramApiRequest("editMessageText", payload, {
+    logLabel: "editMessageText",
+  });
+  return res.ok;
 }
 
 export async function getTelegramFile(
@@ -186,7 +178,15 @@ export async function getTelegramFile(
     }
     const metaData = await metaRes.json();
     const filePath = metaData.result?.file_path;
+    const fileSize = Number(metaData.result?.file_size || 0);
     if (!filePath) return null;
+
+    if (fileSize > MAX_TELEGRAM_FILE_BYTES) {
+      console.warn(
+        `[Telegram] File rejected: size ${fileSize} exceeds 5MB limit`
+      );
+      return null;
+    }
 
     const fileName = filePath.split("/").pop() || "file";
 
@@ -200,6 +200,13 @@ export async function getTelegramFile(
     }
 
     const arrayBuffer = await fileRes.arrayBuffer();
+    if (arrayBuffer.byteLength > MAX_TELEGRAM_FILE_BYTES) {
+      console.warn(
+        `[Telegram] Downloaded file rejected: ${arrayBuffer.byteLength} bytes exceeds 5MB limit`
+      );
+      return null;
+    }
+
     return {
       buffer: Buffer.from(arrayBuffer),
       filePath,
@@ -216,49 +223,32 @@ export async function sendTelegramDocument(
   fileName: string,
   caption?: string
 ): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-
-  if (!token || !chatId) {
+  const creds = getTelegramCredentials();
+  if (!creds) {
     console.warn(
       "Telegram document skipped: missing credentials in environment."
     );
     return false;
   }
 
-  try {
-    const formData = new FormData();
-    formData.append("chat_id", chatId);
-    const blob =
-      typeof fileData === "string"
-        ? new Blob([fileData], { type: "application/json" })
-        : new Blob([fileData as any]);
-    formData.append("document", blob, fileName);
-    if (caption) {
-      formData.append("caption", caption);
-      formData.append("parse_mode", "HTML");
-    }
-
-    const res = await fetch(
-      `https://api.telegram.org/bot${token}/sendDocument`,
-      {
-        method: "POST",
-        body: formData,
-        signal: AbortSignal.timeout(15000),
-      }
-    );
-
-    if (!res.ok) {
-      const err = await res.text();
-      console.error("Failed to send Telegram document:", err);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error("Network error sending Telegram document:", error);
-    return false;
+  const formData = new FormData();
+  formData.append("chat_id", creds.chatId);
+  const blob =
+    typeof fileData === "string"
+      ? new Blob([fileData], { type: "application/json" })
+      : new Blob([fileData as BlobPart]);
+  formData.append("document", blob, fileName);
+  if (caption) {
+    formData.append("caption", caption);
+    formData.append("parse_mode", "HTML");
   }
+
+  const res = await telegramApiRequest("sendDocument", formData, {
+    token: creds.token,
+    timeoutMs: 15000,
+    logLabel: "sendDocument",
+  });
+  return res.ok;
 }
 
 export async function sendTelegramPhoto(
@@ -266,47 +256,33 @@ export async function sendTelegramPhoto(
   caption?: string,
   replyMarkup?: TelegramReplyMarkup
 ): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
-
-  if (!token || !chatId) {
+  const creds = getTelegramCredentials();
+  if (!creds) {
     console.warn("Telegram photo skipped: missing credentials in environment.");
     return false;
   }
 
-  try {
-    const formData = new FormData();
-    formData.append("chat_id", chatId);
-    const blob =
-      photoData instanceof Blob
-        ? photoData
-        : new Blob([photoData as any], { type: "image/png" });
-    formData.append("photo", blob, "dashboard.png");
-    if (caption) {
-      formData.append("caption", caption);
-      formData.append("parse_mode", "HTML");
-    }
-    if (replyMarkup) {
-      formData.append("reply_markup", JSON.stringify(replyMarkup));
-    }
-
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
-      method: "POST",
-      body: formData,
-      signal: AbortSignal.timeout(15000),
-    });
-
-    if (!res.ok) {
-      const err = await res.text();
-      console.error("Failed to send Telegram photo:", err);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error("Network error sending Telegram photo:", error);
-    return false;
+  const formData = new FormData();
+  formData.append("chat_id", creds.chatId);
+  const blob =
+    photoData instanceof Blob
+      ? photoData
+      : new Blob([photoData as BlobPart], { type: "image/png" });
+  formData.append("photo", blob, "dashboard.png");
+  if (caption) {
+    formData.append("caption", caption);
+    formData.append("parse_mode", "HTML");
   }
+  if (replyMarkup) {
+    formData.append("reply_markup", JSON.stringify(replyMarkup));
+  }
+
+  const res = await telegramApiRequest("sendPhoto", formData, {
+    token: creds.token,
+    timeoutMs: 15000,
+    logLabel: "sendPhoto",
+  });
+  return res.ok;
 }
 
 /**
@@ -316,23 +292,13 @@ export async function sendTelegramChatAction(
   action:
     "typing" | "upload_photo" | "record_voice" | "upload_document" = "typing"
 ): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const creds = getTelegramCredentials();
+  if (!creds) return false;
 
-  if (!token || !chatId) return false;
-
-  try {
-    const res = await fetch(
-      `https://api.telegram.org/bot${token}/sendChatAction`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, action }),
-        signal: AbortSignal.timeout(3000),
-      }
-    );
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const res = await telegramApiRequest(
+    "sendChatAction",
+    { chat_id: creds.chatId, action },
+    { token: creds.token, timeoutMs: 3000, silent: true }
+  );
+  return res.ok;
 }

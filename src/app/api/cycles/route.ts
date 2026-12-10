@@ -1,21 +1,7 @@
-import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
+import { NextResponse, after } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
 import { generateCycleSummary } from "@/lib/telegram-digest";
-
-async function checkAuthSession(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
-
-function getSafeErrorMessage(error: any): string {
-  return process.env.NODE_ENV === "production"
-    ? "Помилка обробки запиту"
-    : error?.message || "Помилка сервера";
-}
 
 // Отримати активний цикл та історію останніх
 export async function GET() {
@@ -142,16 +128,23 @@ export async function POST(req: Request) {
       throw insertError;
     }
 
-    // 4. Надсилаємо підсумковий AI-звіт закритого циклу у Telegram
+    // 4. Надсилаємо підсумковий AI-звіт закритого циклу у Telegram через Next.js 16 after()
     if (previousCycle?.id) {
-      generateCycleSummary(previousCycle.id, { force: true }).catch(
-        (summaryErr) => {
-          console.warn(
-            "[API cycles POST] Error generating end-of-cycle summary:",
-            summaryErr
-          );
-        }
-      );
+      const closedCycleId = previousCycle.id;
+      const runSummary = () =>
+        generateCycleSummary(closedCycleId, { force: true }).catch(
+          (summaryErr) => {
+            console.warn(
+              "[API cycles POST] Error generating end-of-cycle summary:",
+              summaryErr
+            );
+          }
+        );
+      try {
+        after(runSummary);
+      } catch {
+        void runSummary();
+      }
     }
 
     return NextResponse.json({ success: true, cycle: newCycle });

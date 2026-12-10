@@ -1,7 +1,6 @@
 import {
   AIAnalysisResponse,
   SupportedGeminiModel,
-  ChatMessage,
   AIChatFinancialContext,
 } from "@/types/ai";
 

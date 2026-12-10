@@ -91,7 +91,7 @@ describe("Offline PIN Cryptographic Verification & Security", () => {
       const parsed = JSON.parse(raw);
       expect(parsed.saltHex).toHaveLength(32); // 16 байт = 32 hex символи
       expect(parsed.hashHex).toHaveLength(64); // 32 байти = 64 hex символи
-      expect(parsed.iterations).toBe(100000);
+      expect(parsed.iterations).toBe(600_000);
       expect(parsed.updatedAt).toBeGreaterThan(0);
     });
 

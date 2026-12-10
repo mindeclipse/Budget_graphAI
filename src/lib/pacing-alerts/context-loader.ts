@@ -1,5 +1,10 @@
 import { Transaction } from "@/types/finance";
-import { getCycleDateRange, FALLBACK_BUDGET_LIMIT } from "@/lib/cycle-utils";
+import {
+  getCycleDateRange,
+  FALLBACK_BUDGET_LIMIT,
+  getRollingHabitBaselineIso,
+  applyCreatedAtOrderAndLimit,
+} from "@/lib/cycle-utils";
 import { getUsdRate } from "@/lib/currency";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import {
@@ -9,13 +14,7 @@ import {
   UpcomingObligation,
 } from "@/lib/weighted-pacing";
 
-export function getAppUrl(): string {
-  return (
-    process.env.APP_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://budget-pwa.vercel.app"
-  );
-}
+export { getAppUrl } from "@/lib/app-url";
 
 export async function loadCyclePacingContext(supabase: any, now: Date) {
   // Отримуємо активний або останній цикл
@@ -43,21 +42,29 @@ export async function loadCyclePacingContext(supabase: any, now: Date) {
     cycleConfig?.budget_limit || FALLBACK_BUDGET_LIMIT
   );
 
-  // Завантаження валідних транзакцій циклу та історії звички
-  const habitBaselineIso = "2026-08-15T00:00:00.000Z";
-  const fetchStart =
-    startDate.toISOString() < habitBaselineIso
-      ? startDate.toISOString()
-      : habitBaselineIso;
+  // Ковзна базова лінія звичок (120 днів) + паралельне завантаження транзакцій, шаблонів та курсу
+  const fetchStart = getRollingHabitBaselineIso(startDate, now);
 
-  const { data: txs } = await supabase
-    .from("transactions")
-    .select(
-      "id, amount, currency, merchant_raw, category_name, source, type, created_at, exclude_from_budget, metadata, deleted_at"
-    )
-    .is("deleted_at", null)
-    .gte("created_at", fetchStart)
-    .lte("created_at", endDate.toISOString());
+  const [{ data: txs }, { data: recurring }, usdRate] = await Promise.all([
+    applyCreatedAtOrderAndLimit(
+      supabase
+        .from("transactions")
+        .select(
+          "id, amount, currency, merchant_raw, category_name, source, type, created_at, exclude_from_budget, metadata, deleted_at"
+        )
+        .is("deleted_at", null)
+        .gte("created_at", fetchStart)
+        .lte("created_at", endDate.toISOString()),
+      1000
+    ),
+    supabase
+      .from("recurring_templates")
+      .select(
+        "id, title, amount, currency, day_of_month, is_active, category_name"
+      )
+      .eq("is_active", true),
+    getUsdRate(),
+  ]);
 
   const allValidTransactions = (txs || []) as Transaction[];
 
@@ -65,16 +72,6 @@ export async function loadCyclePacingContext(supabase: any, now: Date) {
     const d = new Date(t.created_at);
     return d >= startDate && d <= endDate;
   });
-
-  // Завантаження шаблонів постійних платежів
-  const { data: recurring } = await supabase
-    .from("recurring_templates")
-    .select(
-      "id, title, amount, currency, day_of_month, is_active, category_name"
-    )
-    .eq("is_active", true);
-
-  const usdRate = await getUsdRate();
 
   const schedule = buildUpcomingSchedule(
     recurring || [],

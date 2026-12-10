@@ -10,7 +10,7 @@ import {
   CalendarDays,
   Landmark,
 } from "lucide-react";
-import { useTransactionMutations } from "@/hooks/useTransactionMutations";
+import { useTransactionMutations } from "@/hooks/transaction-mutations";
 import { CATEGORIES, INCOME_CATEGORIES } from "@/constants/categories";
 import { triggerHaptic } from "@/lib/haptics";
 

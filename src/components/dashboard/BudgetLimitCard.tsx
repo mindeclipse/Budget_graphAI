@@ -130,7 +130,7 @@ export const BudgetLimitCard = memo(function BudgetLimitCard({
 
         <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800/80 ring-1 ring-zinc-800">
           <div
-            className={`h-full rounded-full bg-gradient-to-r ${progressGradient} ${progressGlow} transition-all duration-500`}
+            className={`h-full rounded-full bg-linear-to-r ${progressGradient} ${progressGlow} transition-all duration-500`}
             style={{
               width: `${Math.min(100, spentPct)}%`,
             }}

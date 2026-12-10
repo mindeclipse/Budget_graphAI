@@ -1,4 +1,5 @@
 import { Transaction } from "@/types/finance";
+import { escapeHtml } from "@/lib/security";
 import { WeightedPacingOptions, PurchaseSimulationResult } from "./types";
 import { calculateWeightedCalendarPacing } from "./calculator";
 
@@ -51,7 +52,7 @@ export function simulatePurchaseImpact(
   let adviceHtml = "";
 
   const itemNameStr = itemDescription
-    ? `покупки «<b>${itemDescription}</b>» (${purchaseAmount.toLocaleString("uk-UA")} ₴)`
+    ? `покупки «<b>${escapeHtml(itemDescription)}</b>» (${purchaseAmount.toLocaleString("uk-UA")} ₴)`
     : `покупки на суму <b>${purchaseAmount.toLocaleString("uk-UA")} ₴</b>`;
 
   if (purchaseAmount > currentDiscretionary) {

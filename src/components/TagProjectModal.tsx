@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X, FolderKanban, Receipt, Calendar } from "lucide-react";
-import { Transaction } from "@/types/finance";
 import {
   ProjectCategoryStat,
   ProjectMonthStat,

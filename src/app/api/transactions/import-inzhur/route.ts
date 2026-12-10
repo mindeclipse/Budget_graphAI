@@ -6,7 +6,7 @@ import * as XLSX from "xlsx";
 import {
   parseInzhurStatementRows,
   ParsedInzhurTransaction,
-} from "@/lib/inzhur-parser";
+} from "@/lib/inzhur";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +77,7 @@ export async function POST(req: Request) {
         type: "buffer",
         cellDates: true,
         cellNF: true,
+        sheetRows: 10000,
       });
 
       // Захист від DoS: надмірна кількість аркушів
@@ -179,6 +180,10 @@ export async function POST(req: Request) {
     );
 
     const newItems: ParsedInzhurTransaction[] = [];
+    const pendingMatchUpdates: Array<{
+      id: number;
+      updateData: Record<string, any>;
+    }> = [];
 
     for (const item of validatedTransactions) {
       // А. Дедуплікація за точним external_id Inzhur
@@ -221,15 +226,22 @@ export async function POST(req: Request) {
           updateData.merchant_raw = item.merchant_raw;
         }
 
-        await supabaseAdmin
-          .from("transactions")
-          .update(updateData)
-          .eq("id", matched.id);
-
+        pendingMatchUpdates.push({ id: matched.id, updateData });
         continue;
       }
 
       newItems.push(item);
+    }
+
+    // Батчове паралельне оновлення зіставлених записів (усуває N+1 послідовний цикл)
+    const UPDATE_CONCURRENCY = 20;
+    for (let i = 0; i < pendingMatchUpdates.length; i += UPDATE_CONCURRENCY) {
+      const batch = pendingMatchUpdates.slice(i, i + UPDATE_CONCURRENCY);
+      await Promise.all(
+        batch.map(({ id, updateData }) =>
+          supabaseAdmin.from("transactions").update(updateData).eq("id", id)
+        )
+      );
     }
 
     const skippedDuplicates = validatedTransactions.length - newItems.length;

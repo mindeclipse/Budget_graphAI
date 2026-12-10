@@ -4,6 +4,43 @@ export const DEFAULT_CYCLE_DURATION_DAYS = 30;
 export const FALLBACK_BUDGET_LIMIT = 35000;
 export const DEFAULT_BUDGET_LIMIT = FALLBACK_BUDGET_LIMIT;
 
+/**
+ * Обчислює ковзну початкову дату базової лінії звичок (за замовчуванням 120 днів),
+ * гарантуючи включення старту активного циклу та запобігаючи необмеженим full-table scan.
+ */
+export function getRollingHabitBaselineIso(
+  cycleStartDate: Date,
+  now: Date = new Date(),
+  lookbackDays: number = 120
+): string {
+  const rollingStart = new Date(
+    now.getTime() - lookbackDays * 24 * 60 * 60 * 1000
+  );
+  const effective =
+    cycleStartDate.getTime() < rollingStart.getTime()
+      ? cycleStartDate
+      : rollingStart;
+  return effective.toISOString();
+}
+
+/**
+ * Безпечно застосовує .order("created_at", { ascending: false }) та .limit(maxRows)
+ * до Supabase-запиту (сумісно з реальним PostgREST-клієнтом та спрощеними тест-моками).
+ */
+export function applyCreatedAtOrderAndLimit<T>(
+  query: T,
+  maxRows: number = 1000
+): T {
+  let q: any = query;
+  if (q && typeof q.order === "function") {
+    q = q.order("created_at", { ascending: false });
+  }
+  if (q && typeof q.limit === "function") {
+    q = q.limit(maxRows);
+  }
+  return q as T;
+}
+
 export interface CycleDateRange {
   startDate: Date;
   endDate: Date;

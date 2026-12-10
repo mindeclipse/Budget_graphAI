@@ -1,16 +1,31 @@
 "use client";
 
 import { useState, useMemo, memo } from "react";
+import dynamic from "next/dynamic";
 import { TrendingUp, Plus, Archive } from "lucide-react";
 import { InvestmentAsset } from "@/types/finance";
 import { parseFlexibleNumber } from "@/lib/normalize";
 import { convertToUah } from "@/lib/portfolio-analytics";
 import {
-  InvestmentAssetModal,
   parseDateInputToIso,
   formatIsoToDisplayDate,
-} from "@/components/dashboard/modals/InvestmentAssetModal";
-import { ArchivedBondsModal } from "@/components/dashboard/modals/ArchivedBondsModal";
+} from "@/components/dashboard/modals/investment-asset/date-utils";
+
+const InvestmentAssetModal = dynamic(
+  () =>
+    import("@/components/dashboard/modals/InvestmentAssetModal").then(
+      (m) => m.InvestmentAssetModal
+    ),
+  { ssr: false }
+);
+
+const ArchivedBondsModal = dynamic(
+  () =>
+    import("@/components/dashboard/modals/ArchivedBondsModal").then(
+      (m) => m.ArchivedBondsModal
+    ),
+  { ssr: false }
+);
 import {
   InvestmentsCardProps,
   ASSET_TYPE_LABELS,
@@ -193,26 +208,30 @@ export const InvestmentsCard = memo(function InvestmentsCard({
       />
 
       {/* Модалка додавання / редагування активу */}
-      <InvestmentAssetModal
-        isOpen={isModalOpen}
-        asset={assetToEdit}
-        onClose={() => {
-          setIsModalOpen(false);
-          setAssetToEdit(null);
-        }}
-        onRefresh={onRefresh}
-        onUpsertOptimistic={onUpsertOptimistic}
-      />
+      {isModalOpen && (
+        <InvestmentAssetModal
+          isOpen={isModalOpen}
+          asset={assetToEdit}
+          onClose={() => {
+            setIsModalOpen(false);
+            setAssetToEdit(null);
+          }}
+          onRefresh={onRefresh}
+          onUpsertOptimistic={onUpsertOptimistic}
+        />
+      )}
 
       {/* Модалка архіву погашених активів */}
-      <ArchivedBondsModal
-        isOpen={isArchiveOpen}
-        onClose={() => setIsArchiveOpen(false)}
-        archivedAssets={archivedInvestments}
-        onRefresh={onRefresh}
-        onUpsertOptimistic={onUpsertOptimistic}
-        onDeleteOptimistic={onDeleteOptimistic}
-      />
+      {isArchiveOpen && (
+        <ArchivedBondsModal
+          isOpen={isArchiveOpen}
+          onClose={() => setIsArchiveOpen(false)}
+          archivedAssets={archivedInvestments}
+          onRefresh={onRefresh}
+          onUpsertOptimistic={onUpsertOptimistic}
+          onDeleteOptimistic={onDeleteOptimistic}
+        />
+      )}
     </div>
   );
 });

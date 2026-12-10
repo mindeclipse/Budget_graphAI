@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { TransactionReceiptMetadata } from "@/types/finance";
 import { triggerHaptic } from "@/lib/haptics";
+import { formatFileSize } from "@/lib/transaction-helpers";
 import { toast } from "sonner";
 
 interface ActionSheetReceiptSectionProps {
@@ -18,13 +19,6 @@ interface ActionSheetReceiptSectionProps {
   currentReceipt: TransactionReceiptMetadata | null;
   onReceiptChange: (receipt: TransactionReceiptMetadata | null) => void;
   onReceiptUpdated?: () => void;
-}
-
-function formatFileSize(bytes?: number): string {
-  if (!bytes) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
 
 export function ActionSheetReceiptSection({
@@ -38,21 +32,27 @@ export function ActionSheetReceiptSection({
 
   const handleViewReceipt = () => {
     try {
-      if (!currentReceipt?.base64) {
-        toast.error("Вміст квитанції відсутній");
+      if (currentReceipt?.base64) {
+        const byteCharacters = atob(currentReceipt.base64);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], {
+          type: currentReceipt.mimeType || "application/pdf",
+        });
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, "_blank");
         return;
       }
-      const byteCharacters = atob(currentReceipt.base64);
-      const byteNumbers = new Array(byteCharacters.length);
-      for (let i = 0; i < byteCharacters.length; i++) {
-        byteNumbers[i] = byteCharacters.charCodeAt(i);
+
+      if (currentReceipt && transactionId) {
+        window.open(`/api/transactions/${transactionId}/receipt`, "_blank");
+        return;
       }
-      const byteArray = new Uint8Array(byteNumbers);
-      const blob = new Blob([byteArray], {
-        type: currentReceipt.mimeType || "application/pdf",
-      });
-      const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, "_blank");
+
+      toast.error("Вміст квитанції відсутній");
     } catch (err: any) {
       console.error("Помилка відкриття квитанції:", err);
       toast.error("Не вдалося відкрити квитанцію");
@@ -93,30 +93,12 @@ export function ActionSheetReceiptSection({
         return;
       }
 
-      let binary = "";
-      const bytes = new Uint8Array(arrayBuffer);
-      for (let i = 0; i < bytes.byteLength; i++) {
-        binary += String.fromCharCode(bytes[i]);
-      }
-      const base64 = btoa(binary);
+      const formData = new FormData();
+      formData.append("file", file);
 
-      const receiptPayload: TransactionReceiptMetadata = {
-        fileName: file.name,
-        fileSize: file.size,
-        mimeType: "application/pdf",
-        base64,
-        attachedAt: new Date().toISOString(),
-      };
-
-      const res = await fetch("/api/transactions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: transactionId,
-          metadata: {
-            receipt: receiptPayload,
-          },
-        }),
+      const res = await fetch(`/api/transactions/${transactionId}/receipt`, {
+        method: "POST",
+        body: formData,
       });
 
       if (!res.ok) {
@@ -124,7 +106,8 @@ export function ActionSheetReceiptSection({
         throw new Error(data.error || "Не вдалося прикріпити квитанцію");
       }
 
-      onReceiptChange(receiptPayload);
+      const data = await res.json();
+      onReceiptChange(data.receipt);
       triggerHaptic("success");
       toast.success("Квитанцію успішно прикріплено!");
       onReceiptUpdated?.();

@@ -10,7 +10,7 @@ export function Providers({ children }: { children: ReactNode }) {
         defaultOptions: {
           queries: {
             staleTime: 1000 * 60 * 5, // Дані вважаються свіжими 5 хвилин
-            gcTime: 1000 * 60 * 60 * 30, // Зберігати в кеші до 24 годин для offline-доступу
+            gcTime: 1000 * 60 * 60 * 24, // Зберігати в кеші до 24 годин для offline-доступу
             refetchOnWindowFocus: false, // Не перезапитувати при перемиканні вкладок для економії трафіку
             retry: 1,
           },

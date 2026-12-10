@@ -12,6 +12,7 @@ export function ServiceWorkerRegister() {
       try {
         const registration = await navigator.serviceWorker.register("/sw.js", {
           scope: "/",
+          updateViaCache: "none",
         });
 
         // Trigger immediate check for new service worker release

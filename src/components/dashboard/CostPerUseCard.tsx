@@ -1,11 +1,16 @@
 "use client";
 
 import { useState, memo } from "react";
+import dynamic from "next/dynamic";
 import { Plus, TrendingDown } from "lucide-react";
 import { CostPerUseCardProps } from "./cost-per-use/types";
 import { CostPerUseSavedBanner } from "./cost-per-use/CostPerUseSavedBanner";
 import { CostPerUseItemRow } from "./cost-per-use/CostPerUseItemRow";
-import { AddCostPerUseModal } from "./modals/AddCostPerUseModal";
+
+const AddCostPerUseModal = dynamic(
+  () => import("./modals/AddCostPerUseModal").then((m) => m.AddCostPerUseModal),
+  { ssr: false }
+);
 
 export type { CostPerUseCardProps };
 
@@ -132,13 +137,15 @@ export const CostPerUseCard = memo(function CostPerUseCard({
       </div>
 
       {/* Модальне вікно додавання нової речі */}
-      <AddCostPerUseModal
-        isOpen={isAddModalOpen}
-        onClose={handleCloseModal}
-        onSuccess={onRefresh}
-        prefillItem={prefillItem}
-        onAddOptimistic={onAddOptimistic}
-      />
+      {isAddModalOpen && (
+        <AddCostPerUseModal
+          isOpen={isAddModalOpen}
+          onClose={handleCloseModal}
+          onSuccess={onRefresh}
+          prefillItem={prefillItem}
+          onAddOptimistic={onAddOptimistic}
+        />
+      )}
     </div>
   );
 });

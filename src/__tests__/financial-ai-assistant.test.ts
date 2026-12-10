@@ -11,13 +11,17 @@ import {
 
 // Mock @/lib/gemini
 const mockGenerateContent = vi.fn();
-vi.mock("@/lib/gemini", () => ({
-  getGeminiClient: () => ({
-    models: {
-      generateContent: (...args: any[]) => mockGenerateContent(...args),
-    },
-  }),
-}));
+vi.mock("@/lib/gemini", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/gemini")>();
+  return {
+    ...actual,
+    getGeminiClient: () => ({
+      models: {
+        generateContent: (...args: any[]) => mockGenerateContent(...args),
+      },
+    }),
+  };
+});
 
 // Mock @/lib/currency
 vi.mock("@/lib/currency", () => ({

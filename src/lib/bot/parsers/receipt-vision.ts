@@ -54,13 +54,15 @@ export async function parseMultimodalReceipt(
     ? `Витягни дані з цього чеку / квитанції для фінансового обліку. Користувач надав супровідний коментар: "${caption.trim()}". Враховуй цей коментар при визначенні категорії, опису чи призначення.`
     : `Витягни дані з цього чеку / квитанції для фінансового обліку.`;
 
-  const { getGeminiClient } = await import("@/lib/gemini");
+  const { getGeminiClient, GEMINI_FAST_CHAIN, getThinkingConfigForModel } =
+    await import("@/lib/gemini");
   const ai = getGeminiClient();
 
-  const candidateModels: SupportedGeminiModel[] = [
+  const candidateModels: SupportedGeminiModel[] = GEMINI_FAST_CHAIN ?? [
+    "gemini-3.6-flash",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.7-flash",
   ];
 
   for (const model of candidateModels) {
@@ -70,13 +72,10 @@ export async function parseMultimodalReceipt(
         temperature: 0.1,
         maxOutputTokens: 4096,
         responseMimeType: "application/json",
+        ...(typeof getThinkingConfigForModel === "function"
+          ? { thinkingConfig: getThinkingConfigForModel(model) }
+          : {}),
       };
-
-      if (!model.includes("lite")) {
-        config.thinkingConfig = {
-          thinkingBudget: 0,
-        };
-      }
 
       const response = await ai.models.generateContent({
         model,

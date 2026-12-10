@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { timingSafeEqual } from "@/lib/security";
 import { verifySessionToken } from "@/lib/session";
 import {
   generateFridayRadarAlert,

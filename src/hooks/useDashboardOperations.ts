@@ -70,13 +70,6 @@ export function useDashboardOperations({
     });
   };
 
-  const handleUpdateTags = (txId: number, newTags: string[]) => {
-    updateTransaction({
-      id: txId,
-      tags: newTags,
-    });
-  };
-
   const handleDeleteTransaction = (txId: number) => {
     setSelectedTx(null);
     deleteTransaction(txId, {
@@ -147,7 +140,6 @@ export function useDashboardOperations({
   return {
     handleSaveBudgetLimit,
     handleUpdateCategory,
-    handleUpdateTags,
     handleDeleteTransaction,
     handleSaveCategoryBudget,
     handleDeleteCategoryBudget,

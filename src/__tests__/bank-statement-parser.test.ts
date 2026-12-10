@@ -6,7 +6,7 @@ import {
   normalizePrivatCategory,
   parsePrivatStatementRows,
   parseBankStatementRows,
-} from "@/lib/bank-statement-parser";
+} from "@/lib/bank-statement";
 
 // ─────────────────────────────────────────────────────────────
 // parsePrivatDate

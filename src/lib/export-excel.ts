@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { Transaction, InvestmentAsset, SavingsGoal } from "@/types/finance";
 import { calculateAssetPnl } from "@/components/dashboard/investments/types";
+import { sanitizeFormulaInjection } from "@/lib/security";
 
 interface ExportExcelOptions {
   transactions: Transaction[];
@@ -37,15 +38,19 @@ export function exportFinancialDataToExcel({
     return {
       ID: t.id,
       Дата: dateFormatted,
-      "Торговець / Опис": t.merchant_raw,
-      Категорія: t.category_name,
+      "Торговець / Опис": sanitizeFormulaInjection(t.merchant_raw),
+      Категорія: sanitizeFormulaInjection(t.category_name),
       Сума: Number(t.amount) || 0,
-      Валюта: t.currency || "UAH",
+      Валюта: sanitizeFormulaInjection(t.currency || "UAH"),
       "Оригінальна сума": t.original_amount || "",
-      "Оригінальна валюта": t.original_currency || "",
+      "Оригінальна валюта": t.original_currency
+        ? sanitizeFormulaInjection(t.original_currency)
+        : "",
       Тип: typeLabel,
-      Джерело: t.source || "manual",
-      Теги: Array.isArray(t.tags) ? t.tags.join(", ") : "",
+      Джерело: sanitizeFormulaInjection(t.source || "manual"),
+      Теги: Array.isArray(t.tags)
+        ? sanitizeFormulaInjection(t.tags.join(", "))
+        : "",
       "Враховується в бюджеті": t.exclude_from_budget ? "Ні" : "Так",
     };
   });
@@ -88,7 +93,7 @@ export function exportFinancialDataToExcel({
   const catRows = Object.entries(categoryTotals)
     .sort((a, b) => b[1].total - a[1].total)
     .map(([cat, stats]) => ({
-      Категорія: cat,
+      Категорія: sanitizeFormulaInjection(cat),
       "Сума (₴)": Math.round(stats.total),
       "Частка (%)":
         totalExpenses > 0
@@ -131,7 +136,7 @@ export function exportFinancialDataToExcel({
       if (inv.asset_type === "reit") typeLabel = "REIT";
 
       return {
-        Актив: inv.asset_name,
+        Актив: sanitizeFormulaInjection(inv.asset_name),
         Тип: typeLabel,
         "Вкладено (Cost)": invested,
         "Поточна вартість (Тіло)": current,
@@ -140,8 +145,10 @@ export function exportFinancialDataToExcel({
         "Дохідність (%)": pnlPercent,
         Валюта: inv.currency,
         "Очікувана річна ставка (%)": inv.yield_percent || "",
-        "Дата погашення": inv.maturity_date || "",
-        Нотатки: inv.notes || "",
+        "Дата погашення": inv.maturity_date
+          ? sanitizeFormulaInjection(inv.maturity_date)
+          : "",
+        Нотатки: inv.notes ? sanitizeFormulaInjection(inv.notes) : "",
       };
     });
 
@@ -173,12 +180,14 @@ export function exportFinancialDataToExcel({
         : "Без ліміту";
 
       return {
-        "Ціль / Скарбничка": g.name,
+        "Ціль / Скарбничка": sanitizeFormulaInjection(g.name),
         Накопичено: current,
         Ціль: target,
         "Прогрес (%)": progress,
         Валюта: g.currency,
-        "Дедлайн цілі": g.target_date || "",
+        "Дедлайн цілі": g.target_date
+          ? sanitizeFormulaInjection(g.target_date)
+          : "",
       };
     });
 

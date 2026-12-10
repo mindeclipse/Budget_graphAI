@@ -171,18 +171,17 @@ vi.mock("@/lib/supabase-admin", () => ({
 
 // Mock @/lib/gemini
 const mockGenerateContent = vi.fn();
-vi.mock("@/lib/gemini", () => ({
-  getGeminiClient: () => ({
-    models: {
-      generateContent: mockGenerateContent,
-    },
-  }),
-  GEMINI_FALLBACK_CHAIN: [
-    "gemini-3.5-flash",
-    "gemini-3.7-flash",
-    "gemini-3.5-flash-lite",
-  ],
-}));
+vi.mock("@/lib/gemini", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/gemini")>();
+  return {
+    ...actual,
+    getGeminiClient: () => ({
+      models: {
+        generateContent: mockGenerateContent,
+      },
+    }),
+  };
+});
 
 // Mock classify-formatter
 vi.mock("@/lib/classify-formatter", () => ({
@@ -1612,6 +1611,7 @@ describe("Telegram Bot Utilities & Logic", () => {
     beforeEach(() => {
       process.env = { ...origEnv };
       process.env.TELEGRAM_CHAT_ID = "280769950";
+      process.env.TELEGRAM_WEBHOOK_SECRET = "test_webhook_secret_token";
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
       process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_role_key";
     });
@@ -1642,7 +1642,7 @@ describe("Telegram Bot Utilities & Logic", () => {
       expect(json.error).toBe("Unauthorized");
     });
 
-    it("НЕ відхиляє 401 через APP_API_SECRET, якщо TELEGRAM_WEBHOOK_SECRET не встановлено (усунено регресію)", async () => {
+    it("відхиляє 401 Unauthorized (fail-closed), якщо TELEGRAM_WEBHOOK_SECRET не встановлено", async () => {
       const { POST } = await import("@/app/api/webhooks/telegram/route");
       const { NextRequest } = await import("next/server");
       delete process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -1657,19 +1657,21 @@ describe("Telegram Bot Utilities & Logic", () => {
       });
 
       const res = await POST(req);
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(401);
       const json = await res.json();
-      expect(json.ok).toBe(true);
+      expect(json.error).toBe("Unauthorized");
     });
 
     it("ігнорує запити від неавторизованого chatId без падіння з помилкою", async () => {
       const { POST } = await import("@/app/api/webhooks/telegram/route");
       const { NextRequest } = await import("next/server");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: { chat: { id: 999999999 }, text: "хакерська спроба 500" },
         }),
@@ -1686,12 +1688,14 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { NextRequest } = await import("next/server");
       const { sendTelegramMessage, getPersistentReplyKeyboard } =
         await import("@/lib/telegram");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
       process.env.TELEGRAM_CHAT_ID = "280769950";
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: { chat: { id: 280769950 }, text: "/start" },
         }),
@@ -1709,12 +1713,14 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { POST } = await import("@/app/api/webhooks/telegram/route");
       const { NextRequest } = await import("next/server");
       const { sendTelegramMessage } = await import("@/lib/telegram");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
       process.env.TELEGRAM_CHAT_ID = "280769950";
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: { chat: { id: 280769950 }, text: "🎯 Мій темп" },
         }),
@@ -1739,12 +1745,14 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { POST } = await import("@/app/api/webhooks/telegram/route");
       const { NextRequest } = await import("next/server");
       const { sendTelegramMessage } = await import("@/lib/telegram");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
       process.env.TELEGRAM_CHAT_ID = "280769950";
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: { chat: { id: 280769950 }, text: "📊 Залишок циклу" },
         }),
@@ -1764,12 +1772,14 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { POST } = await import("@/app/api/webhooks/telegram/route");
       const { NextRequest } = await import("next/server");
       const { sendTelegramMessage } = await import("@/lib/telegram");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
       process.env.TELEGRAM_CHAT_ID = "280769950";
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: { chat: { id: 280769950 }, text: "🛡️ Подушка" },
         }),
@@ -1789,12 +1799,14 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { POST } = await import("@/app/api/webhooks/telegram/route");
       const { NextRequest } = await import("next/server");
       const { sendTelegramMessage } = await import("@/lib/telegram");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
       process.env.TELEGRAM_CHAT_ID = "280769950";
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: { chat: { id: 280769950 }, text: "💡 Що якщо...?" },
         }),
@@ -1814,12 +1826,14 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { POST } = await import("@/app/api/webhooks/telegram/route");
       const { NextRequest } = await import("next/server");
       const { sendTelegramPhoto } = await import("@/lib/telegram");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
       process.env.TELEGRAM_CHAT_ID = "280769950";
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: { chat: { id: 280769950 }, text: "📈 Графік" },
         }),
@@ -1841,16 +1855,18 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { NextRequest } = await import("next/server");
       const { sendTelegramMessage, sendTelegramChatAction } =
         await import("@/lib/telegram");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
       process.env.TELEGRAM_CHAT_ID = "280769950";
 
       mockGenerateContent.mockResolvedValueOnce({
-        text: "На таксі цього місяця пішло <b>480 ₴</b>.",
+        text: "На таксі цього місяця пішло **480 ₴**.",
       });
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: {
             chat: { id: 280769950 },
@@ -1874,7 +1890,6 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { POST } = await import("@/app/api/webhooks/telegram/route");
       const { NextRequest } = await import("next/server");
       const { sendTelegramMessage } = await import("@/lib/telegram");
-      delete process.env.TELEGRAM_WEBHOOK_SECRET;
       process.env.TELEGRAM_CHAT_ID = "280769950";
 
       mockGenerateContent.mockResolvedValueOnce({
@@ -1892,7 +1907,10 @@ describe("Telegram Bot Utilities & Logic", () => {
 
       const req = new NextRequest("http://localhost/api/webhooks/telegram", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": "test_webhook_secret_token",
+        },
         body: JSON.stringify({
           message: {
             chat: { id: 280769950 },

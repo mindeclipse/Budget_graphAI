@@ -106,8 +106,21 @@ export async function POST(req: NextRequest) {
     const ai = getGeminiClient();
 
     const payload: AIAnalysisRequest = await req.json();
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      !Array.isArray(payload.topCategories)
+    ) {
+      return NextResponse.json(
+        { error: "Некоректний формат даних для аналізу" },
+        { status: 400 }
+      );
+    }
+    const allowedModels = new Set<string>(Object.values(GEMINI_MODELS));
     const targetModel: SupportedGeminiModel =
-      payload.preferredModel || GEMINI_MODELS.BALANCED;
+      payload.preferredModel && allowedModels.has(payload.preferredModel)
+        ? payload.preferredModel
+        : GEMINI_MODELS.BALANCED;
     const fallbackModel: SupportedGeminiModel =
       MODEL_FALLBACK_MAP[targetModel] || GEMINI_MODELS.FAST;
 
@@ -191,7 +204,12 @@ ${
   } catch (error: any) {
     console.error("AI Analysis API Error:", error);
     return NextResponse.json(
-      { error: error?.message || "Помилка при генерації фінансового аналізу" },
+      {
+        error:
+          process.env.NODE_ENV === "production"
+            ? "Помилка при генерації фінансового аналізу"
+            : error?.message || "Помилка при генерації фінансового аналізу",
+      },
       { status: 500 }
     );
   }

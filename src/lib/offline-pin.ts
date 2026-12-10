@@ -3,7 +3,7 @@ import { timingSafeEqual } from "./security";
 const VERIFIER_STORAGE_KEY = "budget_offline_pin_verifier";
 const ATTEMPTS_STORAGE_KEY = "budget_offline_pin_attempts";
 
-const PBKDF2_ITERATIONS = 100000;
+const PBKDF2_ITERATIONS = 600_000; // OWASP 2023+ рекомендація для PBKDF2-HMAC-SHA256
 const KEY_LENGTH_BITS = 256; // 32 байти
 const MAX_OFFLINE_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // 5 хвилин

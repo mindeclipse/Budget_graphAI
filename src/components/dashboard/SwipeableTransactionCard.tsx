@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { memo, useState, useRef, useEffect } from "react";
 import {
   Trash2,
   SlidersHorizontal,
@@ -11,6 +11,16 @@ import {
 import { Transaction } from "@/types/finance";
 import { CATEGORY_ICONS, CATEGORY_COLORS } from "@/constants/categories";
 import { triggerHaptic } from "@/lib/haptics";
+import { isInvestmentIncomeTransaction } from "@/lib/transaction-helpers";
+
+const DATE_FMT = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+});
+const TIME_FMT = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
 const SWIPE_THRESHOLD = 75;
 const MAX_RUBBER_BAND = 130;
@@ -25,7 +35,7 @@ export interface SwipeableTransactionCardProps {
   className?: string;
 }
 
-export function SwipeableTransactionCard({
+export const SwipeableTransactionCard = memo(function SwipeableTransactionCard({
   transaction,
   isSyncing = false,
   onSelect,
@@ -49,19 +59,7 @@ export function SwipeableTransactionCard({
   const IconComponent = CATEGORY_ICONS[transaction.category_name] || HelpCircle;
   const iconColor = CATEGORY_COLORS[transaction.category_name] || "#71717A";
 
-  const isIncome =
-    transaction.type === "income" ||
-    (transaction.type === "investment" &&
-      (transaction.tags?.includes("дебет") ||
-        transaction.tags?.includes("купон") ||
-        transaction.tags?.includes("дохід") ||
-        transaction.tags?.includes("дивіденди") ||
-        transaction.tags?.includes("зарахування") ||
-        transaction.merchant_raw?.toLowerCase().includes("нарахування") ||
-        transaction.merchant_raw?.toLowerCase().includes("поповнення") ||
-        transaction.merchant_raw?.toLowerCase().includes("купон") ||
-        transaction.merchant_raw?.toLowerCase().includes("дивіденд") ||
-        transaction.merchant_raw?.toLowerCase().includes("виплата")));
+  const isIncome = isInvestmentIncomeTransaction(transaction);
   const hasSplitItems =
     Array.isArray(transaction.metadata?.receipt_items) &&
     transaction.metadata.receipt_items.length > 1;
@@ -257,7 +255,15 @@ export function SwipeableTransactionCard({
 
       {/* Основна картка транзакції */}
       <div
+        role="button"
+        tabIndex={0}
         onClick={handleClick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleClick();
+          }
+        }}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -291,14 +297,8 @@ export function SwipeableTransactionCard({
             <div className="flex items-center gap-1.5 truncate text-xs text-zinc-500">
               <span className="truncate">
                 {transaction.category_name} •{" "}
-                {new Date(transaction.created_at).toLocaleDateString([], {
-                  day: "numeric",
-                  month: "short",
-                })}{" "}
-                {new Date(transaction.created_at).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {DATE_FMT.format(new Date(transaction.created_at))}{" "}
+                {TIME_FMT.format(new Date(transaction.created_at))}
               </span>
               {Boolean(transaction.metadata?.receipt) && (
                 <span
@@ -367,4 +367,4 @@ export function SwipeableTransactionCard({
       </div>
     </div>
   );
-}
+});

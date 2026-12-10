@@ -1,9 +1,11 @@
 /**
- * Утиліти безпеки для запобігання Timing Attacks, безпечного отримання IP та екранування HTML
+ * Утиліти безпеки для запобігання Timing Attacks, безпечного отримання IP,
+ * екранування HTML, захисту від Formula Injection та LIKE Wildcard Injection.
  */
 
 /**
- * Константне за часом порівняння двох рядків (захист від атак за часом / Timing Attacks)
+ * Константне за часом порівняння двох рядків (захист від атак за часом / Timing Attacks).
+ * Не робить раннього виходу при невідповідності довжин (запобігає length oracle).
  * Працює як у середовищі Node.js, так і в Edge Runtime (proxy.ts).
  */
 export function timingSafeEqual(a: string, b: string): boolean {
@@ -15,31 +17,54 @@ export function timingSafeEqual(a: string, b: string): boolean {
   const bufA = encoder.encode(a);
   const bufB = encoder.encode(b);
 
-  if (bufA.length !== bufB.length) {
-    return false;
-  }
+  const lenA = bufA.length;
+  const lenB = bufB.length;
+  const maxLen = Math.max(lenA, lenB);
 
-  let diff = 0;
-  for (let i = 0; i < bufA.length; i++) {
-    diff |= bufA[i] ^ bufB[i];
+  let diff = lenA ^ lenB;
+  for (let i = 0; i < maxLen; i++) {
+    const byteA = i < lenA ? bufA[i] : 0;
+    const byteB = i < lenB ? bufB[i] : 0;
+    diff |= byteA ^ byteB;
   }
 
   return diff === 0;
 }
 
 /**
- * Надійне вилучення справжнього IP клієнта із заголовків проксі
+ * Надійне вилучення справжнього IP клієнта із заголовків проксі.
+ * Пріоритет:
+ * 1. x-vercel-forwarded-for (довірений заголовок Vercel Edge)
+ * 2. cf-connecting-ip / x-real-ip (встановлюється зворотним проксі)
+ * 3. Правий (останній) IP з x-forwarded-for (доданий проксі, а не підробний лівий клієнта)
  */
 export function getClientIp(headers: Headers): string {
-  const forwardedFor = headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    const firstIp = forwardedFor.split(",")[0].trim();
-    if (firstIp) return firstIp;
+  const vercelForwarded = headers.get("x-vercel-forwarded-for");
+  if (vercelForwarded) {
+    const parts = vercelForwarded
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
   }
 
-  const realIp = headers.get("x-real-ip");
+  const cfIp = headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) {
+    return cfIp;
+  }
+
+  const realIp = headers.get("x-real-ip")?.trim();
   if (realIp) {
-    return realIp.trim();
+    return realIp;
+  }
+
+  const forwardedFor = headers.get("x-forwarded-for");
+  if (forwardedFor) {
+    const parts = forwardedFor
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
   }
 
   return "127.0.0.1";
@@ -59,13 +84,28 @@ export function escapeHtml(str: string): string {
 }
 
 /**
- * Захист від Formula Injection (CSV / Excel Injection).
- * Екранує небезпечні керівні символи (=, +, -, @, Tab, CR).
+ * Екранування спецсимволів PostgreSQL LIKE/ILIKE (%, _, \)
+ * для захисту від wildcard injection у PostgREST .ilike() запитах.
+ */
+export function escapeLikePattern(str: string): string {
+  if (!str) return "";
+  return str.replace(/[\\%_]/g, "\\$&");
+}
+
+/**
+ * Захист від Formula Injection (CSV / Excel / LibreOffice Injection).
+ * Видаляє провідний BOM/zero-width символи та екранує небезпечні префікси (=, +, -, @, Tab, CR, LF, |).
  */
 export function sanitizeFormulaInjection(text: string): string {
-  const str = String(text || "");
-  const trimmed = str.trim();
-  if (/^[=+\-@\t\r]/.test(str) || /^[=+\-@\t\r]/.test(trimmed)) {
+  const str = String(text ?? "");
+  const withoutBom = str.replace(/^[\uFEFF\u200B-\u200D]+/, "");
+  const trimmed = withoutBom.trim();
+  const dangerousPrefix = /^[=+\-@\t\r\n|]/;
+  if (
+    dangerousPrefix.test(str) ||
+    dangerousPrefix.test(withoutBom) ||
+    dangerousPrefix.test(trimmed)
+  ) {
     return `'${trimmed}`;
   }
   return trimmed;
