@@ -1,4 +1,13 @@
-import { getGeminiClient, GEMINI_MODELS } from "@/lib/gemini";
+import {
+  getGeminiClient,
+  GEMINI_MODELS,
+  getThinkingConfigForModel,
+} from "@/lib/gemini";
+import {
+  markModelFailure,
+  markModelSuccess,
+  orderModelsByHealth,
+} from "@/lib/gemini-health";
 import { Type } from "@google/genai";
 import {
   SupportedGeminiModel,
@@ -154,7 +163,7 @@ ${
 Сформуй JSON за наданою схемою.
 `;
 
-    for (const modelToUse of candidateModels) {
+    for (const modelToUse of orderModelsByHealth(candidateModels)) {
       try {
         const result = await ai.models.generateContent({
           model: modelToUse,
@@ -164,6 +173,7 @@ ${
             temperature: 0.3,
             responseMimeType: "application/json",
             responseSchema: behavioralResponseSchema,
+            thinkingConfig: getThinkingConfigForModel(modelToUse),
           },
         });
 
@@ -173,6 +183,7 @@ ${
             typeof parsed.behavioralInsight === "string" &&
             typeof parsed.capitalFeedback === "string"
           ) {
+            markModelSuccess(modelToUse);
             return {
               behavioralInsight: parsed.behavioralInsight.trim(),
               capitalFeedback: parsed.capitalFeedback.trim(),
@@ -181,6 +192,7 @@ ${
           }
         }
       } catch (modelErr) {
+        markModelFailure(modelToUse, modelErr);
         console.warn(
           `[WeeklyDigest] Gemini model ${modelToUse} failed in fallback chain:`,
           modelErr
@@ -283,18 +295,23 @@ ${params.totalCycleSaved > 0 ? `- Відкладено у подушку без�
 
   try {
     const ai = getGeminiClient();
-    for (const modelToUse of candidateModels) {
+    for (const modelToUse of orderModelsByHealth(candidateModels)) {
       try {
         const result = await ai.models.generateContent({
           model: modelToUse,
           contents: prompt,
           config: {
             temperature: 0.3,
+            thinkingConfig: getThinkingConfigForModel(modelToUse),
           },
         });
         const text = result.text?.trim();
-        if (text) return text;
+        if (text) {
+          markModelSuccess(modelToUse);
+          return text;
+        }
       } catch (modelErr) {
+        markModelFailure(modelToUse, modelErr);
         console.warn(
           `[CycleSummary] Gemini model ${modelToUse} failed:`,
           modelErr

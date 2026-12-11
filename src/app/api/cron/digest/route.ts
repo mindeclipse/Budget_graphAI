@@ -9,6 +9,7 @@ import {
 } from "@/lib/telegram-digest";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 async function isAuthorized(req: NextRequest): Promise<boolean> {
   // 1. Перевірка CRON_SECRET у заголовку Authorization

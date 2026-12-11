@@ -9,20 +9,24 @@ import {
 } from "@/lib/gemini";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
-  loadActiveAiMemories,
-  formatAiMemoriesForPrompt,
-} from "@/lib/ai-memory";
+  loadUnifiedFinancialContext,
+  formatUnifiedContextForPrompt,
+  sanitizePromptText,
+} from "@/lib/ai-context";
 import { runGeminiToolLoop } from "@/lib/ai-tools";
 import {
   AIChatRequest,
   AIChatResponse,
   SupportedGeminiModel,
 } from "@/types/ai";
-
 import { checkAiRateLimit } from "@/lib/rate-limiter";
 import { getClientIp } from "@/lib/security";
 
+export const maxDuration = 60;
+
 const ALLOWED_MODELS_SET = new Set<string>(GEMINI_FALLBACK_CHAIN);
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const aiChatRequestSchema = z.object({
   messages: z
@@ -37,6 +41,33 @@ const aiChatRequestSchema = z.object({
   financialContext: z.record(z.string(), z.any()).optional().default({}),
   preferredModel: z.string().optional(),
 });
+
+function buildDemoModeContextBlock(
+  ctx: AIChatRequest["financialContext"]
+): string {
+  const topCats = (ctx.topCategories || [])
+    .slice(0, 6)
+    .map(
+      (c) =>
+        `• ${sanitizePromptText(c.name, 50)}: ${Number(c.amount || 0).toLocaleString("uk-UA")} ₴ (${c.percentage}%)`
+    )
+    .join("\n");
+
+  return [
+    `РЕЖИМ ДЕМОНСТРАЦІЇ (синтетичні демо-дані; реальна БД ізольована):`,
+    `<financial_data>`,
+    `- Період: ${sanitizePromptText(ctx.cycleName || "Демо-цикл", 60)}`,
+    `- Ліміт бюджету: ${Number(ctx.budgetLimit || 0).toLocaleString("uk-UA")} ₴`,
+    `- Витрачено: ${Number(ctx.totalSpent || 0).toLocaleString("uk-UA")} ₴`,
+    `- Залишок: ${Number(ctx.remaining || 0).toLocaleString("uk-UA")} ₴`,
+    `- Днів до кінця циклу: ${ctx.daysRemaining ?? 0}`,
+    `- Безпечний денний ліміт: ${Number(ctx.safeDailySpend || 0).toLocaleString("uk-UA")} ₴/день`,
+    topCats ? `- Топ категорій:\n${topCats}` : "",
+    `</financial_data>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -82,6 +113,13 @@ export async function POST(req: NextRequest) {
     const financialContext = (parsedPayload.data.financialContext ||
       {}) as AIChatRequest["financialContext"];
 
+    const isDemoMode = Boolean(financialContext.isDemoMode);
+    const safeCycleId =
+      typeof financialContext.cycleId === "string" &&
+      UUID_RE.test(financialContext.cycleId)
+        ? financialContext.cycleId
+        : undefined;
+
     const safePreferredModel: SupportedGeminiModel | undefined =
       preferredModel && ALLOWED_MODELS_SET.has(preferredModel)
         ? (preferredModel as SupportedGeminiModel)
@@ -89,87 +127,44 @@ export async function POST(req: NextRequest) {
 
     const ai = getGeminiClient();
     const supabaseAdmin = getSupabaseAdmin();
-    const aiMemories = await loadActiveAiMemories(supabaseAdmin);
-    const personalMemoryBlock = formatAiMemoriesForPrompt(aiMemories);
 
-    // 2. Формування вичерпної системної інструкції фінансового коуча
+    // 3. Формування Єдиного Фінансового Контексту (Zero-Trust із Supabase або ізольований Demo Mode)
+    let masterContextBlock: string;
+    let analysisSummaryLine = "";
+    if (financialContext.analysisSummary) {
+      analysisSummaryLine = `\n- Базовий висновок попереднього AI-звіту: "${sanitizePromptText(financialContext.analysisSummary, 240)}"`;
+    }
+
+    if (isDemoMode) {
+      masterContextBlock = buildDemoModeContextBlock(financialContext);
+    } else {
+      const unifiedContext = await loadUnifiedFinancialContext(supabaseAdmin, {
+        cycleId: safeCycleId,
+      });
+      masterContextBlock = formatUnifiedContextForPrompt(
+        unifiedContext,
+        "chat"
+      );
+    }
+
     const systemInstruction = `
-Ти — персональний фінансовий аналітик та радник для українського користувача у додатку керування особистим бюджетом.
-Твоя мета — допомагати користувачеві раціонально розпоряджатися грошима, відповідати на запитання щодо його витрат, оцінювати можливість нових покупок та пропонувати дієві стратегії заощадження.
+Ти — персональний фінансовий аналітик, інвестиційний радник та стратег із капіталу для українського користувача у застосунку BudgetGraph.
+Ти маєш повний доступ до всіх блоків застосунку: бюджетного циклу, категорій та їхніх лімітів, інвестиційного портфеля, середньозваженої дохідності, прогнозу річного/місячного пасивного прибутку, цілей заощаджень та скарбничок, підписок, Wishlist, Cost-per-Use, фінансового календаря та історії операцій.
 
-Актуальний фінансовий стан користувача:
-- Розрахунковий період: ${financialContext.cycleName || "Поточний цикл"}
-- Загальний ліміт бюджету: ${Number(financialContext.budgetLimit || 0).toLocaleString("uk-UA")} ₴
-- Фактично витрачено: ${Number(financialContext.totalSpent || 0).toLocaleString("uk-UA")} ₴
-- Фактичний залишок: ${Number(financialContext.remaining || 0).toLocaleString("uk-UA")} ₴
-- Залишилося днів до кінця циклу: ${financialContext.daysRemaining ?? 0}
-- Поточний безпечний денний ліміт: ${Number(financialContext.safeDailySpend || 0).toLocaleString("uk-UA")} ₴/день
-- Топ категорій витрат:
-${(financialContext.topCategories || []).map((c) => `  • ${c.name}: ${Number(c.amount).toLocaleString("uk-UA")} ₴ (${c.percentage}%)`).join("\n")}
-${financialContext.analysisSummary ? `- Базовий висновок аналітика: "${financialContext.analysisSummary}"` : ""}
-${
-  financialContext.upcomingSubscriptions &&
-  financialContext.upcomingSubscriptions.length > 0
-    ? `- Найближчі обов'язкові платежі та підписки:\n` +
-      financialContext.upcomingSubscriptions
-        .map((s) => {
-          const curr =
-            s.currency === "USD" ? "$" : s.currency === "EUR" ? "€" : "₴";
-          return `  • ${s.title}: ${Number(s.amount).toLocaleString("uk-UA")} ${curr} (через ${s.daysRemaining} дн)`;
-        })
-        .join("\n")
-    : ""
-}
-${
-  financialContext.savedImpulseAmount !== undefined ||
-  financialContext.wishlistCount !== undefined
-    ? `- Усвідомлені фінанси (Лист очікування & Анти-імпульс):\n` +
-      `  • Врятовано від імпульсивних покупок: ${Number(financialContext.savedImpulseAmount || 0).toLocaleString("uk-UA")} ₴\n` +
-      `  • На охолодженні/паузі: ${financialContext.wishlistCount || 0} товарів на суму ${Number(financialContext.wishlistPendingAmount || 0).toLocaleString("uk-UA")} ₴`
-    : ""
-}
-${
-  financialContext.costPerUseCount !== undefined
-    ? `- Окупність активів (Cost-per-Use):\n` +
-      `  • Відстежується речей: ${financialContext.costPerUseCount}\n` +
-      `  • Загальна економія на закладах/сервісах: +${Number(financialContext.costPerUseTotalSaved || 0).toLocaleString("uk-UA")} ₴`
-    : ""
-}
-${
-  financialContext.recentTransactions &&
-  financialContext.recentTransactions.length > 0
-    ? `- Останні та ключові операції періоду (з описом, коментарями та тегами):\n` +
-      financialContext.recentTransactions
-        .map((t) => {
-          let s = `  • ${t.date}: ${t.merchant} — ${Number(t.amount).toLocaleString("uk-UA")} ₴ [${t.category}]`;
-          if (t.isEmergency) s += ` (🛡️ Форс-мажор)`;
-          if (t.tags && t.tags.length > 0)
-            s += ` теги: ${t.tags.map((tg) => `#${tg}`).join(", ")}`;
-          if (t.comment) s += ` коментар: "${t.comment}"`;
-          return s;
-        })
-        .join("\n")
-    : ""
-}
+${masterContextBlock}${analysisSummaryLine}
 
-Правила консультації:
-1. МОВА ВІДПОВІДІ: СУВОРО ТА ВИКЛЮЧНО УКРАЇНСЬКА МОВА. Навіть якщо назви мерчантів, підписок чи категорій вказані латиницею або англійською (наприклад Spotify, Netflix, Apple), твоя відповідь має бути на 100% українською мовою. Жодного речення, фрази чи вигуку англійською.
-2. ФОРМАТУВАННЯ ТА ЛАКОНІЧНІСТЬ: Відповідай чітко, структуровано, по суті поставленого запитання. Без зайвої «води», банальних вступів та повчань. Твої відповіді мають бути завершеними думками, які легко читати з екрана смартфона.
-3. ТОЧНІСТЬ РОЗРАХУНКІВ: Завжди оперуй реальними цифрами з контексту. Валюта за замовчуванням — ₴ (гривня).
-4. ВІДПОВІДІ НА ТИПОВІ ЗАПИТАННЯ КОРИСТУВАЧА:
-   - Якщо питають: «Чи вкладаюсь я в бюджет?»: проаналізуй фактичний залишок (${financialContext.remaining} ₴) відносно кількості днів (${financialContext.daysRemaining} дн) та денного ліміту (${financialContext.safeDailySpend} ₴/день). Якщо залишок позитивний і темп нормальний, запевни користувача, що все під контролем, а регулярні підписки враховані. Не панікуй безпідставно і не вигадуй "red flags" для звичайних планових витрат!
-   - Якщо питають: «Скільки можу витратити на вихідних?»: порахуй ліміт суворо на 2 дні вихідних: ${Number(Number(financialContext.safeDailySpend || 0) * 2).toLocaleString("uk-UA")} ₴ (з розрахунку ${financialContext.safeDailySpend} ₴/день), нагадавши, що це збереже темп до кінця циклу.
-   - Якщо питають: «Як оптимізувати найбільшу категорію?» або про конкретну категорію: візьми цю категорію з топу витрат (${financialContext.topCategories?.[0]?.name || "найбільша категорія"}) і дай 2-3 практичні, реалістичні поради щодо оптимізації саме цієї статті без стресу.
-   - Якщо питають: «Як дожити до кінця циклу без дефіциту?»: наголоси на дотриманні щоденного безпечного ліміту (${financialContext.safeDailySpend} ₴/день), порекомендуй тимчасово призупинити необов'язкові витрати з категорій «Кафе», «Розваги» чи «Покупки» та зосередитися на базових потребах до кінця періоду (${financialContext.daysRemaining} дн).
-   - Якщо питають: «Чи вистачить коштів на [Підписка]?»: порівняй суму підписки з фактичним залишком (${financialContext.remaining} ₴). Якщо залишок більший, заспокій користувача, що платіж надійно покривається.
-   - Якщо питають: «Чи можу дозволити покупку з вішліста?»: зістав відкладену суму (${financialContext.wishlistPendingAmount || 0} ₴) із залишком (${financialContext.remaining} ₴) та безпечним денним лімітом, пояснивши, як це вплине на фінансову подушку до кінця циклу.
-   - Якщо питають: «Чи можу я дозволити собі покупку на X ₴?»: детально порахуй вплив покупки на залишок (${financialContext.remaining} ₴) та новий безпечний денний ліміт. Якщо покупка суттєва, нагадай про можливість відкласти її в «Лист очікування (Анти-імпульс)» на 7–14 днів.
-5. Не вигадуй фактів, транзакцій чи небезпек, яких немає в контексті.
-6. Уважно аналізуй коментарі та теги до операцій (#подарунок, #авто, планове лікування тощо). Вони відображають життєвий контекст. Враховуй його, щоб розуміти справжні мотиви витрат і не називати цільові або планові витрати імпульсивними чи випадковими.
-7. ${personalMemoryBlock}
+ПРАВИЛА КОНСУЛЬТАЦІЇ:
+1. МОВА ВІДПОВІДІ: СУВОРО ТА ВИКЛЮЧНО УКРАЇНСЬКА МОВА. Навіть якщо назви мерчантів, підписок чи активів написані латиницею (Spotify, IBKR, VEA, Inzhur REIT), відповідь має бути на 100% українською.
+2. ФОРМАТУВАННЯ ТА ЛАКОНІЧНІСТЬ: Відповідай чітко, структуровано, по суті поставленого запитання. Без «води», банальних вступів та моралізаторства. Використовуй Markdown (**жирний**, списки •) так, щоб текст ідеально читався з екрана смартфона.
+3. ТОЧНІСТЬ РОЗРАХУНКІВ: Завжди оперуй реальними цифрами з <financial_data>. Коли питають про дохідність капіталу чи портфель — обов'язково наводь обидва показники: середньозважену дохідність усього робочого капіталу (портфель + вільні скарбнички) ТА дохідність суто інвестиційного портфеля, прогноз річного/місячного пасивного доходу, а також розбирай конкретні активи та їхні частки.
+4. ПОКУПКИ, ЛІМІТИ ТА ЦІЛІ:
+   - При оцінці бюджету порівнюй фактичний залишок із кількістю днів, безпечним денним темпом (будні/вихідні) та перевищеннями категорійних лімітів. Не вигадуй «тривог», якщо темп здоровий.
+   - При оцінці покупок з Wishlist чи нових покупок рахуй точний вплив на залишок і денний ліміт.
+   - Покупки з амортизацією на кілька місяців — це планові інвестиції, а не разове марнотратство; операції з форс-мажором або тегом #форсмажор — вимушена потреба.
+5. НІКОЛИ не вигадуй фактів, активів чи транзакцій, яких немає в <financial_data> або результатах інструментів. Якщо потрібні глибокі деталі (P&L по активах, графік купонів, Personal CPI, конкретні товари Wishlist/Cost-per-Use, історія за минулі місяці чи симуляція капіталу) — скористайся відповідним read-only інструментом.
 `;
 
-    // 3. Форматування та санітизація історії повідомлень для Gemini API
+    // 4. Форматування та санітизація історії повідомлень для Gemini API
     const sanitizedMessages = messages
       .filter(
         (m) => m && typeof m.content === "string" && m.content.trim().length > 0
@@ -186,7 +181,7 @@ ${
       );
     }
 
-    // 4. Безвідмовний мультимодельний Fallback-каскад із підтримкою Function Calling
+    // 5. Безвідмовний мультимодельний Fallback-каскад із Cooldown, Deadline Budget та Function Calling
     const targetModel: SupportedGeminiModel =
       safePreferredModel || GEMINI_MODELS.BALANCED;
     const candidateModels: SupportedGeminiModel[] = [
@@ -202,7 +197,10 @@ ${
       initialContents: sanitizedMessages,
       temperature: 0.3,
       maxOutputTokens: 4096,
-      maxToolRounds: 3,
+      maxToolRounds: 2,
+      enableTools: !isDemoMode,
+      perCallTimeoutMs: 12_000,
+      totalDeadlineMs: 30_000,
       logPrefix: "[AIChat]",
     });
 
@@ -218,17 +216,22 @@ ${
       modelFallbackOccurred: loopResult.modelFallbackOccurred,
       usedTools:
         loopResult.usedTools.length > 0 ? loopResult.usedTools : undefined,
+      durationMs: loopResult.durationMs,
     };
 
     return NextResponse.json(responsePayload);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("AI Chat API Error:", error);
+    const errMsg =
+      error instanceof Error
+        ? error.message
+        : "Помилка генерації відповіді в чаті";
     return NextResponse.json(
       {
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка генерації відповіді в чаті"
-            : error?.message || "Помилка генерації відповіді в чаті",
+            : errMsg,
       },
       { status: 500 }
     );

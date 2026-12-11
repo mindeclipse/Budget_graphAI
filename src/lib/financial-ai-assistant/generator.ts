@@ -47,8 +47,10 @@ export async function generateFinancialAssistantResponse(
     systemInstruction,
     initialContents: [{ role: "user", parts: [{ text: prompt }] }],
     temperature: 0.3,
-    maxOutputTokens: 1200,
-    maxToolRounds: 3,
+    maxOutputTokens: 1600,
+    maxToolRounds: 2,
+    perCallTimeoutMs: 12_000,
+    totalDeadlineMs: 28_000,
     logPrefix: "[Financial Assistant]",
   });
 

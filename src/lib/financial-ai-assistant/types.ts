@@ -1,5 +1,6 @@
 import type { WealthSnapshotSummary } from "@/lib/wealth-snapshot";
 import type { AiMemoryRecord } from "@/lib/ai-memory";
+import type { UnifiedFinancialContext } from "@/lib/ai-context";
 
 export interface FinancialAssistantContext {
   cycle: {
@@ -62,5 +63,6 @@ export interface FinancialAssistantContext {
   }>;
   wealthSnapshot?: WealthSnapshotSummary | null;
   aiMemories?: AiMemoryRecord[];
+  unifiedContext?: UnifiedFinancialContext | null;
   kyivNowStr: string;
 }

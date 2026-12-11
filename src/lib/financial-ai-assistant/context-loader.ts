@@ -5,6 +5,7 @@ import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import { getUsdRate } from "@/lib/currency";
 import { loadWealthSnapshotContext } from "@/lib/wealth-snapshot";
 import { loadActiveAiMemories } from "@/lib/ai-memory";
+import { loadUnifiedFinancialContext } from "@/lib/ai-context";
 import { Transaction } from "@/types/finance";
 import { FinancialAssistantContext } from "./types";
 
@@ -170,11 +171,16 @@ export async function loadFinancialAssistantContext(
     )
     .eq("is_active", true);
 
-  const [usdRate, wealthSnapshot, aiMemories] = await Promise.all([
-    getUsdRate(),
-    loadWealthSnapshotContext(supabaseAdmin, { snapshotType: "cycle", now }),
-    loadActiveAiMemories(supabaseAdmin),
-  ]);
+  const [usdRate, wealthSnapshot, aiMemories, unifiedContext] =
+    await Promise.all([
+      getUsdRate(),
+      loadWealthSnapshotContext(supabaseAdmin, { snapshotType: "cycle", now }),
+      loadActiveAiMemories(supabaseAdmin),
+      loadUnifiedFinancialContext(supabaseAdmin, {
+        now,
+        recentTransactionsLimit: 25,
+      }).catch(() => null),
+    ]);
   const schedule = buildUpcomingSchedule(
     recurring || [],
     cycleTxs,
@@ -228,6 +234,7 @@ export async function loadFinancialAssistantContext(
     recentTransactions,
     wealthSnapshot,
     aiMemories,
+    unifiedContext,
     kyivNowStr,
   };
 }
