@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { triggerHaptic } from "@/lib/haptics";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { CalendarTimelineItem, BudgetCycle } from "@/types/finance";
 import { CalendarGridDay, getLocalDateIso } from "./constants";
 
@@ -22,6 +23,7 @@ export function useFinancialCalendar(
   activeCycle?: BudgetCycle | null
 ) {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const today = useMemo(() => new Date(), []);
   const [currentYear, setCurrentYear] = useState<number>(today.getFullYear());
   const [currentMonth, setCurrentMonth] = useState<number>(today.getMonth());
@@ -278,7 +280,13 @@ export function useFinancialCalendar(
     const dbId = ev.metadata?.dbId;
     if (!dbId) return;
 
-    if (!confirm(`Видалити подію «${ev.title}»?`)) return;
+    const ok = await confirm({
+      title: "Видалити подію?",
+      description: `Подію «${ev.title}» буде видалено з фінансового календаря.`,
+      confirmLabel: "Видалити",
+      variant: "danger",
+    });
+    if (!ok) return;
 
     triggerHaptic("warning");
     try {

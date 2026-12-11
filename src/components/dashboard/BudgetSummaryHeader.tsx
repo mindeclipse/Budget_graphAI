@@ -3,6 +3,7 @@
 import { useState, useRef, memo } from "react";
 import { toast } from "sonner";
 import { triggerHaptic } from "@/lib/haptics";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
   BudgetSummaryHeaderProps,
   HeaderAmountDisplay,
@@ -26,6 +27,7 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
   onOpenTrash,
   onOpenMerchantRules,
 }: BudgetSummaryHeaderProps) {
+  const confirm = useConfirm();
   const [isSendingDigest, setIsSendingDigest] = useState(false);
   const [isSendingBackupTelegram, setIsSendingBackupTelegram] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
@@ -119,7 +121,14 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!confirm("Ви впевнені, що хочете відновити дані з вибраного файлу?")) {
+    const ok = await confirm({
+      title: "Відновити дані з бекапу?",
+      description:
+        "Записи з вибраного JSON-файлу буде імпортовано та об'єднано з поточною базою.",
+      confirmLabel: "Відновити",
+      variant: "default",
+    });
+    if (!ok) {
       e.target.value = "";
       return;
     }

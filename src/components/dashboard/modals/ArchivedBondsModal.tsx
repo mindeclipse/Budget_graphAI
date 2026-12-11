@@ -16,6 +16,7 @@ import {
   calculateAssetPnl,
 } from "@/components/dashboard/investments/types";
 import { ModalShell } from "@/components/ui/ModalShell";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 export interface ArchivedBondsModalProps {
   isOpen: boolean;
@@ -34,6 +35,7 @@ export function ArchivedBondsModal({
   onUpsertOptimistic,
   onDeleteOptimistic,
 }: ArchivedBondsModalProps) {
+  const confirm = useConfirm();
   const [loadingId, setLoadingId] = useState<number | null>(null);
 
   if (!isOpen) return null;
@@ -62,7 +64,14 @@ export function ArchivedBondsModal({
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Остаточно видалити цей архівний актив?")) return;
+    const ok = await confirm({
+      title: "Остаточно видалити актив?",
+      description:
+        "Цей архівний актив буде видалено без можливості відновлення.",
+      confirmLabel: "Видалити",
+      variant: "danger",
+    });
+    if (!ok) return;
     setLoadingId(id);
     onDeleteOptimistic?.(id);
     try {

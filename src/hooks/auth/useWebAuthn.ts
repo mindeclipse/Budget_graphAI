@@ -4,6 +4,7 @@ import {
   startRegistration,
 } from "@simplewebauthn/browser";
 import { triggerHaptic } from "@/lib/haptics";
+import { toast } from "sonner";
 
 const emptySubscribe = () => () => {};
 
@@ -135,13 +136,18 @@ export function useWebAuthn({
       });
 
       if (verifyRes.ok) {
-        alert("✅ Face ID / Touch ID успішно прив'язано до цього пристрою!");
+        triggerHaptic("success");
+        toast.success(
+          "Face ID / Touch ID успішно прив'язано до цього пристрою"
+        );
       } else {
-        alert("Помилка прив'язки пристрою");
+        triggerHaptic("error");
+        toast.error("Помилка прив'язки пристрою");
       }
     } catch (err: any) {
       if (err.name !== "NotAllowedError") {
-        alert(err.message || "Не вдалося налаштувати біометрію");
+        triggerHaptic("error");
+        toast.error(err.message || "Не вдалося налаштувати біометрію");
       }
     }
   }, []);

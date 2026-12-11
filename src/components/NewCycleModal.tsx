@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { X, Calendar, RotateCcw, ArrowRight, Loader2 } from "lucide-react";
 import { DEFAULT_BUDGET_LIMIT } from "@/lib/cycle-utils";
 import { ModalShell } from "@/components/ui/ModalShell";
+import { toast } from "sonner";
 
 interface NewCycleModalProps {
   isOpen: boolean;
@@ -41,13 +42,13 @@ export function NewCycleModal({
     e.preventDefault();
 
     if (!limit || isNaN(limit) || limit <= 0 || limit > 100_000_000) {
-      alert("Вкажіть коректний ліміт від 1 до 100,000,000 ₴");
+      toast.error("Вкажіть коректний ліміт від 1 до 100,000,000 ₴");
       return;
     }
 
     const parsedDate = new Date(startDate);
     if (isNaN(parsedDate.getTime())) {
-      alert("Вкажіть коректний час початку циклу");
+      toast.error("Вкажіть коректний час початку циклу");
       return;
     }
 
@@ -74,7 +75,7 @@ export function NewCycleModal({
       onCycleStarted();
     } catch (err) {
       console.error(err);
-      alert("Помилка створення циклу");
+      toast.error("Помилка створення циклу");
       onCycleStarted();
     } finally {
       setLoading(false);

@@ -4,6 +4,7 @@ import { useState, memo } from "react";
 import dynamic from "next/dynamic";
 import { PiggyBank, Plus } from "lucide-react";
 import { SavingsGoal } from "@/types/finance";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 const SavingsDepositModal = dynamic(
   () =>
@@ -40,6 +41,7 @@ export const SavingsGoalsCard = memo(function SavingsGoalsCard({
   onUpsertOptimistic,
   onDeleteOptimistic,
 }: SavingsGoalsCardProps) {
+  const confirm = useConfirm();
   const [goalToDeposit, setGoalToDeposit] = useState<SavingsGoal | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [goalToEdit, setGoalToEdit] = useState<SavingsGoal | null>(null);
@@ -47,7 +49,13 @@ export const SavingsGoalsCard = memo(function SavingsGoalsCard({
   const metrics = calculateSavingsMetrics(goals, monthlyBurnRate, rates);
 
   const handleDeleteGoal = async (id: number) => {
-    if (!confirm("Видалити цю ціль заощаджень?")) return;
+    const ok = await confirm({
+      title: "Видалити ціль заощаджень?",
+      description: "Цю скарбничку буде видалено зі списку накопичень.",
+      confirmLabel: "Видалити",
+      variant: "danger",
+    });
+    if (!ok) return;
     onDeleteOptimistic?.(id);
     try {
       const res = await fetch(`/api/savings-goals?id=${id}`, {

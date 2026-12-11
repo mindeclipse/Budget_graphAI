@@ -3,6 +3,7 @@
 import React from "react";
 import { ArrowRight, Edit2, Trash2 } from "lucide-react";
 import { MerchantRule } from "@/types/finance";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 interface RuleListItemProps {
   rule: MerchantRule;
@@ -17,6 +18,8 @@ export function RuleListItem({
   onEdit,
   onDelete,
 }: RuleListItemProps) {
+  const confirm = useConfirm();
+
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3 transition-colors hover:border-zinc-700/80">
       <div className="min-w-0 flex-1">
@@ -48,8 +51,14 @@ export function RuleListItem({
 
         <button
           type="button"
-          onClick={() => {
-            if (confirm(`Видалити правило для "${rule.pattern}"?`)) {
+          onClick={async () => {
+            const ok = await confirm({
+              title: "Видалити правило?",
+              description: `Правило для «${rule.pattern}» перестане автоматично розпізнавати нові витрати.`,
+              confirmLabel: "Видалити",
+              variant: "danger",
+            });
+            if (ok) {
               onDelete(rule.pattern);
             }
           }}

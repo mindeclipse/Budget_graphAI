@@ -7,6 +7,7 @@ import { WishlistItem } from "@/types/finance";
 import { WishlistCardProps, WishlistFilterType } from "./wishlist/types";
 import { WishlistSavedBanner } from "./wishlist/WishlistSavedBanner";
 import { WishlistItemRow } from "./wishlist/WishlistItemRow";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 const AddWishlistModal = dynamic(
   () => import("./modals/AddWishlistModal").then((m) => m.AddWishlistModal),
@@ -25,6 +26,7 @@ export const WishlistCard = memo(function WishlistCard({
   onResolveOptimistic,
   onDeleteOptimistic,
 }: WishlistCardProps) {
+  const confirm = useConfirm();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [filter, setFilter] = useState<WishlistFilterType>("all");
 
@@ -70,7 +72,13 @@ export const WishlistCard = memo(function WishlistCard({
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Ви дійсно хочете видалити це бажання?")) return;
+    const ok = await confirm({
+      title: "Видалити бажання?",
+      description: "Цю позицію буде видалено зі списку бажань.",
+      confirmLabel: "Видалити",
+      variant: "danger",
+    });
+    if (!ok) return;
     onDeleteOptimistic?.(id);
     try {
       const res = await fetch(`/api/wishlist?id=${id}`, {

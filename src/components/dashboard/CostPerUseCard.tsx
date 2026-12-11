@@ -6,6 +6,7 @@ import { Plus, TrendingDown } from "lucide-react";
 import { CostPerUseCardProps } from "./cost-per-use/types";
 import { CostPerUseSavedBanner } from "./cost-per-use/CostPerUseSavedBanner";
 import { CostPerUseItemRow } from "./cost-per-use/CostPerUseItemRow";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 const AddCostPerUseModal = dynamic(
   () => import("./modals/AddCostPerUseModal").then((m) => m.AddCostPerUseModal),
@@ -24,6 +25,7 @@ export const CostPerUseCard = memo(function CostPerUseCard({
   onIncrementOptimistic,
   onDeleteOptimistic,
 }: CostPerUseCardProps) {
+  const confirm = useConfirm();
   const [isAddModalOpen, setIsAddModalOpen] = useState(Boolean(prefillItem));
   const [loggingId, setLoggingId] = useState<number | null>(null);
 
@@ -62,7 +64,13 @@ export const CostPerUseCard = memo(function CostPerUseCard({
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Ви дійсно хочете видалити цей актив із трекера?")) return;
+    const ok = await confirm({
+      title: "Видалити актив із трекера?",
+      description: "Історію використань цієї речі буде втрачено.",
+      confirmLabel: "Видалити",
+      variant: "danger",
+    });
+    if (!ok) return;
     onDeleteOptimistic?.(id);
     try {
       const res = await fetch(`/api/cost-per-use?id=${id}`, {

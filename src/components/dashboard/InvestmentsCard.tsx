@@ -6,6 +6,7 @@ import { TrendingUp, Plus, Archive } from "lucide-react";
 import { InvestmentAsset } from "@/types/finance";
 import { parseFlexibleNumber } from "@/lib/normalize";
 import { convertToUah } from "@/lib/portfolio-analytics";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
   parseDateInputToIso,
   formatIsoToDisplayDate,
@@ -59,6 +60,7 @@ export const InvestmentsCard = memo(function InvestmentsCard({
   onUpsertOptimistic,
   onDeleteOptimistic,
 }: InvestmentsCardProps) {
+  const confirm = useConfirm();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [assetToEdit, setAssetToEdit] = useState<InvestmentAsset | null>(null);
@@ -120,7 +122,13 @@ export const InvestmentsCard = memo(function InvestmentsCard({
   }, [activeInvestments, rates]);
 
   const handleDeleteAsset = async (id: number) => {
-    if (!confirm("Видалити цей інвестиційний актив?")) return;
+    const ok = await confirm({
+      title: "Видалити інвестиційний актив?",
+      description: "Позицію буде видалено з портфеля інвестицій.",
+      confirmLabel: "Видалити",
+      variant: "danger",
+    });
+    if (!ok) return;
     onDeleteOptimistic?.(id);
     try {
       const res = await fetch(`/api/investments?id=${id}`, {

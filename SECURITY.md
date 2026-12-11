@@ -10,8 +10,8 @@ We provide security patches, dependency vulnerability remediation, and architect
 
 | Version / Branch | Supported          | Security Status                   |
 | ---------------- | ------------------ | --------------------------------- |
-| `0.6.x` / `main` | :white_check_mark: | Active Security Updates & Patches |
-| `< 0.6.0`        | :x:                | Deprecated / Upgrade Recommended  |
+| `0.7.x` / `main` | :white_check_mark: | Active Security Updates & Patches |
+| `< 0.7.0`        | :x:                | Deprecated / Upgrade Recommended  |
 
 ---
 
@@ -50,7 +50,7 @@ We provide security patches, dependency vulnerability remediation, and architect
    - All AI-generated and user-supplied text rendered in Telegram HTML mode is sanitized via `escapeHtml` before formatting.
 
 8. **Automated Static & Dynamic Quality Assurance**:
-   - 535 automated unit and integration tests across 54 test suites run in isolated Vitest v5 worker threads.
+   - 538 automated unit and integration tests across 55 test suites run in isolated Vitest v5 worker threads.
    - Continuous verification of cryptographic auth, WebAuthn anti-replay, rollback safety, cascade soft-deletes, formula sanitization, and transaction parsing algorithms.
 
 ---
