@@ -119,7 +119,14 @@ export function DashboardOverviewTab({
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
       {/* Ліва колонка: Щоденна динаміка -> Категорії -> Радар підписок */}
       <section className="space-y-6">
-        <DailyDynamicsChart dailyStats={dailyStats} />
+        <DailyDynamicsChart
+          dailyStats={dailyStats}
+          dailyLimit={
+            budgetMetrics?.flatDailySpend > 0
+              ? budgetMetrics.flatDailySpend
+              : Math.round(effectiveLimit / 30)
+          }
+        />
 
         <CategoryBreakdown
           categoryStats={categoryStats}
