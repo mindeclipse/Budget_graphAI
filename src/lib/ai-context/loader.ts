@@ -158,6 +158,7 @@ async function loadCachedHistoricalBurn(
       ?.is("deleted_at", null)
       ?.gte("created_at", minStartIso)
       ?.lte("created_at", maxEndIso)
+      ?.order?.("id", { ascending: true })
       ?.range?.(offset, offset + CHUNK_SIZE - 1);
 
     if (!q) break;
@@ -349,6 +350,8 @@ export async function loadUnifiedFinancialContext(
           "category_name.ilike.%подушка%,merchant_raw.ilike.%округлення%,source.eq.roundup"
         )
         ?.is?.("deleted_at", null)
+        ?.order?.("created_at", { ascending: false })
+        ?.limit?.(1000)
     ),
     resolveExchangeRates(),
     loadActiveAiMemories(supabase),
@@ -439,9 +442,10 @@ export async function loadUnifiedFinancialContext(
     now,
     targetCycle?.start_date
   );
-  const unpaidRecurringTotal = upcomingSchedule.metrics.remaining_this_month;
-
   const isTargetActive = targetCycle ? Boolean(targetCycle.is_active) : true;
+  const unpaidRecurringTotal = isTargetActive
+    ? upcomingSchedule.metrics.remaining_this_month
+    : 0;
   const daysRemaining = isTargetActive
     ? calculateCycleDaysRemaining(targetCycle, now, now)
     : 0;
@@ -490,8 +494,9 @@ export async function loadUnifiedFinancialContext(
   // 5. Категорії + порівняння з лімітами (category_budgets)
   const catBudgetMap = new Map<string, number>();
   for (const cb of categoryBudgets) {
-    if (cb.category_name && Number(cb.monthly_limit) > 0) {
-      catBudgetMap.set(cb.category_name, Number(cb.monthly_limit));
+    const cleanKey = sanitizePromptText(cb.category_name, 60);
+    if (cleanKey && Number(cb.monthly_limit) > 0) {
+      catBudgetMap.set(cleanKey, Number(cb.monthly_limit));
     }
   }
 
@@ -628,10 +633,8 @@ export async function loadUnifiedFinancialContext(
     })
     .sort((a, b) => b.currentAmountUah - a.currentAmountUah);
 
-  // Автоокруглення (скарбничка)
-  const currentMonthStartIso = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
-  ).toISOString();
+  // Автоокруглення (скарбничка, поточний місяць у часовому поясі Києва)
+  const currentKyivMonthPrefix = todayIso.slice(0, 7);
   const roundupFiltered = (rawRoundupTxs || []).filter((t) => {
     const m = (t.merchant_raw || "").toLowerCase();
     return (
@@ -645,7 +648,12 @@ export async function loadUnifiedFinancialContext(
   const monthRoundupAmount =
     Math.round(
       roundupFiltered
-        .filter((t) => t.created_at && t.created_at >= currentMonthStartIso)
+        .filter(
+          (t) =>
+            t.created_at &&
+            getKyivDateString(new Date(t.created_at)).slice(0, 7) ===
+              currentKyivMonthPrefix
+        )
         .reduce((s, t) => s + (Number(t.amount) || 0), 0) * 100
     ) / 100;
 

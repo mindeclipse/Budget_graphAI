@@ -37,8 +37,8 @@ function truncateTelegramHtmlSafely(html: string, maxLen: number): string {
 
 /**
  * Санітизує та адаптує розмітку AI у валідний Telegram HTML із захистом від ліміту 4096 символів.
- * Спершу екранує сирий HTML (захист від HTML-ін'єкцій та фішингових посилань з промпт-ін'єкцій),
- * а потім конвертує лише безпечний Markdown у <b>, <i>, <code>.
+ * Спершу екранує сирий HTML (захист від HTML-ін'єкцій), далі захищає `код`,
+ * а потім конвертує безпечний Markdown у <b>, <i>, <code> без ламання формул на кшталт 10 * 5.
  */
 export function formatTelegramAiHtml(rawText: string): string {
   const trimmedRaw = String(rawText || "").trim();
@@ -50,21 +50,40 @@ export function formatTelegramAiHtml(rawText: string): string {
   // 1. Обов'язкове екранування сирого HTML до будь-якої Markdown-конвертації
   let text = escapeHtml(boundedRaw);
 
-  // 2. Markdown-заголовки (### Заголовок -> <b>Заголовок</b>)
+  // 2. Виносимо `код` у плейсхолдери ДО обробки зірочок (* / **), щоб не пошкодити код
+  const codeSpans: string[] = [];
+  text = text.replace(/`([^`\n]+)`/g, (_m, inner: string) => {
+    const idx = codeSpans.push(`<code>${inner}</code>`) - 1;
+    return `%%CODE_SPAN_${idx}%%`;
+  });
+
+  // 3. Markdown bullet `* Пункт` -> `• Пункт` (до обробки курсиву)
+  text = text.replace(/^\*\s+/gm, "• ");
+
+  // 4. Markdown-заголовки (### Заголовок -> <b>Заголовок</b>)
   text = text.replace(/^#{1,4}\s+(.+)$/gm, "<b>$1</b>");
 
-  // 3. Подвійні зірочки **жирний** -> <b>жирний</b>
-  text = text.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  // 5. Подвійні зірочки **жирний** -> <b>жирний</b>
+  text = text.replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>");
 
-  // 4. Одинарні зірочки *курсив* -> <i>курсив</i>
-  text = text.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, "<i>$1</i>");
+  // 6. Одинарні зірочки *курсив* -> <i>курсив</i> (вимагає не-пробіл на межах, не чіпає 10 * 5 = 50)
+  text = text.replace(
+    /(?<!\*)\*(?!\s|\*)([^*\n]*?[^\s*])\*(?!\*)/g,
+    "<i>$1</i>"
+  );
 
-  // 5. `код` -> <code>код</code>
-  text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
+  // 7. Прибираємо випадкове подвійне вкладення <b><b>...</b></b>
+  text = text.replace(/<b>\s*<b>/g, "<b>").replace(/<\/b>\s*<\/b>/g, "</b>");
 
-  // 6. Прибираємо зайві порожні рядки (максимум 2 підряд)
+  // 8. Повертаємо `код` на місце
+  text = text.replace(
+    /%%CODE_SPAN_(\d+)%%/g,
+    (_m, idxStr: string) => codeSpans[Number(idxStr)] || ""
+  );
+
+  // 9. Прибираємо зайві порожні рядки (максимум 2 підряд)
   text = text.replace(/\n{3,}/g, "\n\n");
 
-  // 7. Гарантований захист від ліміту Telegram API (4096 символів)
+  // 10. Гарантований захист від ліміту Telegram API (4096 символів)
   return truncateTelegramHtmlSafely(text, TELEGRAM_SAFE_MAX_HTML_CHARS);
 }

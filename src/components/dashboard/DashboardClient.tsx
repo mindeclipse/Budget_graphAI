@@ -640,7 +640,7 @@ export function DashboardClient({
           selectedAiModel={selectedAiModel}
           onModelChange={(model) => {
             setSelectedAiModel(model);
-            handleRunAiAnalysis(model);
+            handleRunAiAnalysis(model, undefined, true);
           }}
           onRunAiAnalysis={handleRunAiAnalysis}
         />
@@ -747,9 +747,11 @@ export function DashboardClient({
         selectedAiModel={selectedAiModel}
         onAiModelChange={(model) => {
           setSelectedAiModel(model);
-          handleRunAiAnalysis(model);
+          handleRunAiAnalysis(model, undefined, true);
         }}
-        onAiReanalyze={() => handleRunAiAnalysis(selectedAiModel)}
+        onAiReanalyze={() =>
+          handleRunAiAnalysis(selectedAiModel, undefined, true)
+        }
         aiInitialPrompt={aiInitialPrompt}
         aiFinancialContext={aiFinancialContext}
         isImportModalOpen={isImportModalOpen}

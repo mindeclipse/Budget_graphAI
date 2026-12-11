@@ -13,9 +13,21 @@ interface AdvisorChatFeedProps {
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  // Підтримує **жирний**, *курсив* та `код` без зовнішніх залежностей
-  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g);
+  // 1. `код` має найвищий пріоритет, потім **жирний**, потім *курсив* (не чіпає 10 * 5 = 50)
+  const tokens = text.split(
+    /(`[^`\n]+`|\*\*[^*\n]+?\*\*|\*[^\s*\n](?:[^*\n]*?[^\s*\n])?\*)/g
+  );
   return tokens.map((token, idx) => {
+    if (token.startsWith("`") && token.endsWith("`") && token.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded bg-zinc-800/90 px-1 py-0.5 font-mono text-[11px] text-purple-200"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
     if (token.startsWith("**") && token.endsWith("**") && token.length > 4) {
       return (
         <strong key={idx} className="font-semibold text-white">
@@ -28,16 +40,6 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
         <em key={idx} className="text-zinc-100 italic">
           {token.slice(1, -1)}
         </em>
-      );
-    }
-    if (token.startsWith("`") && token.endsWith("`") && token.length > 2) {
-      return (
-        <code
-          key={idx}
-          className="rounded bg-zinc-800/90 px-1 py-0.5 font-mono text-[11px] text-purple-200"
-        >
-          {token.slice(1, -1)}
-        </code>
       );
     }
     return <span key={idx}>{token}</span>;
@@ -65,9 +67,9 @@ function FormattedMessageText({ content }: { content: string }) {
           );
         }
 
-        const isBullet = /^[*-•]\s+/.test(trimmed);
+        const isBullet = /^[*•-]\s+/.test(trimmed);
         if (isBullet) {
-          const textToFormat = trimmed.replace(/^[*-•]\s+/, "");
+          const textToFormat = trimmed.replace(/^[*•-]\s+/, "");
           return (
             <div key={lineIdx} className="flex items-start gap-1.5 pl-1">
               <span className="mt-1 text-[8px] leading-none text-purple-400 select-none">

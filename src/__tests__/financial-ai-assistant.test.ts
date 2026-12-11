@@ -128,20 +128,21 @@ describe("Financial AI Assistant (Step 3)", () => {
       const fakeSupabase = {
         from: vi.fn((table: string) => {
           if (table === "budget_cycles") {
+            const cycleRow = {
+              id: "c1",
+              name: "Вересень",
+              budget_limit: 30000,
+              monthly_limit: 30000,
+              is_active: true,
+              start_date: "2026-09-01T00:00:00Z",
+              end_date: "2026-09-30T23:59:59Z",
+            };
             return {
               select: vi.fn().mockReturnThis(),
               eq: vi.fn().mockReturnThis(),
-              order: vi.fn().mockReturnThis(),
+              order: vi.fn().mockResolvedValue({ data: [cycleRow] }),
               limit: vi.fn().mockReturnThis(),
-              maybeSingle: vi.fn().mockResolvedValue({
-                data: {
-                  id: "c1",
-                  budget_limit: 30000,
-                  monthly_limit: 30000,
-                  start_date: "2026-09-01T00:00:00Z",
-                  end_date: "2026-09-30T23:59:59Z",
-                },
-              }),
+              maybeSingle: vi.fn().mockResolvedValue({ data: cycleRow }),
             };
           }
           if (table === "savings_goals") {
@@ -168,36 +169,36 @@ describe("Financial AI Assistant (Step 3)", () => {
             };
           }
           if (table === "transactions") {
+            const txRows = [
+              {
+                id: "tx-1",
+                amount: 450,
+                currency: "UAH",
+                merchant_raw: "Сільпо",
+                category_name: "Продукти",
+                type: "expense",
+                created_at: "2026-09-10T12:00:00Z",
+                exclude_from_budget: false,
+              },
+              {
+                id: "tx-2",
+                amount: 240,
+                currency: "UAH",
+                merchant_raw: "Uklon",
+                category_name: "Транспорт",
+                type: "expense",
+                created_at: "2026-09-12T15:00:00Z",
+                exclude_from_budget: false,
+              },
+            ];
             return {
               select: vi.fn().mockReturnThis(),
               is: vi.fn().mockReturnThis(),
               gte: vi.fn().mockReturnThis(),
               lte: vi.fn().mockReturnThis(),
-              order: vi.fn().mockResolvedValue({
-                data: [
-                  {
-                    id: "tx-1",
-                    amount: 450,
-                    currency: "UAH",
-                    merchant_raw: "Сільпо",
-                    category_name: "Продукти",
-                    type: "expense",
-                    created_at: "2026-09-10T12:00:00Z",
-                    exclude_from_budget: false,
-                  },
-                  {
-                    id: "tx-2",
-                    amount: 240,
-                    currency: "UAH",
-                    merchant_raw: "Uklon",
-                    category_name: "Транспорт",
-                    type: "expense",
-                    created_at: "2026-09-12T15:00:00Z",
-                    exclude_from_budget: false,
-                  },
-                ],
-              }),
               or: vi.fn().mockReturnThis(),
+              order: vi.fn().mockReturnThis(),
+              limit: vi.fn().mockResolvedValue({ data: txRows }),
             };
           }
           if (table === "recurring_templates") {

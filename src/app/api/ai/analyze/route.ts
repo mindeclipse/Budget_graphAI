@@ -189,15 +189,14 @@ export async function POST(req: NextRequest) {
 - Стан інвестиційного портфеля, середньозважену дохідність, подушку безпеки (Runway) та перевищення лімітів категорій (category_budgets).
 `;
 
-    let responseText: string | undefined;
-    let finalModel: SupportedGeminiModel = targetModel;
+    let parsedResult: AIAnalysisResponse | null = null;
     const deadlineAt = Date.now() + 26_000;
 
     for (const modelName of candidateModels) {
       const remainingMs = deadlineAt - Date.now();
       if (remainingMs <= 1_500) break;
 
-      const callTimeoutMs = Math.max(3_000, Math.min(12_000, remainingMs));
+      const callTimeoutMs = Math.max(1_000, Math.min(12_000, remainingMs));
       const abortSignal =
         typeof AbortSignal !== "undefined" &&
         typeof AbortSignal.timeout === "function"
@@ -219,10 +218,14 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        if (response.text?.trim()) {
+        const rawText = response.text?.trim();
+        if (rawText) {
+          const parsed = JSON.parse(rawText);
           markModelSuccess(modelName);
-          responseText = response.text.trim();
-          finalModel = modelName;
+          parsedResult = {
+            ...parsed,
+            usedModel: modelName,
+          };
           break;
         }
       } catch (err) {
@@ -234,14 +237,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (!responseText) {
-      throw new Error("Порожня відповідь від усіх доступних моделей Gemini");
+    if (!parsedResult) {
+      throw new Error(
+        "Порожня або невалідна відповідь від усіх моделей Gemini"
+      );
     }
-
-    const parsedResult: AIAnalysisResponse = {
-      ...JSON.parse(responseText),
-      usedModel: finalModel,
-    };
 
     return NextResponse.json(parsedResult);
   } catch (error: unknown) {

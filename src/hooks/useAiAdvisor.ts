@@ -11,6 +11,7 @@ import {
   AIAnalysisRequest,
   AIChatFinancialContext,
 } from "@/types/ai";
+import { GEMINI_MODELS } from "@/lib/gemini";
 import {
   SubscriptionRadarResult,
   UpcomingScheduleItem,
@@ -72,8 +73,9 @@ export function useAiAdvisor({
     [analysisContextKey]
   );
   const [isAiLoading, setIsAiLoading] = useState(false);
-  const [selectedAiModel, setSelectedAiModel] =
-    useState<SupportedGeminiModel>("gemini-3.6-flash");
+  const [selectedAiModel, setSelectedAiModel] = useState<SupportedGeminiModel>(
+    GEMINI_MODELS.BALANCED
+  );
 
   const aiFinancialContext = useMemo<AIChatFinancialContext>(() => {
     const coolingCount = wishlistItems.filter(
@@ -166,11 +168,12 @@ export function useAiAdvisor({
 
   const handleRunAiAnalysis = async (
     modelToUse = selectedAiModel,
-    initialPrompt?: string
+    initialPrompt?: string,
+    forceRefresh = false
   ) => {
     openAiDrawer(initialPrompt);
 
-    if (aiAnalysis && !initialPrompt) {
+    if (aiAnalysis && !forceRefresh) {
       return;
     }
 

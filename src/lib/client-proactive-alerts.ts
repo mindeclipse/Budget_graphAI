@@ -55,7 +55,7 @@ export function generateProactiveAlerts(
       description: `Безпечний залишок становить лише ${Math.round(budgetMetrics.safeDailySpend)} ₴/день. Ризик передчасного вичерпання бюджету.`,
       suggestedAction: "Зменшити денні витрати",
     });
-  } else if (budgetMetrics.status === "warning") {
+  } else if (derivedStatus === "warning") {
     alerts.push({
       id: "pace-warning",
       type: "pace",

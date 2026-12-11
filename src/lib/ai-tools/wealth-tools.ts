@@ -113,19 +113,21 @@ export async function execPortfolioAndYieldDetails(
   const actualWeightMap = new Map(
     snapshot.assetBreakdown.map((a) => [a.key, a.percent])
   );
-  const rebalancingGaps = Object.entries(targetWeights)
-    .filter(
-      ([, targetPct]) => targetPct > 0 || (actualWeightMap.get("") ?? 0) > 0
-    )
-    .map(([assetType, targetPct]) => {
-      const actualPct = actualWeightMap.get(assetType) || 0;
+  const allAssetKeys = Array.from(
+    new Set([...Object.keys(targetWeights), ...actualWeightMap.keys()])
+  );
+  const rebalancingGaps = allAssetKeys
+    .map((assetType) => {
+      const targetPct = targetWeights[assetType] ?? 0;
+      const actualPct = actualWeightMap.get(assetType) ?? 0;
       return {
         assetType,
         actualPct,
         targetPct,
         diffPct: actualPct - targetPct,
       };
-    });
+    })
+    .filter((row) => row.targetPct > 0 || row.actualPct > 0);
 
   const formatAsset = (inv: InvestmentAsset) => {
     const currentValue = Number(inv.current_value) || 0;
@@ -226,9 +228,7 @@ export async function execSavingsGoalsDetails(
   supabase: Pick<SupabaseClient, "from">
 ) {
   const now = new Date();
-  const currentMonthStartIso = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
-  ).toISOString();
+  const currentKyivMonthPrefix = getKyivDateString(now).slice(0, 7);
 
   const [goalsRes, roundupRes, rates] = await Promise.all([
     Promise.resolve(
@@ -247,6 +247,8 @@ export async function execSavingsGoalsDetails(
           "category_name.ilike.%подушка%,merchant_raw.ilike.%округлення%,source.eq.roundup"
         )
         ?.is?.("deleted_at", null)
+        ?.order?.("created_at", { ascending: false })
+        ?.limit?.(1000)
     ).catch(() => ({ data: [] })),
     safeRates(),
   ]);
@@ -332,7 +334,12 @@ export async function execSavingsGoalsDetails(
   );
   const monthRoundupUah = Math.round(
     roundupRows
-      .filter((t) => t.created_at && t.created_at >= currentMonthStartIso)
+      .filter(
+        (t) =>
+          t.created_at &&
+          getKyivDateString(new Date(t.created_at)).slice(0, 7) ===
+            currentKyivMonthPrefix
+      )
       .reduce((s, t) => s + (Number(t.amount) || 0), 0)
   );
 

@@ -85,7 +85,7 @@ export async function runGeminiToolLoop({
   const orderedModels = orderModelsByHealth(candidateModels, startedAt);
   const triedModels = new Set<SupportedGeminiModel>();
   const usedToolLabels = new Set<string>();
-  const collectedToolResults: CollectedToolResult[] = [];
+  const collectedToolResultsMap = new Map<string, CollectedToolResult>();
 
   for (let i = 0; i < orderedModels.length; i++) {
     const remainingMs = deadlineAt - Date.now();
@@ -97,6 +97,7 @@ export async function runGeminiToolLoop({
     }
 
     let model = orderedModels[i];
+    let jumpedToFast = false;
 
     // Якщо часу залишилося < 6 с, одразу стрибаємо на найшвидшу гарантовану модель (Lite)
     if (
@@ -106,6 +107,7 @@ export async function runGeminiToolLoop({
       candidateModels.includes(GEMINI_MODELS.FAST)
     ) {
       model = GEMINI_MODELS.FAST;
+      jumpedToFast = true;
     }
 
     if (triedModels.has(model)) continue;
@@ -119,9 +121,10 @@ export async function runGeminiToolLoop({
 
       // Якщо попередня модель уже зібрала дані з БД перед збоєм — передаємо їх чисто,
       // без сирих modelContent / thoughtSignature, щоб уникнути 400 INVALID_ARGUMENT
+      const collectedList = Array.from(collectedToolResultsMap.values());
       const effectiveSystemInstruction =
-        collectedToolResults.length > 0
-          ? `${systemInstruction}\n${buildCarryoverContext(collectedToolResults)}`
+        collectedList.length > 0
+          ? `${systemInstruction}\n${buildCarryoverContext(collectedList)}`
           : systemInstruction;
 
       const effectiveMaxRounds = enableTools ? maxToolRounds : 0;
@@ -134,7 +137,7 @@ export async function runGeminiToolLoop({
 
         const allowTools = enableTools && round < effectiveMaxRounds;
         const callTimeoutMs = Math.max(
-          2_500,
+          1_000,
           Math.min(perCallTimeoutMs, roundRemainingMs)
         );
         const abortSignal =
@@ -188,7 +191,12 @@ export async function runGeminiToolLoop({
                 supabase
               );
 
-              collectedToolResults.push({ name, label, result });
+              if (!("error" in result)) {
+                if (AI_TOOL_LABELS[name]) {
+                  usedToolLabels.add(AI_TOOL_LABELS[name]);
+                }
+                collectedToolResultsMap.set(name, { name, label, result });
+              }
 
               return {
                 functionResponse: {
@@ -226,6 +234,9 @@ export async function runGeminiToolLoop({
         `${logPrefix} Model ${model} failed (${errorKind}, ${Date.now() - startedAt}ms):`,
         err instanceof Error ? err.message : err
       );
+      if (jumpedToFast) {
+        break;
+      }
     }
   }
 

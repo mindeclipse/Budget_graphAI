@@ -163,7 +163,17 @@ ${
 Сформуй JSON за наданою схемою.
 `;
 
+    const deadlineAt = Date.now() + 24_000;
     for (const modelToUse of orderModelsByHealth(candidateModels)) {
+      const remainingMs = deadlineAt - Date.now();
+      if (remainingMs <= 1_500) break;
+      const callTimeoutMs = Math.max(1_000, Math.min(12_000, remainingMs));
+      const abortSignal =
+        typeof AbortSignal !== "undefined" &&
+        typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(callTimeoutMs)
+          : undefined;
+
       try {
         const result = await ai.models.generateContent({
           model: modelToUse,
@@ -173,6 +183,8 @@ ${
             temperature: 0.3,
             responseMimeType: "application/json",
             responseSchema: behavioralResponseSchema,
+            ...(abortSignal ? { abortSignal } : {}),
+            httpOptions: { timeout: callTimeoutMs },
             thinkingConfig: getThinkingConfigForModel(modelToUse),
           },
         });
@@ -295,13 +307,25 @@ ${params.totalCycleSaved > 0 ? `- Відкладено у подушку без�
 
   try {
     const ai = getGeminiClient();
+    const deadlineAt = Date.now() + 24_000;
     for (const modelToUse of orderModelsByHealth(candidateModels)) {
+      const remainingMs = deadlineAt - Date.now();
+      if (remainingMs <= 1_500) break;
+      const callTimeoutMs = Math.max(1_000, Math.min(12_000, remainingMs));
+      const abortSignal =
+        typeof AbortSignal !== "undefined" &&
+        typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(callTimeoutMs)
+          : undefined;
+
       try {
         const result = await ai.models.generateContent({
           model: modelToUse,
           contents: prompt,
           config: {
             temperature: 0.3,
+            ...(abortSignal ? { abortSignal } : {}),
+            httpOptions: { timeout: callTimeoutMs },
             thinkingConfig: getThinkingConfigForModel(modelToUse),
           },
         });

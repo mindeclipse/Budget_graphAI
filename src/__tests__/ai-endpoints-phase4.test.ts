@@ -84,6 +84,18 @@ describe("Phase 4: Unified AI Endpoints, Demo Isolation & Telegram Guard", () =>
     expect(openCode).toBe(closeCode);
   });
 
+  it("formatTelegramAiHtml не ламає формули з * (10 * 5 = 50), код зі зірочками та bullet-списки", () => {
+    const input = [
+      "* Перший пункт: 10 * 5 = 50 та 2 * 3 = 6",
+      "Формула `a * b * c` залишається кодом, а *курсив* працює.",
+    ].join("\n");
+
+    const html = formatTelegramAiHtml(input);
+    expect(html).toContain("• Перший пункт: 10 * 5 = 50 та 2 * 3 = 6");
+    expect(html).toContain("<code>a * b * c</code>");
+    expect(html).toContain("<i>курсив</i>");
+  });
+
   it("/api/ai/chat у Demo Mode НЕ читає реальну БД Supabase і вимикає DB tools", async () => {
     mockRunGeminiToolLoop.mockResolvedValueOnce({
       text: "Демо-аналіз завершено.",
