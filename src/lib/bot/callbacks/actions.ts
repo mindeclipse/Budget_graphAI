@@ -1,8 +1,10 @@
 import {
   sendTelegramPhoto,
   editTelegramMessageText,
+  editTelegramMessageReplyMarkup,
   answerTelegramCallbackQuery,
 } from "@/lib/telegram";
+import { recordDigestFeedback, DigestFeedbackValue } from "@/lib/ai-memory";
 import {
   handleTelegramPaceCommand,
   handleTelegramCycleSummaryCommand,
@@ -89,6 +91,42 @@ export async function handleActionCallbacks(
       await handleTelegramChartCommand(supabaseAdmin);
     await sendTelegramPhoto(photoBuffer, caption, replyMarkup);
     return true;
+  }
+
+  // 10. Оцінка AI-дайджесту (Feedback Loop): tg_fb:<historyId>:helpful|not_helpful
+  if (data === "tg_fb_done") {
+    await answerTelegramCallbackQuery(queryId, "Оцінку вже збережено");
+    return true;
+  }
+
+  if (data.startsWith("tg_fb:")) {
+    const [, idStr, rawFeedback] = data.split(":");
+    const historyId = Number(idStr);
+    const feedback: DigestFeedbackValue | null =
+      rawFeedback === "helpful" || rawFeedback === "not_helpful"
+        ? rawFeedback
+        : null;
+
+    if (Number.isInteger(historyId) && historyId > 0 && feedback) {
+      await recordDigestFeedback(supabaseAdmin, historyId, feedback);
+      const badge =
+        feedback === "helpful"
+          ? "✅ Оцінено: 👍 Влучно"
+          : "✅ Оцінено: 👎 Повз";
+      await editTelegramMessageReplyMarkup(chatId, messageId, {
+        inline_keyboard: [
+          [{ text: badge, callback_data: "tg_fb_done" }],
+          [{ text: "📊 Відкрити BudgetGraph", url: appUrl }],
+        ],
+      });
+      await answerTelegramCallbackQuery(
+        queryId,
+        feedback === "helpful"
+          ? "Дякую! Врахую цей формат у наступних звітах."
+          : "Зрозумів! Скоригую фокус у наступних звітах."
+      );
+      return true;
+    }
   }
 
   return false;

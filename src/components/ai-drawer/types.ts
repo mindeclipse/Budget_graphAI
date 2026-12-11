@@ -14,4 +14,5 @@ export interface AIAnalysisDrawerProps {
   onReanalyze: () => void;
   initialPrompt?: string;
   financialContext: AIChatFinancialContext;
+  onOpenAiMemory?: () => void;
 }

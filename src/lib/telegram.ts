@@ -161,6 +161,25 @@ export async function editTelegramMessageText(
   return res.ok;
 }
 
+export async function editTelegramMessageReplyMarkup(
+  chatId: string | number,
+  messageId: number,
+  replyMarkup: TelegramReplyMarkup
+): Promise<boolean> {
+  const res = await telegramApiRequest(
+    "editMessageReplyMarkup",
+    {
+      chat_id: chatId,
+      message_id: messageId,
+      reply_markup: replyMarkup,
+    },
+    {
+      logLabel: "editMessageReplyMarkup",
+    }
+  );
+  return res.ok;
+}
+
 export async function getTelegramFile(
   fileId: string
 ): Promise<{ buffer: Buffer; filePath: string; fileName: string } | null> {

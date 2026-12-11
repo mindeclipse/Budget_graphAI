@@ -20,6 +20,7 @@ export function useDashboardModals() {
   >(undefined);
   const [isTrashOpen, setIsTrashOpen] = useState(false);
   const [isMerchantRulesOpen, setIsMerchantRulesOpen] = useState(false);
+  const [isAiMemoryOpen, setIsAiMemoryOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   // 2. AI аналіз
@@ -84,6 +85,9 @@ export function useDashboardModals() {
     []
   );
 
+  const openAiMemory = useCallback(() => setIsAiMemoryOpen(true), []);
+  const closeAiMemory = useCallback(() => setIsAiMemoryOpen(false), []);
+
   const openCalendar = useCallback(() => setIsCalendarOpen(true), []);
   const closeCalendar = useCallback(() => setIsCalendarOpen(false), []);
 
@@ -144,6 +148,11 @@ export function useDashboardModals() {
     isMerchantRulesOpen,
     openMerchantRules,
     closeMerchantRules,
+
+    // AI Memory
+    isAiMemoryOpen,
+    openAiMemory,
+    closeAiMemory,
     setIsMerchantRulesOpen,
 
     // Calendar

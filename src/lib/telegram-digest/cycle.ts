@@ -15,6 +15,11 @@ import {
   loadWealthSnapshotContext,
   saveWealthSnapshot,
 } from "@/lib/wealth-snapshot";
+import {
+  loadActiveAiMemories,
+  loadRecentDigestHistory,
+  saveDigestHistory,
+} from "@/lib/ai-memory";
 
 /**
  * Генерує та надсилає Підсумковий AI-дайджест наприкінці зарплатного циклу
@@ -155,13 +160,14 @@ export async function generateCycleSummary(
     .sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))
     .slice(0, 2);
 
-  // 5.5. Повний знімок капіталу та динаміка Net Worth за цикл
-  const wealthSnapshot = await loadWealthSnapshotContext(supabase, {
-    snapshotType: "cycle",
-    now,
-  });
+  // 5.5. Повний знімок капіталу, пам'ять AI та історія минулих підсумків циклу
+  const [wealthSnapshot, aiMemories, digestHistory] = await Promise.all([
+    loadWealthSnapshotContext(supabase, { snapshotType: "cycle", now }),
+    loadActiveAiMemories(supabase),
+    loadRecentDigestHistory(supabase, "cycle", 3),
+  ]);
 
-  // 6. Gemini аналіз підсумків (із повним контекстом капіталу)
+  // 6. Gemini аналіз підсумків (із повним контекстом капіталу, пам'яті та feedback loop)
   const aiConclusion = await generateCycleSummaryConclusion({
     cycleName: cycle.name || "Зарплатний цикл",
     cycleDurationDays,
@@ -175,6 +181,8 @@ export async function generateCycleSummary(
     totalCycleInvested,
     totalCycleSaved,
     wealthSnapshot,
+    aiMemories,
+    digestHistory,
   });
 
   // 7. Форматування Telegram HTML (включно з блоком «Капітал & Перспективи» раз на цикл)
@@ -195,14 +203,34 @@ export async function generateCycleSummary(
     aiConclusion,
   });
 
+  const historyId = await saveDigestHistory(supabase, {
+    digestType: "cycle",
+    periodKey: cycleAlertKey,
+    summaryText:
+      aiConclusion || `Цикл ${cycle.name}: витрачено ${totalSpent} ₴`,
+    aiPayload: {
+      cycleId: cycle.id,
+      totalSpent,
+      savedAmount,
+      netWorthUah: wealthSnapshot?.netWorthUah || null,
+    },
+  });
+
   const appUrl = getAppUrl();
+  const inlineKeyboard: TelegramReplyMarkup["inline_keyboard"] = [];
+  if (historyId) {
+    inlineKeyboard.push([
+      { text: "👍 Влучно", callback_data: `tg_fb:${historyId}:helpful` },
+      { text: "👎 Повз", callback_data: `tg_fb:${historyId}:not_helpful` },
+    ]);
+  }
+  inlineKeyboard.push([
+    { text: "➕ Почати новий цикл", url: `${appUrl}/?action=new_cycle` },
+    { text: "📊 Додаток", url: appUrl },
+  ]);
+
   const replyMarkup: TelegramReplyMarkup = {
-    inline_keyboard: [
-      [
-        { text: "➕ Почати новий цикл", url: `${appUrl}/?action=new_cycle` },
-        { text: "📊 Додаток", url: appUrl },
-      ],
-    ],
+    inline_keyboard: inlineKeyboard,
   };
 
   const sent = await sendTelegramMessage(htmlMessage, replyMarkup);

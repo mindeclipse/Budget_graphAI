@@ -4,6 +4,7 @@ import { ROUNDUP_GOAL_NAME } from "@/lib/roundup-utils";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import { getUsdRate } from "@/lib/currency";
 import { loadWealthSnapshotContext } from "@/lib/wealth-snapshot";
+import { loadActiveAiMemories } from "@/lib/ai-memory";
 import { Transaction } from "@/types/finance";
 import { FinancialAssistantContext } from "./types";
 
@@ -169,9 +170,10 @@ export async function loadFinancialAssistantContext(
     )
     .eq("is_active", true);
 
-  const [usdRate, wealthSnapshot] = await Promise.all([
+  const [usdRate, wealthSnapshot, aiMemories] = await Promise.all([
     getUsdRate(),
     loadWealthSnapshotContext(supabaseAdmin, { snapshotType: "cycle", now }),
+    loadActiveAiMemories(supabaseAdmin),
   ]);
   const schedule = buildUpcomingSchedule(
     recurring || [],
@@ -225,6 +227,7 @@ export async function loadFinancialAssistantContext(
     topPurchases,
     recentTransactions,
     wealthSnapshot,
+    aiMemories,
     kyivNowStr,
   };
 }

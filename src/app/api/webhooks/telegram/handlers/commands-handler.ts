@@ -2,7 +2,12 @@ import {
   sendTelegramMessage,
   sendTelegramPhoto,
   getPersistentReplyKeyboard,
+  escapeHtml,
 } from "@/lib/telegram";
+import {
+  loadActiveAiMemories,
+  AI_MEMORY_CATEGORY_LABELS,
+} from "@/lib/ai-memory";
 import {
   isPaceInquiry,
   isCycleSummaryInquiry,
@@ -46,6 +51,11 @@ export async function handleStartHelpCommand(): Promise<void> {
     ``,
     `🏷 <b>Керування категоріями:</b>`,
     `Під кожним повідомленням доступні кнопки швидкої зміни категорії, скасування або розбиття чеку на окремі позиції.`,
+    ``,
+    `🧠 <b>Пам'ять AI-радника:</b>`,
+    `• <code>/remember текст</code> — запам'ятати правило чи ціль для Gemini`,
+    `• <code>/memory</code> — переглянути всі активні правила`,
+    `• <code>/forget ID</code> — видалити правило за номером`,
   ].join("\n");
 
   await sendTelegramMessage(welcomeText, getPersistentReplyKeyboard());
@@ -56,6 +66,102 @@ export async function handleBotInquiry(
   supabaseAdmin: any
 ): Promise<boolean> {
   const appUrl = getAppUrl();
+  const trimmed = text.trim();
+
+  // 0. Команди керування довготривалою пам'яттю AI (/remember, /memory, /forget)
+  if (/^\/remember(\s+|$)/i.test(trimmed)) {
+    const content = trimmed.replace(/^\/remember\s*/i, "").trim();
+    if (content.length < 3 || content.length > 600) {
+      await sendTelegramMessage(
+        `🧠 Напишіть правило після команди, наприклад:\n<code>/remember Восени планую ТО авто ~15 000 ₴</code>`
+      );
+      return true;
+    }
+
+    const lower = content.toLowerCase();
+    const category =
+      lower.includes("овдп") ||
+      lower.includes("inzhur") ||
+      lower.includes("інвест") ||
+      lower.includes("etf") ||
+      lower.includes("крипт") ||
+      lower.includes("акці")
+        ? "investment"
+        : lower.includes("ціль") ||
+            lower.includes("накопич") ||
+            lower.includes("планую")
+          ? "goal"
+          : "rule";
+
+    const { data, error } = await supabaseAdmin
+      .from("ai_memories")
+      .insert({
+        category,
+        content,
+        source: "telegram",
+        is_active: true,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      await sendTelegramMessage(
+        `❌ Не вдалося зберегти правило в пам'ять AI. Перевірте, чи виконано міграцію <code>ai_memories</code>.`
+      );
+      return true;
+    }
+
+    await sendTelegramMessage(
+      `🧠 <b>Запам'ятав!</b> (#${data?.id})\n<i>${escapeHtml(content)}</i>\n\nGemini враховуватиме це в усіх звітах та діалогах. Переглянути список: /memory`
+    );
+    return true;
+  }
+
+  if (/^\/memory$/i.test(trimmed)) {
+    const memories = await loadActiveAiMemories(supabaseAdmin, 30);
+    if (memories.length === 0) {
+      await sendTelegramMessage(
+        `🧠 <b>Пам'ять AI поки порожня.</b>\nДодайте перше правило командою:\n<code>/remember Ваш факт або фінансове правило</code>`
+      );
+      return true;
+    }
+
+    const lines = [
+      `🧠 <b>Активна пам'ять AI (${memories.length}):</b>`,
+      ``,
+      ...memories.map(
+        (m) =>
+          `• <b>#${m.id}</b> [${AI_MEMORY_CATEGORY_LABELS[m.category] || "Правило"}]: ${escapeHtml(m.content)}`
+      ),
+      ``,
+      `<i>Додати:</i> <code>/remember текст</code> · <i>Видалити:</i> <code>/forget ID</code>`,
+    ];
+    await sendTelegramMessage(lines.join("\n"));
+    return true;
+  }
+
+  if (/^\/forget(\s+|$)/i.test(trimmed)) {
+    const id = Number(trimmed.replace(/^\/forget\s*/i, "").trim());
+    if (!Number.isInteger(id) || id <= 0) {
+      await sendTelegramMessage(
+        `🧠 Вкажіть номер правила для видалення, наприклад: <code>/forget 3</code>\nСписок номерів: /memory`
+      );
+      return true;
+    }
+
+    const { error } = await supabaseAdmin
+      .from("ai_memories")
+      .delete()
+      .eq("id", id);
+
+    if (error) {
+      await sendTelegramMessage(`❌ Не вдалося видалити правило #${id}.`);
+      return true;
+    }
+
+    await sendTelegramMessage(`🗑 Правило <b>#${id}</b> видалено з пам'яті AI.`);
+    return true;
+  }
 
   // 1. Запит про стан та зважений темп бюджету
   if (isPaceInquiry(text)) {

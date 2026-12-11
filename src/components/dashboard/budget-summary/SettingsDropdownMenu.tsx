@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Trash2,
   SlidersHorizontal,
+  Brain,
 } from "lucide-react";
 
 interface SettingsDropdownMenuProps {
@@ -26,6 +27,7 @@ interface SettingsDropdownMenuProps {
   onExportExcel?: () => void;
   onOpenTrash?: () => void;
   onOpenMerchantRules?: () => void;
+  onOpenAiMemory?: () => void;
   onSendTestDigest: () => void;
   onSendBackupToTelegram: () => void;
   onDownloadBackup: () => void;
@@ -43,6 +45,7 @@ export function SettingsDropdownMenu({
   onExportExcel,
   onOpenTrash,
   onOpenMerchantRules,
+  onOpenAiMemory,
   onSendTestDigest,
   onSendBackupToTelegram,
   onDownloadBackup,
@@ -124,6 +127,21 @@ export function SettingsDropdownMenu({
               >
                 <SlidersHorizontal size={14} className="text-sky-400" />
                 <span>Правила мерчантів</span>
+              </button>
+            )}
+
+            {onOpenAiMemory && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSettingsOpen(false);
+                  onOpenAiMemory();
+                }}
+                title="Персональні факти й правила для Gemini AI"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-violet-300 transition-colors hover:bg-violet-500/10"
+              >
+                <Brain size={14} className="text-violet-400" />
+                <span>Пам&apos;ять AI</span>
               </button>
             )}
 

@@ -69,6 +69,13 @@ const MerchantRulesModal = dynamic(
     import("@/components/MerchantRulesModal").then((m) => m.MerchantRulesModal),
   { ssr: false }
 );
+const AiMemoryModal = dynamic(
+  () =>
+    import("@/components/dashboard/modals/AiMemoryModal").then(
+      (m) => m.AiMemoryModal
+    ),
+  { ssr: false }
+);
 const TagProjectModal = dynamic(
   () => import("@/components/TagProjectModal").then((m) => m.TagProjectModal),
   { ssr: false }
@@ -173,6 +180,11 @@ export interface DashboardModalsProps {
   isMerchantRulesOpen: boolean;
   onCloseMerchantRules: () => void;
 
+  // AI Memory modal
+  isAiMemoryOpen?: boolean;
+  onOpenAiMemory?: () => void;
+  onCloseAiMemory?: () => void;
+
   // Financial Calendar modal
   isCalendarOpen?: boolean;
   onCloseCalendar?: () => void;
@@ -245,6 +257,10 @@ export function DashboardModals({
 
   isMerchantRulesOpen,
   onCloseMerchantRules,
+
+  isAiMemoryOpen,
+  onOpenAiMemory,
+  onCloseAiMemory,
 
   isCalendarOpen,
   onCloseCalendar,
@@ -338,6 +354,7 @@ export function DashboardModals({
           onReanalyze={onAiReanalyze}
           initialPrompt={aiInitialPrompt}
           financialContext={aiFinancialContext}
+          onOpenAiMemory={onOpenAiMemory}
         />
       )}
 
@@ -361,6 +378,13 @@ export function DashboardModals({
         <MerchantRulesModal
           isOpen={isMerchantRulesOpen}
           onClose={onCloseMerchantRules}
+        />
+      )}
+
+      {isAiMemoryOpen && (
+        <AiMemoryModal
+          isOpen={isAiMemoryOpen}
+          onClose={onCloseAiMemory || (() => {})}
         />
       )}
 

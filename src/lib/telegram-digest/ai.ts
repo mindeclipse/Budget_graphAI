@@ -1,8 +1,4 @@
-import {
-  getGeminiClient,
-  GEMINI_MODELS,
-  USER_INVESTMENT_POLICY_RULE,
-} from "@/lib/gemini";
+import { getGeminiClient, GEMINI_MODELS } from "@/lib/gemini";
 import { Type } from "@google/genai";
 import {
   SupportedGeminiModel,
@@ -14,6 +10,12 @@ import {
   WealthSnapshotSummary,
   formatWealthContextForPrompt,
 } from "@/lib/wealth-snapshot";
+import {
+  AiMemoryRecord,
+  AiDigestHistoryRecord,
+  formatAiMemoriesForPrompt,
+  formatDigestHistoryForPrompt,
+} from "@/lib/ai-memory";
 import { Transaction } from "@/types/finance";
 import { WeeklyCategoryBreakdown, CycleTopCategory } from "./types";
 
@@ -33,6 +35,8 @@ export interface GenerateBehavioralAdviceParams {
     safeWeekendSpend: number;
   } | null;
   wealthSnapshot?: WealthSnapshotSummary | null;
+  aiMemories?: AiMemoryRecord[];
+  digestHistory?: AiDigestHistoryRecord[];
 }
 
 export async function generateBehavioralCoachAdvice(
@@ -76,15 +80,20 @@ export async function generateBehavioralCoachAdvice(
       );
     });
 
+    const personalMemoryBlock = formatAiMemoriesForPrompt(
+      params.aiMemories || []
+    );
+    const historyBlock = formatDigestHistoryForPrompt(
+      params.digestHistory || []
+    );
+
     const systemInstruction = `Ти — персональний фінансовий AI-аналітик (Behavioral Finance & Wealth Coach).
 Твоє завдання — лаконічно проаналізувати фінансову поведінку користувача за останній тиждень, виявити ключові патерни витрат і дати чітку оцінку формування капіталу без банальних мікро-челенджів.
-ВАЖЛИВИЙ КОНТЕКСТ РОЗПОРЯДКУ КОРИСТУВАЧА:
-- Користувач у будні дні працює віддалено з дому до 17:00. Будь-які покупки після 17:00 (продукти, вечеря, аптека, побут) є природними та плановими потребами забезпечення життя. СУВОРО ЗАБОРОНЕНО інтерпретувати вечірній час як емоційну «сліпу зону» чи неконтрольовані витрати!
 Враховуй, що інвестиції та перекази у фінансову подушку — це позитивне формування капіталу, а НЕ споживчі витрати.
 Враховуй збережені гроші у «Листі охолодження» (Wishlist) як перемогу сили волі.
 Враховуй, що покупки з поміткою амортизації на кілька місяців (наприклад, курс вітамінів/лікування на 3+ місяці, річна страховка) — це планова розумна інвестиція, а НЕ марнотратство чи імпульсивне перевантаження бюджету.
 Враховуй витрати з поміткою форс-мажору (термінові ліки, ремонт тощо) як вимушену життєву потребу, а НЕ як споживче марнотратство чи слабкість волі.
-${USER_INVESTMENT_POLICY_RULE}
+${personalMemoryBlock}${historyBlock ? `\n\n${historyBlock}` : ""}
 
 ОБОВ'ЯЗКОВО поверни суворий JSON-об'єкт із двома полями:
 - behavioralInsight: Виявлений корисний інсайт або патерн витрат тижня (1-2 речення українською).
@@ -220,6 +229,8 @@ export interface GenerateCycleConclusionParams {
   totalCycleInvested: number;
   totalCycleSaved: number;
   wealthSnapshot?: WealthSnapshotSummary | null;
+  aiMemories?: AiMemoryRecord[];
+  digestHistory?: AiDigestHistoryRecord[];
 }
 
 export async function generateCycleSummaryConclusion(
@@ -228,6 +239,10 @@ export async function generateCycleSummaryConclusion(
   const wealthBlock = params.wealthSnapshot
     ? `\n\nПОТОЧНИЙ СТАН КАПІТАЛУ ТА ПОРТФЕЛЯ:\n${formatWealthContextForPrompt(params.wealthSnapshot)}`
     : "";
+  const personalMemoryBlock = formatAiMemoriesForPrompt(
+    params.aiMemories || []
+  );
+  const historyBlock = formatDigestHistoryForPrompt(params.digestHistory || []);
 
   const prompt = `
 Ти — особистий фінансовий радник і стратег із управління капіталом. Проаналізуй підсумки завершеного зарплатного циклу:
@@ -251,7 +266,7 @@ ${params.totalCycleSaved > 0 ? `- Відкладено у подушку без�
 
 ВАЖЛИВО:
 - Інвестиції та заощадження є формуванням капіталу і не зменшують плановий ліміт повсякденного споживчого бюджету.
-- ${USER_INVESTMENT_POLICY_RULE}
+- ${personalMemoryBlock}${historyBlock ? `\n\n${historyBlock}` : ""}
 
 Сформулюй структурований стратегічний висновок українською мовою (без Markdown-зірочок):
 1. Оцінка успішності циклу та динаміки капіталу (1-2 речення).

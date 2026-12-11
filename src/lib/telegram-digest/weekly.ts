@@ -21,6 +21,11 @@ import {
   loadWealthSnapshotContext,
   saveWealthSnapshot,
 } from "@/lib/wealth-snapshot";
+import {
+  loadActiveAiMemories,
+  loadRecentDigestHistory,
+  saveDigestHistory,
+} from "@/lib/ai-memory";
 
 /**
  * Генерує та надсилає Щотижневий AI-дайджест у Telegram
@@ -90,13 +95,20 @@ export async function generateWeeklyDigest(
     }
   );
 
-  // 5. Стан бюджетного циклу, зважений темп витрат та фоновий знімок капіталу для AI
-  const [{ cycleInfo, remainingBudget }, wealthSnapshot] = await Promise.all([
+  // 5. Стан бюджетного циклу, фоновий знімок капіталу, пам'ять AI та історія минулих дайджестів
+  const [
+    { cycleInfo, remainingBudget },
+    wealthSnapshot,
+    aiMemories,
+    digestHistory,
+  ] = await Promise.all([
     fetchWeeklyCyclePacing(supabase, now),
     loadWealthSnapshotContext(supabase, { snapshotType: "weekly", now }),
+    loadActiveAiMemories(supabase),
+    loadRecentDigestHistory(supabase, "weekly", 4),
   ]);
 
-  // 6. Поведінковий AI-коуч від Gemini (бачить капітал у промпті, але тижневий текст залишається компактним)
+  // 6. Поведінковий AI-коуч від Gemini (бачить капітал, пам'ять і оцінки минулих звітів)
   const coachAdvice = await generateBehavioralCoachAdvice({
     currentWeekTx: spendingStats.currentWeekTx,
     thisWeekSpent: spendingStats.thisWeekSpent,
@@ -108,6 +120,8 @@ export async function generateWeeklyDigest(
     behavioralMetrics,
     cycleInfo,
     wealthSnapshot,
+    aiMemories,
+    digestHistory,
   });
 
   // 7. Форматування Telegram повідомлення
@@ -124,9 +138,31 @@ export async function generateWeeklyDigest(
     coachAdvice,
   });
 
+  // Зберігаємо запис історії для кнопок оцінки 👍 / 👎 (fail-safe)
+  const historyId = await saveDigestHistory(supabase, {
+    digestType: "weekly",
+    periodKey: weekKey,
+    summaryText: [coachAdvice?.behavioralInsight, coachAdvice?.capitalFeedback]
+      .filter(Boolean)
+      .join(" | "),
+    aiPayload: {
+      thisWeekSpent: spendingStats.thisWeekSpent,
+      coachAdvice,
+    },
+  });
+
   const appUrl = getAppUrl();
+  const inlineKeyboard: TelegramReplyMarkup["inline_keyboard"] = [];
+  if (historyId) {
+    inlineKeyboard.push([
+      { text: "👍 Влучно", callback_data: `tg_fb:${historyId}:helpful` },
+      { text: "👎 Повз", callback_data: `tg_fb:${historyId}:not_helpful` },
+    ]);
+  }
+  inlineKeyboard.push([{ text: "📊 Відкрити BudgetGraph", url: appUrl }]);
+
   const replyMarkup: TelegramReplyMarkup = {
-    inline_keyboard: [[{ text: "📊 Відкрити BudgetGraph", url: appUrl }]],
+    inline_keyboard: inlineKeyboard,
   };
 
   const sent = await sendTelegramMessage(htmlMessage, replyMarkup);

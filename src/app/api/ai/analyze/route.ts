@@ -6,8 +6,12 @@ import {
   getGeminiClient,
   GEMINI_MODELS,
   MODEL_FALLBACK_MAP,
-  USER_INVESTMENT_POLICY_RULE,
 } from "@/lib/gemini";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import {
+  loadActiveAiMemories,
+  formatAiMemoriesForPrompt,
+} from "@/lib/ai-memory";
 import {
   AIAnalysisRequest,
   AIAnalysisResponse,
@@ -105,6 +109,8 @@ export async function POST(req: NextRequest) {
     }
 
     const ai = getGeminiClient();
+    const aiMemories = await loadActiveAiMemories(getSupabaseAdmin());
+    const personalMemoryBlock = formatAiMemoriesForPrompt(aiMemories);
 
     const payload: AIAnalysisRequest = await req.json();
     if (
@@ -129,9 +135,8 @@ export async function POST(req: NextRequest) {
 Ти — фінансовий аналітик. Аналізуй поточні витрати раціонально, спираючись на цифри.
 Використовуй валюту ₴ (гривня). Відповідай ділово, українською мовою.
 Враховуй, що великі покупки, розраховані на кілька місяців (наприклад, курси вітамінів або річна страховка) — це планова інвестиція, а НЕ імпульсивне марнотратство чи перевищення щоденного темпу.
-Користувач у будні дні працює віддалено з дому до 17:00. Будь-які вечірні покупки після 17:00 (продукти, вечеря, аптека, побут) є природними плановими потребами забезпечення життя, а НЕ емоційною «сліпою зоною».
 Враховуй коментарі та теги до операцій (наприклад: #подарунок, #авто, #лікування). Вони розкривають контекст і цільовий характер витрат, захищаючи їх від хибного визначення як «марнотратство».
-${USER_INVESTMENT_POLICY_RULE}
+${personalMemoryBlock}
 `;
 
     const userPrompt = `

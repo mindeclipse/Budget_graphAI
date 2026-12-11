@@ -256,6 +256,9 @@ export function DashboardClient({
     isMerchantRulesOpen,
     openMerchantRules,
     closeMerchantRules,
+    isAiMemoryOpen,
+    openAiMemory,
+    closeAiMemory,
     isCalendarOpen,
     openCalendar,
     closeCalendar,
@@ -586,6 +589,7 @@ export function DashboardClient({
         onRestoreSuccess={handleRestoreSuccess}
         onOpenTrash={openTrash}
         onOpenMerchantRules={openMerchantRules}
+        onOpenAiMemory={!isDemoMode ? openAiMemory : undefined}
       />
 
       {/* 3. Картка місячного ліміту бюджету */}
@@ -763,6 +767,9 @@ export function DashboardClient({
         onCloseTrash={closeTrash}
         isMerchantRulesOpen={isMerchantRulesOpen}
         onCloseMerchantRules={closeMerchantRules}
+        isAiMemoryOpen={isAiMemoryOpen}
+        onOpenAiMemory={!isDemoMode ? openAiMemory : undefined}
+        onCloseAiMemory={closeAiMemory}
         isCalendarOpen={isCalendarOpen}
         onCloseCalendar={closeCalendar}
         daysRemaining={budgetMetrics.daysRemaining}

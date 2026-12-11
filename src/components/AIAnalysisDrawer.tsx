@@ -7,7 +7,7 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import { X, Sparkles } from "lucide-react";
+import { X, Sparkles, Brain } from "lucide-react";
 import { ChatMessage } from "@/types/ai";
 import { generateDynamicQuickPrompts } from "@/lib/client-proactive-alerts";
 import { ModalShell } from "@/components/ui/ModalShell";
@@ -31,6 +31,7 @@ export function AIAnalysisDrawer({
   onReanalyze: _onReanalyze,
   initialPrompt,
   financialContext,
+  onOpenAiMemory,
 }: AIAnalysisDrawerProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -176,13 +177,27 @@ export function AIAnalysisDrawer({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
-        >
-          <X size={16} />
-        </button>
+        <div className="flex items-center gap-1.5">
+          {onOpenAiMemory && (
+            <button
+              type="button"
+              onClick={onOpenAiMemory}
+              title="Пам'ять AI-радника (персональні правила)"
+              aria-label="Пам'ять AI-радника"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/10 text-violet-300 transition-colors hover:bg-violet-500/20 hover:text-white active:scale-95"
+            >
+              <Brain size={15} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Закрити"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
+          >
+            <X size={16} />
+          </button>
+        </div>
       </div>
 
       {/* 2. Селектор моделей */}

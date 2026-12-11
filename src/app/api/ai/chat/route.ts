@@ -7,8 +7,12 @@ import {
   GEMINI_FALLBACK_CHAIN,
   GEMINI_MODELS,
   getThinkingConfigForModel,
-  USER_INVESTMENT_POLICY_RULE,
 } from "@/lib/gemini";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import {
+  loadActiveAiMemories,
+  formatAiMemoriesForPrompt,
+} from "@/lib/ai-memory";
 import {
   AIChatRequest,
   AIChatResponse,
@@ -84,6 +88,8 @@ export async function POST(req: NextRequest) {
         : undefined;
 
     const ai = getGeminiClient();
+    const aiMemories = await loadActiveAiMemories(getSupabaseAdmin());
+    const personalMemoryBlock = formatAiMemoriesForPrompt(aiMemories);
 
     // 2. Формування вичерпної системної інструкції фінансового коуча
     const systemInstruction = `
@@ -158,9 +164,8 @@ ${
    - Якщо питають: «Чи можу дозволити покупку з вішліста?»: зістав відкладену суму (${financialContext.wishlistPendingAmount || 0} ₴) із залишком (${financialContext.remaining} ₴) та безпечним денним лімітом, пояснивши, як це вплине на фінансову подушку до кінця циклу.
    - Якщо питають: «Чи можу я дозволити собі покупку на X ₴?»: детально порахуй вплив покупки на залишок (${financialContext.remaining} ₴) та новий безпечний денний ліміт. Якщо покупка суттєва, нагадай про можливість відкласти її в «Лист очікування (Анти-імпульс)» на 7–14 днів.
 5. Не вигадуй фактів, транзакцій чи небезпек, яких немає в контексті.
-6. Користувач у будні дні працює віддалено з дому до 17:00. Будь-які покупки після 17:00 (продукти, вечеря, аптека, побут) є природними та плановими потребами забезпечення життя, а НЕ емоційною «сліпою зоною».
-7. Уважно аналізуй коментарі та теги до операцій (#подарунок, #авто, планове лікування тощо). Вони відображають життєвий контекст. Враховуй його, щоб розуміти справжні мотиви витрат і не називати цільові або планові витрати імпульсивними чи випадковими.
-8. ${USER_INVESTMENT_POLICY_RULE}
+6. Уважно аналізуй коментарі та теги до операцій (#подарунок, #авто, планове лікування тощо). Вони відображають життєвий контекст. Враховуй його, щоб розуміти справжні мотиви витрат і не називати цільові або планові витрати імпульсивними чи випадковими.
+7. ${personalMemoryBlock}
 `;
 
     // 3. Форматування та санітизація історії повідомлень для Gemini API

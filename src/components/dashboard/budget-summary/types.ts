@@ -11,4 +11,5 @@ export interface BudgetSummaryHeaderProps {
   onRestoreSuccess?: () => void;
   onOpenTrash?: () => void;
   onOpenMerchantRules?: () => void;
+  onOpenAiMemory?: () => void;
 }

@@ -26,6 +26,7 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
   onRestoreSuccess,
   onOpenTrash,
   onOpenMerchantRules,
+  onOpenAiMemory,
 }: BudgetSummaryHeaderProps) {
   const confirm = useConfirm();
   const [isSendingDigest, setIsSendingDigest] = useState(false);
@@ -195,6 +196,7 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
           onExportExcel={onExportExcel}
           onOpenTrash={onOpenTrash}
           onOpenMerchantRules={onOpenMerchantRules}
+          onOpenAiMemory={onOpenAiMemory}
           onSendTestDigest={handleSendTestDigest}
           onSendBackupToTelegram={handleSendBackupToTelegram}
           onDownloadBackup={handleDownloadBackup}
