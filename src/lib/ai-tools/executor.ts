@@ -1,14 +1,30 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import { BudgetCycle, InvestmentAsset } from "@/types/finance";
+import { BudgetCycle, TransactionMetadata } from "@/types/finance";
 import { loadWealthSnapshotContext } from "@/lib/wealth-snapshot";
-import { convertToUah, DEFAULT_RATES } from "@/lib/portfolio-analytics";
-import { getCommercialRates } from "@/lib/currency";
 import { getKyivDateString } from "@/lib/date-kyiv";
 import { DEFAULT_CYCLE_DURATION_DAYS } from "@/lib/cycle-utils";
+import { sanitizePromptText } from "@/lib/ai-context/sanitize";
 import { AI_TOOL_NAMES } from "./declarations";
 import { simulateCapitalProjection } from "./projection";
+import {
+  execPortfolioAndYieldDetails,
+  execSavingsGoalsDetails,
+  execWishlistAndAssetsRoi,
+} from "./wealth-tools";
+import {
+  execBudgetAndCategoriesDetails,
+  execSubscriptionsAndCalendar,
+} from "./budget-tools";
 
 type ToolArgs = Record<string, unknown>;
+
+const ALLOWED_TX_TYPES = new Set([
+  "expense",
+  "income",
+  "investment",
+  "transfer",
+  "all",
+]);
 
 async function execSearchTransactionsHistory(
   args: ToolArgs,
@@ -18,6 +34,14 @@ async function execSearchTransactionsHistory(
     typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
   const categoryText =
     typeof args.category === "string" ? args.category.trim().toLowerCase() : "";
+  const tagText =
+    typeof args.tag === "string"
+      ? args.tag.trim().replace(/^#+/, "").toLowerCase()
+      : "";
+  const txType =
+    typeof args.type === "string" && ALLOWED_TX_TYPES.has(args.type)
+      ? args.type
+      : "expense";
   const monthsBack = Math.max(
     1,
     Math.min(36, Math.round(Number(args.monthsBack) || 6))
@@ -32,23 +56,36 @@ async function execSearchTransactionsHistory(
     amount: number;
     merchant_raw: string;
     category_name: string;
+    type: string;
     created_at: string;
   }> = [];
 
   const CHUNK = 1000;
   let offset = 0;
   while (offset < 10000) {
-    const q = supabase
+    let q = supabase
       .from("transactions")
-      ?.select("amount, merchant_raw, category_name, created_at")
-      ?.eq("type", "expense")
-      ?.eq("exclude_from_budget", false)
+      ?.select(
+        "amount, merchant_raw, category_name, type, created_at, exclude_from_budget, tags, metadata"
+      )
       ?.is("deleted_at", null)
-      ?.gte("created_at", fromDate.toISOString())
-      ?.order("created_at", { ascending: false })
-      ?.range(offset, offset + CHUNK - 1);
+      ?.gte("created_at", fromDate.toISOString());
 
     if (!q) break;
+
+    if (txType !== "all") {
+      q = q.eq("type", txType);
+    }
+    // Фільтр exclude_from_budget=false застосовуємо ЛИШЕ для звичайних витрат без тег-фільтра,
+    // щоб не ламати пошук доходів, інвестицій, переказів та тег-проєктів.
+    if (txType === "expense" && !tagText) {
+      q = q.eq("exclude_from_budget", false);
+    }
+
+    q = q
+      .order("created_at", { ascending: false })
+      .range(offset, offset + CHUNK - 1);
+
     const { data, error } = await q;
     if (error || !data || data.length === 0) break;
 
@@ -56,24 +93,40 @@ async function execSearchTransactionsHistory(
       amount: number;
       merchant_raw: string;
       category_name: string;
+      type: string;
       created_at: string;
+      tags?: string[] | null;
+      metadata?: TransactionMetadata | null;
     }>) {
       const mLower = (row.merchant_raw || "").toLowerCase();
       const cLower = (row.category_name || "").toLowerCase();
+      const commentLower = String(
+        row.metadata?.comment || row.metadata?.note || ""
+      ).toLowerCase();
+      const rowTags = Array.isArray(row.tags)
+        ? row.tags.map((tg) => String(tg).toLowerCase())
+        : [];
+
       if (
         queryText &&
         !mLower.includes(queryText) &&
-        !cLower.includes(queryText)
+        !cLower.includes(queryText) &&
+        !commentLower.includes(queryText)
       ) {
         continue;
       }
       if (categoryText && !cLower.includes(categoryText)) {
         continue;
       }
+      if (tagText && !rowTags.some((tg) => tg.includes(tagText))) {
+        continue;
+      }
+
       matched.push({
         amount: Number(row.amount) || 0,
-        merchant_raw: row.merchant_raw || "Невідомо",
-        category_name: row.category_name || "Інше",
+        merchant_raw: sanitizePromptText(row.merchant_raw || "Невідомо", 60),
+        category_name: sanitizePromptText(row.category_name || "Інше", 50),
+        type: row.type || "expense",
         created_at: row.created_at,
       });
     }
@@ -100,11 +153,12 @@ async function execSearchTransactionsHistory(
 
   const monthlyBreakdown = Object.entries(byMonth)
     .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-18)
     .map(([month, amountUah]) => ({ month, amountUah }));
 
   const topMerchants = Object.entries(byMerchant)
     .sort((a, b) => b[1].amount - a[1].amount)
-    .slice(0, 5)
+    .slice(0, 8)
     .map(([merchant, stats]) => ({
       merchant,
       amountUah: stats.amount,
@@ -113,7 +167,12 @@ async function execSearchTransactionsHistory(
 
   return {
     monthsBack,
-    filter: { query: queryText || null, category: categoryText || null },
+    filter: {
+      query: queryText || null,
+      category: categoryText || null,
+      tag: tagText || null,
+      type: txType,
+    },
     totalAmountUah,
     count,
     avgCheckUah,
@@ -143,10 +202,10 @@ async function execCycleHistoryTrend(
       supabase
         .from("net_worth_snapshots")
         ?.select(
-          "snapshot_date, snapshot_type, net_worth_uah, passive_income_monthly_uah, runway_months"
+          "snapshot_date, snapshot_type, net_worth_uah, investments_uah, savings_uah, weighted_yield_pct, passive_income_monthly_uah, runway_months"
         )
         ?.order("snapshot_date", { ascending: false })
-        ?.limit(8)
+        ?.limit(10)
     ).catch(() => ({ data: [] })),
   ]);
 
@@ -185,14 +244,14 @@ async function execCycleHistoryTrend(
       if (tm < startMs || tm > endMs) continue;
       if (t.type === "expense" && !t.exclude_from_budget) {
         spent += Number(t.amount) || 0;
-      } else if (t.type === "investment" && !t.exclude_from_budget) {
+      } else if (t.type === "investment") {
         invested += Number(t.amount) || 0;
       }
     }
 
     const limit = Number(c.budget_limit) || 0;
     return {
-      name: c.name,
+      name: sanitizePromptText(c.name, 60),
       startDate: c.start_date.slice(0, 10),
       endDate: c.end_date ? c.end_date.slice(0, 10) : "активний",
       isActive: Boolean(c.is_active),
@@ -226,10 +285,18 @@ async function execSimulateCapitalProjection(
 
   const currentInvestmentsUah = snapshot?.investmentsUah || 0;
   const currentSavingsUah = snapshot?.savingsUah || 0;
+
+  // Симулятор нараховує дохідність суто на інвестиції (inv * monthlyRate),
+  // тому передаємо investmentsOnlyYieldPct, а не розбавлену кешем weightedYieldPct!
+  const portfolioInvestmentsYield =
+    snapshot?.investmentsOnlyYieldPct && snapshot.investmentsOnlyYieldPct > 0
+      ? snapshot.investmentsOnlyYieldPct
+      : snapshot?.weightedYieldPct || 14;
+
   const baseAnnualYieldPct =
     args.annualYieldPct !== undefined && Number(args.annualYieldPct) >= 0
       ? Number(args.annualYieldPct)
-      : snapshot?.weightedYieldPct || 14;
+      : portfolioInvestmentsYield;
 
   const projection = simulateCapitalProjection({
     currentInvestmentsUah,
@@ -243,137 +310,10 @@ async function execSimulateCapitalProjection(
 
   return {
     ...projection,
+    usedInvestmentsYieldPct: baseAnnualYieldPct,
+    portfolioWeightedYieldPct: snapshot?.weightedYieldPct ?? null,
     avgHistoricalCycleSpendUah: snapshot?.avgCycleSpendUah || null,
     currentRunwayMonths: snapshot?.runwayMonths || null,
-  };
-}
-
-async function execUpcomingCapitalEvents(
-  args: ToolArgs,
-  supabase: Pick<SupabaseClient, "from">
-) {
-  const daysAhead = Math.max(
-    7,
-    Math.min(90, Math.round(Number(args.daysAhead) || 45))
-  );
-  const now = new Date();
-  const todayIso = getKyivDateString(now);
-  const horizonIso = getKyivDateString(
-    new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000)
-  );
-
-  const [invRes, calRes, rates] = await Promise.all([
-    Promise.resolve(
-      supabase
-        .from("investments")
-        ?.select(
-          "id, asset_name, asset_type, current_value, currency, maturity_date, coupons, is_archived"
-        )
-        ?.eq("is_archived", false)
-    ).catch(() => ({ data: [] as InvestmentAsset[] })),
-    Promise.resolve(
-      supabase
-        .from("financial_events")
-        ?.select("title, event_date, amount, currency, category, is_completed")
-        ?.gte("event_date", todayIso)
-        ?.lte("event_date", horizonIso)
-        ?.eq("is_completed", false)
-        ?.order("event_date", { ascending: true })
-    ).catch(() => ({ data: [] })),
-    getCommercialRates().catch(() => DEFAULT_RATES),
-  ]);
-
-  const events: Array<{
-    date: string;
-    type: string;
-    title: string;
-    amountUah: number | null;
-  }> = [];
-
-  let hasReit = false;
-  for (const inv of (invRes?.data || []) as InvestmentAsset[]) {
-    if (inv.asset_type === "reit" && Number(inv.current_value) > 0) {
-      hasReit = true;
-    }
-
-    if (Array.isArray(inv.coupons)) {
-      for (const c of inv.coupons) {
-        const d = typeof c?.date === "string" ? c.date.slice(0, 10) : "";
-        if (d >= todayIso && d <= horizonIso) {
-          events.push({
-            date: d,
-            type: "ovdp_coupon",
-            title: `Купон ${inv.asset_name}`,
-            amountUah: Math.round(
-              convertToUah(Number(c.amount) || 0, inv.currency, rates)
-            ),
-          });
-        }
-      }
-    }
-
-    if (inv.maturity_date) {
-      const mDate = inv.maturity_date.slice(0, 10);
-      if (mDate >= todayIso && mDate <= horizonIso) {
-        events.push({
-          date: mDate,
-          type: "maturity",
-          title: `Погашення ${inv.asset_name}`,
-          amountUah: Math.round(
-            convertToUah(Number(inv.current_value) || 0, inv.currency, rates)
-          ),
-        });
-      }
-    }
-  }
-
-  if (hasReit) {
-    const [startY, startM] = todayIso.split("-").map(Number);
-    for (let offsetM = 0; offsetM <= 3; offsetM++) {
-      const d = new Date(Date.UTC(startY, startM - 1 + offsetM, 10));
-      const dIso = d.toISOString().slice(0, 10);
-      if (dIso >= todayIso && dIso <= horizonIso) {
-        events.push({
-          date: dIso,
-          type: "inzhur_dividend",
-          title: "Дивіденди Inzhur REIT",
-          amountUah: null,
-        });
-      }
-    }
-  }
-
-  for (const ev of (calRes?.data || []) as Array<{
-    title: string;
-    event_date: string;
-    amount?: number | null;
-    currency?: string | null;
-  }>) {
-    events.push({
-      date: ev.event_date.slice(0, 10),
-      type: "calendar_event",
-      title: ev.title,
-      amountUah:
-        ev.amount && Number(ev.amount) > 0
-          ? Math.round(
-              convertToUah(Number(ev.amount), ev.currency || "UAH", rates)
-            )
-          : null,
-    });
-  }
-
-  events.sort((a, b) => a.date.localeCompare(b.date));
-
-  const totalExpectedInflowUah = events
-    .filter((e) => e.type === "ovdp_coupon" || e.type === "maturity")
-    .reduce((s, e) => s + (e.amountUah || 0), 0);
-
-  return {
-    daysAhead,
-    todayIso,
-    horizonIso,
-    totalExpectedInflowUah,
-    events,
   };
 }
 
@@ -389,14 +329,23 @@ export async function executeAiTool(
 
   try {
     switch (toolName) {
+      case AI_TOOL_NAMES.PORTFOLIO_YIELD_DETAILS:
+        return await execPortfolioAndYieldDetails(safeArgs, supabase);
+      case AI_TOOL_NAMES.SAVINGS_GOALS_DETAILS:
+        return await execSavingsGoalsDetails(safeArgs, supabase);
+      case AI_TOOL_NAMES.BUDGET_AND_CATEGORIES:
+        return await execBudgetAndCategoriesDetails(safeArgs, supabase);
+      case AI_TOOL_NAMES.WISHLIST_AND_ROI:
+        return await execWishlistAndAssetsRoi(safeArgs, supabase);
+      case AI_TOOL_NAMES.UPCOMING_CAPITAL_EVENTS:
+      case "get_upcoming_capital_events":
+        return await execSubscriptionsAndCalendar(safeArgs, supabase);
       case AI_TOOL_NAMES.SEARCH_TRANSACTIONS:
         return await execSearchTransactionsHistory(safeArgs, supabase);
       case AI_TOOL_NAMES.CYCLE_HISTORY_TREND:
         return await execCycleHistoryTrend(safeArgs, supabase);
       case AI_TOOL_NAMES.SIMULATE_PROJECTION:
         return await execSimulateCapitalProjection(safeArgs, supabase);
-      case AI_TOOL_NAMES.UPCOMING_CAPITAL_EVENTS:
-        return await execUpcomingCapitalEvents(safeArgs, supabase);
       default:
         return { error: `Unknown read-only tool: ${toolName}` };
     }
