@@ -11,6 +11,10 @@ import {
 } from "./types";
 import { getAppUrl, formatCycleSummaryHtml } from "./formatters";
 import { generateCycleSummaryConclusion } from "./ai";
+import {
+  loadWealthSnapshotContext,
+  saveWealthSnapshot,
+} from "@/lib/wealth-snapshot";
 
 /**
  * Генерує та надсилає Підсумковий AI-дайджест наприкінці зарплатного циклу
@@ -151,7 +155,13 @@ export async function generateCycleSummary(
     .sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))
     .slice(0, 2);
 
-  // 6. Gemini аналіз підсумків
+  // 5.5. Повний знімок капіталу та динаміка Net Worth за цикл
+  const wealthSnapshot = await loadWealthSnapshotContext(supabase, {
+    snapshotType: "cycle",
+    now,
+  });
+
+  // 6. Gemini аналіз підсумків (із повним контекстом капіталу)
   const aiConclusion = await generateCycleSummaryConclusion({
     cycleName: cycle.name || "Зарплатний цикл",
     cycleDurationDays,
@@ -164,9 +174,10 @@ export async function generateCycleSummary(
     topPurchases,
     totalCycleInvested,
     totalCycleSaved,
+    wealthSnapshot,
   });
 
-  // 7. Форматування Telegram HTML
+  // 7. Форматування Telegram HTML (включно з блоком «Капітал & Перспективи» раз на цикл)
   const htmlMessage = formatCycleSummaryHtml({
     cycleName: cycle.name || "Поточний цикл",
     cycleDurationDays,
@@ -180,6 +191,7 @@ export async function generateCycleSummary(
     topPurchases,
     totalCycleInvested,
     totalCycleSaved,
+    wealthSnapshot,
     aiConclusion,
   });
 
@@ -200,6 +212,12 @@ export async function generateCycleSummary(
       alert_date: kyivTodayStr,
       alert_type: cycleAlertKey,
     });
+    if (wealthSnapshot) {
+      await saveWealthSnapshot(supabase, wealthSnapshot, {
+        snapshotType: "cycle",
+        cycleId: String(cycle.id),
+      });
+    }
     console.log(
       "[CycleSummary] Telegram message sent successfully for cycle:",
       cycle.id

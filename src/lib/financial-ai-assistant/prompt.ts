@@ -1,5 +1,6 @@
 import { FinancialAssistantContext } from "./types";
 import { USER_INVESTMENT_POLICY_RULE } from "@/lib/gemini";
+import { formatWealthContextForPrompt } from "@/lib/wealth-snapshot";
 
 export function buildFinancialAssistantSystemInstruction(
   context: FinancialAssistantContext
@@ -15,6 +16,7 @@ export function buildFinancialAssistantSystemInstruction(
     categoryStats,
     topPurchases,
     recentTransactions,
+    wealthSnapshot,
     kyivNowStr,
   } = context;
 
@@ -82,6 +84,11 @@ export function buildFinancialAssistantSystemInstruction(
 - Накопичено рештою від автоокруглення за цей місяць: +${cushion.monthRoundupAmount.toLocaleString("uk-UA")} ₴
 - Всього накопичено чистою рештою: +${cushion.totalRoundupAmount.toLocaleString("uk-UA")} ₴
 - Інші збереження/банки: ${otherGoalsStr}
+${
+  wealthSnapshot
+    ? `\n2.5. Повний капітал та інвестиційний портфель (Wealth OS):\n${formatWealthContextForPrompt(wealthSnapshot)}`
+    : ""
+}
 
 3. Регулярні платежі та підписки циклу:
 ${subscriptionsStr || "Немає активних підписок"}

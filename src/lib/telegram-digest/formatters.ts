@@ -2,6 +2,7 @@ import { escapeHtml } from "@/lib/telegram";
 import { formatAmount, getKyivDateString } from "@/lib/behavioral-metrics";
 import { BehavioralCoachAdvice } from "@/types/ai";
 import { Transaction } from "@/types/finance";
+import { WealthSnapshotSummary } from "@/lib/wealth-snapshot";
 import { WeeklyCategoryBreakdown, CycleTopCategory } from "./types";
 
 export { getAppUrl } from "@/lib/app-url";
@@ -100,15 +101,12 @@ export function formatWeeklyDigestHtml(
 
   if (params.coachAdvice) {
     lines.push(``);
-    lines.push(`🧠 <b>Поведінковий аудит & Коучинг:</b>`);
+    lines.push(`🧠 <b>Поведінковий аудит &amp; Коучинг:</b>`);
     lines.push(
-      `• 🔍 <b>Сліпа зона:</b> ${escapeHtml(params.coachAdvice.behavioralInsight)}`
+      `• 🔍 <b>Патерн тижня:</b> ${escapeHtml(params.coachAdvice.behavioralInsight)}`
     );
     lines.push(
-      `• 🛡️ <b>Капітал & Сила волі:</b> ${escapeHtml(params.coachAdvice.capitalFeedback)}`
-    );
-    lines.push(
-      `• 🎯 <b>Мікро-челендж (7 днів):</b> ${escapeHtml(params.coachAdvice.microChallenge)}`
+      `• 🛡️ <b>Капітал &amp; Сила волі:</b> ${escapeHtml(params.coachAdvice.capitalFeedback)}`
     );
   }
 
@@ -128,6 +126,7 @@ export interface FormatCycleSummaryParams {
   topPurchases: Transaction[];
   totalCycleInvested: number;
   totalCycleSaved: number;
+  wealthSnapshot?: WealthSnapshotSummary | null;
   aiConclusion: string;
 }
 
@@ -187,6 +186,53 @@ export function formatCycleSummaryHtml(
       lines.push(
         `• Заощаджено у подушку: <b>+${formatAmount(params.totalCycleSaved)} ₴</b>`
       );
+    }
+  }
+
+  if (params.wealthSnapshot && params.wealthSnapshot.netWorthUah > 0) {
+    const ws = params.wealthSnapshot;
+    const deltaPart = ws.deltaFromPrevious
+      ? ` · <b>${ws.deltaFromPrevious.diffUah >= 0 ? "+" : ""}${formatAmount(ws.deltaFromPrevious.diffUah)} ₴</b> (${ws.deltaFromPrevious.diffPct >= 0 ? "+" : ""}${ws.deltaFromPrevious.diffPct}%) за цикл`
+      : "";
+
+    lines.push(``);
+    lines.push(`💎 <b>Капітал &amp; Перспективи:</b>`);
+    lines.push(
+      `• Чистий капітал: <b>${formatAmount(ws.netWorthUah)} ₴</b> (≈ ${formatAmount(ws.netWorthUsd)} $)${deltaPart}`
+    );
+
+    if (ws.assetBreakdown.length > 0) {
+      const structureStr = ws.assetBreakdown
+        .map((a) => `${escapeHtml(a.label)} ${a.percent}%`)
+        .join(" · ");
+      lines.push(`• Структура: ${structureStr}`);
+    }
+
+    if (ws.currencyBreakdown.length > 0) {
+      const currStr = ws.currencyBreakdown
+        .map((c) => `${escapeHtml(c.currency)} ${c.percent}%`)
+        .join(" · ");
+      lines.push(`• Валюти: ${currStr}`);
+    }
+
+    const passivePart =
+      ws.passiveIncomeMonthlyUah > 0
+        ? `<b>~${formatAmount(ws.passiveIncomeMonthlyUah)} ₴/міс</b> (покриває ${ws.passiveIncomeCoveragePct}% витрат)`
+        : `<b>0 ₴/міс</b>`;
+    lines.push(
+      `• Пасивний дохід: ${passivePart} · Runway: <b>${ws.runwayMonths} міс.</b>`
+    );
+
+    if (ws.upcomingPayouts.length > 0) {
+      const payoutsStr = ws.upcomingPayouts
+        .slice(0, 3)
+        .map((p) => {
+          const shortDate = p.dateIso.slice(5).split("-").reverse().join(".");
+          const amt = p.amountUah ? ` ${formatAmount(p.amountUah)} ₴` : "";
+          return `${escapeHtml(p.title)}${amt} (${shortDate})`;
+        })
+        .join(", ");
+      lines.push(`• Найближчі виплати (14 дн.): ${payoutsStr}`);
     }
   }
 

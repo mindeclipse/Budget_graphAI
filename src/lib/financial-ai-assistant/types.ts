@@ -1,3 +1,5 @@
+import type { WealthSnapshotSummary } from "@/lib/wealth-snapshot";
+
 export interface FinancialAssistantContext {
   cycle: {
     name: string;
@@ -57,5 +59,6 @@ export interface FinancialAssistantContext {
     amortization?: any;
     is_emergency?: boolean;
   }>;
+  wealthSnapshot?: WealthSnapshotSummary | null;
   kyivNowStr: string;
 }

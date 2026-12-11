@@ -113,7 +113,7 @@ export interface ProactiveAlert {
 export interface BehavioralCoachAdvice {
   behavioralInsight: string;
   capitalFeedback: string;
-  microChallenge: string;
+  microChallenge?: string;
   usedModel?: SupportedGeminiModel;
 }
 

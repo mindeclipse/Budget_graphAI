@@ -17,6 +17,10 @@ import {
   fetchWeeklyWishlistStats,
 } from "./weekly-stats";
 import { fetchWeeklyCyclePacing } from "./weekly-cycle";
+import {
+  loadWealthSnapshotContext,
+  saveWealthSnapshot,
+} from "@/lib/wealth-snapshot";
 
 /**
  * Генерує та надсилає Щотижневий AI-дайджест у Telegram
@@ -86,13 +90,13 @@ export async function generateWeeklyDigest(
     }
   );
 
-  // 5. Стан бюджетного циклу та зважений темп витрат
-  const { cycleInfo, remainingBudget } = await fetchWeeklyCyclePacing(
-    supabase,
-    now
-  );
+  // 5. Стан бюджетного циклу, зважений темп витрат та фоновий знімок капіталу для AI
+  const [{ cycleInfo, remainingBudget }, wealthSnapshot] = await Promise.all([
+    fetchWeeklyCyclePacing(supabase, now),
+    loadWealthSnapshotContext(supabase, { snapshotType: "weekly", now }),
+  ]);
 
-  // 6. Поведінковий AI-коуч від Gemini
+  // 6. Поведінковий AI-коуч від Gemini (бачить капітал у промпті, але тижневий текст залишається компактним)
   const coachAdvice = await generateBehavioralCoachAdvice({
     currentWeekTx: spendingStats.currentWeekTx,
     thisWeekSpent: spendingStats.thisWeekSpent,
@@ -103,6 +107,7 @@ export async function generateWeeklyDigest(
     totalSavedThisWeek: spendingStats.totalSavedThisWeek,
     behavioralMetrics,
     cycleInfo,
+    wealthSnapshot,
   });
 
   // 7. Форматування Telegram повідомлення
@@ -131,6 +136,11 @@ export async function generateWeeklyDigest(
       alert_date: kyivTodayStr,
       alert_type: weekKey,
     });
+    if (wealthSnapshot) {
+      await saveWealthSnapshot(supabase, wealthSnapshot, {
+        snapshotType: "weekly",
+      });
+    }
     console.log("[WeeklyDigest] Telegram message sent successfully.");
 
     // Автоматичний щотижневий бекап бази даних у Telegram
