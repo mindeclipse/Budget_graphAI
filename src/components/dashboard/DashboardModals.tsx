@@ -22,6 +22,10 @@ const CategoryDetailModal = dynamic(
     ),
   { ssr: false }
 );
+const DayDetailModal = dynamic(
+  () => import("@/components/DayDetailModal").then((m) => m.DayDetailModal),
+  { ssr: false }
+);
 const CreateTransactionDrawer = dynamic(
   () =>
     import("@/components/CreateTransactionDrawer").then(
@@ -93,6 +97,10 @@ export interface DashboardModalsProps {
   selectedCategory: string | null;
   filteredTransactions: Transaction[];
   onCloseCategory: () => void;
+
+  // Day detail
+  selectedDay: string | null;
+  onCloseDay: () => void;
 
   // Tag project modal
   selectedProjectTag: string | null;
@@ -199,6 +207,9 @@ export function DashboardModals({
   filteredTransactions,
   onCloseCategory,
 
+  selectedDay,
+  onCloseDay,
+
   selectedProjectTag,
   transactions,
   onCloseProjectTag,
@@ -275,6 +286,15 @@ export function DashboardModals({
           categoryName={selectedCategory}
           transactions={filteredTransactions}
           onClose={onCloseCategory}
+          onSelectTransaction={onSelectTransaction}
+        />
+      )}
+
+      {selectedDay && (
+        <DayDetailModal
+          dateKey={selectedDay}
+          transactions={filteredTransactions}
+          onClose={onCloseDay}
           onSelectTransaction={onSelectTransaction}
         />
       )}

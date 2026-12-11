@@ -272,6 +272,8 @@ export function DashboardClient({
     setSplitTx,
     selectedCategory,
     setSelectedCategory,
+    selectedDay,
+    setSelectedDay,
     selectedProjectTag,
     setSelectedProjectTag,
     isAddingRecurring,
@@ -611,6 +613,7 @@ export function DashboardClient({
       {activeTab === "overview" && (
         <DashboardOverviewTab
           dailyStats={dailyStats}
+          onSelectDay={setSelectedDay}
           categoryStats={categoryStats}
           categoryBudgets={categoryBudgets}
           onSelectCategory={setSelectedCategory}
@@ -705,6 +708,8 @@ export function DashboardClient({
         selectedCategory={selectedCategory}
         filteredTransactions={filteredTransactions}
         onCloseCategory={() => setSelectedCategory(null)}
+        selectedDay={selectedDay}
+        onCloseDay={() => setSelectedDay(null)}
         selectedProjectTag={selectedProjectTag}
         transactions={transactions}
         onCloseProjectTag={() => setSelectedProjectTag(null)}

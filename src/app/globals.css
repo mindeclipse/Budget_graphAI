@@ -238,3 +238,25 @@
   content-visibility: auto;
   contain-intrinsic-size: auto none auto 68px;
 }
+
+/* ==========================================================================
+   Recharts: прибираємо системні рамки фокусу при кліку та випадкове виділення тексту
+   ========================================================================== */
+.recharts-wrapper,
+.recharts-wrapper *,
+.recharts-surface,
+.recharts-surface * {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.recharts-wrapper {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.recharts-wrapper:focus-visible {
+  outline: 2px solid rgba(52, 211, 153, 0.45) !important;
+  outline-offset: 2px;
+  border-radius: 12px;
+}

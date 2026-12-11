@@ -18,12 +18,14 @@ import { DailyStatItem } from "@/hooks/useBudgetMetrics";
 interface DailyDynamicsChartProps {
   dailyStats: DailyStatItem[];
   dailyLimit?: number;
+  onSelectDay?: (dateKey: string) => void;
 }
 
 type Tier = "emerald" | "amber" | "rose";
 
 interface EnrichedDayPoint {
   date: string;
+  dateKey: string;
   amount: number;
   displayAmount: number;
   trend: number;
@@ -61,6 +63,7 @@ interface CustomBarShapeProps {
   fill?: string;
   payload?: EnrichedDayPoint;
   showStartLabels?: boolean;
+  onSelectDay?: (dateKey: string) => void;
 }
 
 function CapsuleBarShape({
@@ -71,6 +74,7 @@ function CapsuleBarShape({
   fill = "url(#dd-emerald)",
   payload,
   showStartLabels = false,
+  onSelectDay,
 }: CustomBarShapeProps) {
   if (width <= 0 || height <= 0) return null;
 
@@ -79,8 +83,21 @@ function CapsuleBarShape({
   const isCapped = Boolean(payload?.isCapped);
   const realAmount = payload?.amount ?? 0;
 
+  const handleClick = (e: React.MouseEvent<SVGGElement>) => {
+    if (!onSelectDay || !payload?.dateKey) return;
+    e.stopPropagation();
+    onSelectDay(payload.dateKey);
+  };
+
   return (
-    <g>
+    <g
+      onClick={handleClick}
+      className={
+        onSelectDay
+          ? "cursor-pointer transition-opacity hover:opacity-90"
+          : undefined
+      }
+    >
       <rect x={x} y={y} width={width} height={height} rx={r} fill={fill} />
 
       {/* Візуальний розрив осі + бейдж повної суми для пікових витрат (напр. оренда) */}
@@ -146,6 +163,7 @@ function CapsuleBarShape({
 export function DailyDynamicsChart({
   dailyStats,
   dailyLimit = 0,
+  onSelectDay,
 }: DailyDynamicsChartProps) {
   const [scaleMode, setScaleMode] = useState<"smart" | "raw">("smart");
 
@@ -200,6 +218,7 @@ export function DailyDynamicsChart({
 
       return {
         date: d.date,
+        dateKey: d.dateKey,
         amount: amt,
         displayAmount: disp,
         trend,
@@ -270,6 +289,25 @@ export function DailyDynamicsChart({
             <ComposedChart
               data={chartData}
               margin={{ top: 22, right: 10, left: 0, bottom: 0 }}
+              style={{ cursor: onSelectDay ? "pointer" : undefined }}
+              onClick={(state) => {
+                if (!onSelectDay) return;
+                const idx =
+                  state.activeTooltipIndex != null
+                    ? Number(state.activeTooltipIndex)
+                    : NaN;
+                const point =
+                  Number.isInteger(idx) && idx >= 0 && idx < chartData.length
+                    ? chartData[idx]
+                    : state.activeLabel != null
+                      ? chartData.find(
+                          (d) => d.date === String(state.activeLabel)
+                        )
+                      : undefined;
+                if (point?.dateKey) {
+                  onSelectDay(point.dateKey);
+                }
+              }}
             >
               <defs>
                 <linearGradient id="dd-emerald" x1="0" y1="0" x2="0" y2="1">
@@ -354,6 +392,11 @@ export function DailyDynamicsChart({
                             {point.trend.toLocaleString("uk-UA")} ₴/д
                           </p>
                         )}
+                        {onSelectDay && (
+                          <p className="mt-1 text-[10px] text-emerald-400/90">
+                            Натисніть для історії за день
+                          </p>
+                        )}
                       </div>
                     );
                   }
@@ -364,7 +407,12 @@ export function DailyDynamicsChart({
               <Bar
                 dataKey="displayAmount"
                 maxBarSize={isStartMode ? 32 : 16}
-                shape={<CapsuleBarShape showStartLabels={isStartMode} />}
+                shape={
+                  <CapsuleBarShape
+                    showStartLabels={isStartMode}
+                    onSelectDay={onSelectDay}
+                  />
+                }
                 isAnimationActive={false}
               >
                 {chartData.map((entry, idx) => (

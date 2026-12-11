@@ -29,10 +29,11 @@ export function useDashboardModals() {
     undefined
   );
 
-  // 3. Вибрані сутності (транзакція, спліт, категорія, тег)
+  // 3. Вибрані сутності (транзакція, спліт, категорія, день, тег)
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [splitTx, setSplitTx] = useState<Transaction | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [selectedProjectTag, setSelectedProjectTag] = useState<string | null>(
     null
   );
@@ -176,6 +177,8 @@ export function useDashboardModals() {
     setSplitTx,
     selectedCategory,
     setSelectedCategory,
+    selectedDay,
+    setSelectedDay,
     selectedProjectTag,
     setSelectedProjectTag,
 

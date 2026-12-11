@@ -14,6 +14,7 @@ import {
 } from "@/lib/weighted-pacing";
 import {
   KYIV_TIMEZONE,
+  getKyivDateString,
   getKyivDayOfWeek,
   getKyivMonthKey,
 } from "@/lib/date-kyiv";
@@ -46,6 +47,7 @@ export interface CategoryStatItem {
 
 export interface DailyStatItem {
   date: string;
+  dateKey: string;
   amount: number;
 }
 
@@ -263,16 +265,20 @@ export function useBudgetMetrics({
   const dailyStats = useMemo<DailyStatItem[]>(() => {
     const daysMap: Record<string, number> = {};
     budgetTransactions.forEach((t) => {
-      const date = new Date(t.created_at);
-      const key = `${String(date.getDate()).padStart(2, "0")}.${String(
-        date.getMonth() + 1
-      ).padStart(2, "0")}`;
-      daysMap[key] = (daysMap[key] || 0) + Number(t.amount);
+      const dateKey = getKyivDateString(new Date(t.created_at));
+      daysMap[dateKey] = (daysMap[dateKey] || 0) + Number(t.amount);
     });
 
     return Object.entries(daysMap)
-      .map(([date, amount]) => ({ date, amount }))
-      .reverse();
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([dateKey, amount]) => {
+        const [, month, day] = dateKey.split("-");
+        return {
+          date: `${day}.${month}`,
+          dateKey,
+          amount,
+        };
+      });
   }, [budgetTransactions]);
 
   return {

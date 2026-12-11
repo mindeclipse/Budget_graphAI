@@ -45,6 +45,7 @@ const MoMComparison = dynamic(
 
 export interface DashboardOverviewTabProps {
   dailyStats: any[];
+  onSelectDay?: (dateKey: string) => void;
   categoryStats: any[];
   categoryBudgets: Record<string, number>;
   onSelectCategory: (category: string) => void;
@@ -85,6 +86,7 @@ export interface DashboardOverviewTabProps {
 
 export function DashboardOverviewTab({
   dailyStats,
+  onSelectDay,
   categoryStats,
   categoryBudgets,
   onSelectCategory,
@@ -126,6 +128,7 @@ export function DashboardOverviewTab({
               ? budgetMetrics.flatDailySpend
               : Math.round(effectiveLimit / 30)
           }
+          onSelectDay={onSelectDay}
         />
 
         <CategoryBreakdown
