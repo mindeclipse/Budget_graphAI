@@ -17,27 +17,27 @@ type StrategyPreset = "balanced" | "conservative" | "growth";
 
 const PRESET_TARGETS: Record<StrategyPreset, Record<string, number>> = {
   balanced: {
-    bonds: 30,
-    reit: 25,
-    stocks: 20,
-    savings: 15,
-    deposit: 5,
-    crypto: 5,
+    bonds: 40,
+    reit: 30,
+    savings: 20,
+    crypto: 10,
+    stocks: 0,
+    deposit: 0,
   },
   conservative: {
-    bonds: 45,
-    deposit: 20,
-    savings: 20,
-    reit: 10,
-    stocks: 5,
+    bonds: 55,
+    savings: 30,
+    reit: 15,
     crypto: 0,
+    stocks: 0,
+    deposit: 0,
   },
   growth: {
-    stocks: 35,
-    reit: 25,
-    bonds: 20,
-    crypto: 10,
-    savings: 10,
+    reit: 40,
+    bonds: 30,
+    crypto: 15,
+    savings: 15,
+    stocks: 0,
     deposit: 0,
   },
 };
@@ -135,12 +135,14 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
           deltaPct,
         };
       })
-      .filter((item) => item.amountUah > 0 || item.targetPct > 0)
+      .filter((item) => item.amountUah > 0)
       .sort((a, b) => b.amountUah - a.amountUah);
 
-    // Клас з найбільшим відставанням від цільової частки (недовантажений)
+    // Клас з найбільшим відставанням від цільової частки серед активних категорій (без Акцій/ETF)
     const underweightCategories = list
-      .filter((i) => i.deltaPct < -1 && i.targetPct > 0)
+      .filter(
+        (i) => i.catKey !== "stocks" && i.deltaPct < -1 && i.targetPct > 0
+      )
       .sort((a, b) => a.deltaPct - b.deltaPct);
 
     let tip = null;
