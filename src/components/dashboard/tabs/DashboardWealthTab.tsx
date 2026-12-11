@@ -39,8 +39,8 @@ export interface DashboardWealthTabProps {
     EUR: number;
     PLN: number;
   };
-  totalSpent: number;
-  effectiveLimit: number;
+  runwayBurnRate: number;
+  runwayCyclesCount: number;
   onRefreshWealth: () => void | Promise<void>;
   wishlistItems: WishlistItem[];
   wishlistSavedAmount: number;
@@ -104,8 +104,8 @@ export function DashboardWealthTab({
   investments,
   savingsGoals,
   commercialRates,
-  totalSpent,
-  effectiveLimit,
+  runwayBurnRate,
+  runwayCyclesCount,
   onRefreshWealth,
   wishlistItems,
   wishlistSavedAmount,
@@ -144,7 +144,8 @@ export function DashboardWealthTab({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <SavingsGoalsCard
           goals={savingsGoals}
-          monthlyBurnRate={totalSpent > 0 ? totalSpent : effectiveLimit}
+          monthlyBurnRate={runwayBurnRate}
+          runwayCyclesCount={runwayCyclesCount}
           rates={commercialRates}
           onRefresh={onRefreshWealth}
           onDepositOptimistic={onDepositSavingsGoalOptimistic}

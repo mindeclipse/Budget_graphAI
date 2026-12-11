@@ -35,6 +35,7 @@ export type { SavingsMetrics, CurrencyTotalInfo } from "./savings-goals";
 export const SavingsGoalsCard = memo(function SavingsGoalsCard({
   goals,
   monthlyBurnRate = 35000,
+  runwayCyclesCount = 0,
   rates = { USD: 44.0, EUR: 48.0, PLN: 11.0 },
   onRefresh,
   onDepositOptimistic,
@@ -109,6 +110,7 @@ export const SavingsGoalsCard = memo(function SavingsGoalsCard({
       <SavingsMetricsSummary
         metrics={metrics}
         monthlyBurnRate={monthlyBurnRate}
+        runwayCyclesCount={runwayCyclesCount}
         rates={rates}
       />
 

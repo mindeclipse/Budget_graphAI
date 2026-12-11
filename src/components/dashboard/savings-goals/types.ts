@@ -30,6 +30,7 @@ export interface SavingsMetrics {
 export interface SavingsGoalsCardProps {
   goals: SavingsGoal[];
   monthlyBurnRate?: number;
+  runwayCyclesCount?: number;
   rates?: { USD: number; EUR: number; PLN: number };
   onRefresh: () => void | Promise<void>;
   onDepositOptimistic?: (goalId: number, amount: number) => void;

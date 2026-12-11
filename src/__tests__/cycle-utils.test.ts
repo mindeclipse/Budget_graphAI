@@ -8,6 +8,7 @@ import {
   DEFAULT_CYCLE_DURATION_DAYS,
   DEFAULT_BUDGET_LIMIT,
   calculateEstimatedCycleEnd,
+  calculateAveragePreviousCyclesSpend,
 } from "@/lib/cycle-utils";
 import { BudgetCycle, Transaction } from "@/types/finance";
 
@@ -189,6 +190,145 @@ describe("Cycle Utils Unit Tests", () => {
       expect(res.startDateIso).toBe("2026-01-31");
       expect(res.nominalEndDateIso).toBe("2026-02-28");
       expect(res.effectiveEndDateIso).toBe("2026-02-28");
+    });
+  });
+
+  describe("calculateAveragePreviousCyclesSpend (Runway по попередніх циклах)", () => {
+    const baseTx = {
+      currency: "UAH",
+      merchant_raw: "Сільпо",
+      category_name: "Продукти",
+      source: "manual",
+      exclude_from_budget: false,
+      type: "expense" as const,
+    };
+
+    it("рахує середню суму бюджетних витрат по всіх завершених циклах, ігноруючи активний цикл", () => {
+      const cycles: BudgetCycle[] = [
+        {
+          id: "c-1",
+          name: "Цикл 1",
+          start_date: "2026-07-10T00:00:00.000Z",
+          end_date: "2026-08-09T23:59:59.999Z",
+          budget_limit: 35000,
+          is_active: false,
+        },
+        {
+          id: "c-2",
+          name: "Цикл 2",
+          start_date: "2026-08-10T00:00:00.000Z",
+          end_date: "2026-09-09T23:59:59.999Z",
+          budget_limit: 35000,
+          is_active: false,
+        },
+        {
+          id: "c-active",
+          name: "Поточний цикл",
+          start_date: "2026-09-10T00:00:00.000Z",
+          end_date: null,
+          budget_limit: 40000,
+          is_active: true,
+        },
+      ];
+
+      const transactions: Transaction[] = [
+        // Цикл 1: 20 000 + 10 000 = 30 000 ₴
+        {
+          ...baseTx,
+          id: 1,
+          amount: 20000,
+          created_at: "2026-07-15T10:00:00.000Z",
+        },
+        {
+          ...baseTx,
+          id: 2,
+          amount: 10000,
+          created_at: "2026-08-01T10:00:00.000Z",
+        },
+        // Цикл 2: 40 000 ₴ (інвестиція, дохід, exclude та deleted мають ігноруватись)
+        {
+          ...baseTx,
+          id: 3,
+          amount: 40000,
+          created_at: "2026-08-20T10:00:00.000Z",
+        },
+        {
+          ...baseTx,
+          id: 4,
+          amount: 50000,
+          type: "investment",
+          created_at: "2026-08-21T10:00:00.000Z",
+        },
+        {
+          ...baseTx,
+          id: 5,
+          amount: 15000,
+          exclude_from_budget: true,
+          created_at: "2026-08-22T10:00:00.000Z",
+        },
+        {
+          ...baseTx,
+          id: 6,
+          amount: 9999,
+          deleted_at: "2026-08-23T10:00:00.000Z",
+          created_at: "2026-08-22T12:00:00.000Z",
+        },
+        // Активний цикл (день 1, витрачено 783 ₴ — має бути проігнорований!)
+        {
+          ...baseTx,
+          id: 7,
+          amount: 783,
+          created_at: "2026-09-10T09:00:00.000Z",
+        },
+      ];
+
+      const res = calculateAveragePreviousCyclesSpend(
+        cycles,
+        transactions,
+        cycles[2]
+      );
+
+      // (30 000 + 40 000) / 2 = 35 000
+      expect(res.completedCyclesCount).toBe(2);
+      expect(res.averageCycleSpend).toBe(35000);
+    });
+
+    it("ігнорує порожні попередні цикли (0 ₴) та повертає 0, якщо завершених циклів ще немає", () => {
+      const onlyActive: BudgetCycle[] = [
+        {
+          id: "c-empty",
+          name: "Порожній тест-цикл",
+          start_date: "2026-06-01T00:00:00.000Z",
+          end_date: "2026-06-30T23:59:59.999Z",
+          budget_limit: 30000,
+          is_active: false,
+        },
+        {
+          id: "c-active",
+          name: "Поточний цикл",
+          start_date: "2026-09-10T00:00:00.000Z",
+          end_date: null,
+          budget_limit: 35000,
+          is_active: true,
+        },
+      ];
+
+      const txs: Transaction[] = [
+        {
+          ...baseTx,
+          id: 1,
+          amount: 783,
+          created_at: "2026-09-10T09:00:00.000Z",
+        },
+      ];
+
+      const res = calculateAveragePreviousCyclesSpend(
+        onlyActive,
+        txs,
+        onlyActive[1]
+      );
+      expect(res.completedCyclesCount).toBe(0);
+      expect(res.averageCycleSpend).toBe(0);
     });
   });
 });

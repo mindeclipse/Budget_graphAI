@@ -266,3 +266,111 @@ export function filterBudgetTransactions(
     return txTime >= cycleStart && txTime <= cycleEnd;
   });
 }
+
+export interface HistoricalCycleBurnResult {
+  averageCycleSpend: number;
+  completedCyclesCount: number;
+}
+
+/**
+ * Розраховує середню суму бюджетних витрат по всіх попередніх (завершених/неактивних) циклах у базі.
+ * Активний цикл виключається, щоб у перші дні нового циклу Runway не завищувався.
+ * Порожні цикли (0 ₴) ігноруються, щоб не спотворювати середнє.
+ */
+export function calculateAveragePreviousCyclesSpend(
+  cycles: Partial<BudgetCycle>[] | null | undefined,
+  transactions: Array<
+    Pick<
+      Transaction,
+      "amount" | "created_at" | "type" | "exclude_from_budget"
+    > & {
+      deleted_at?: string | null;
+    }
+  >,
+  activeCycle?: Partial<BudgetCycle> | null
+): HistoricalCycleBurnResult {
+  if (!cycles || cycles.length === 0 || transactions.length === 0) {
+    return { averageCycleSpend: 0, completedCyclesCount: 0 };
+  }
+
+  const sortedAllCycles = [...cycles]
+    .filter((c): c is Partial<BudgetCycle> & { start_date: string } =>
+      Boolean(c.start_date)
+    )
+    .sort(
+      (a, b) =>
+        new Date(a.start_date).getTime() - new Date(b.start_date).getTime()
+    );
+
+  // Попередні цикли = неактивні та не рівні activeCycle
+  const previousCycles = sortedAllCycles.filter(
+    (c) => !c.is_active && (activeCycle?.id == null || c.id !== activeCycle.id)
+  );
+
+  if (previousCycles.length === 0) {
+    return { averageCycleSpend: 0, completedCyclesCount: 0 };
+  }
+
+  // Попередньо фільтруємо лише релевантні бюджетні витрати
+  const eligibleExpenses: Array<{ time: number; amount: number }> = [];
+  for (const t of transactions) {
+    if (t.deleted_at) continue;
+    if (t.exclude_from_budget || t.type !== "expense") continue;
+    const amount = Number(t.amount) || 0;
+    if (amount <= 0) continue;
+    const time = new Date(t.created_at).getTime();
+    if (!Number.isNaN(time)) {
+      eligibleExpenses.push({ time, amount });
+    }
+  }
+
+  if (eligibleExpenses.length === 0) {
+    return { averageCycleSpend: 0, completedCyclesCount: 0 };
+  }
+
+  let totalSpendAcrossCycles = 0;
+  let countedCycles = 0;
+
+  for (const cycle of previousCycles) {
+    const startMs = new Date(cycle.start_date).getTime();
+    if (Number.isNaN(startMs)) continue;
+
+    let endMs: number;
+    if (cycle.end_date) {
+      endMs = new Date(cycle.end_date).getTime();
+    } else {
+      // Якщо end_date не заповнено, беремо старт наступного хронологічного циклу або +30 днів
+      const idx = sortedAllCycles.indexOf(cycle);
+      const nextCycle =
+        idx >= 0 && idx + 1 < sortedAllCycles.length
+          ? sortedAllCycles[idx + 1]
+          : null;
+      endMs = nextCycle
+        ? new Date(nextCycle.start_date).getTime() - 1
+        : startMs + DEFAULT_CYCLE_DURATION_DAYS * 24 * 60 * 60 * 1000;
+    }
+
+    if (Number.isNaN(endMs) || endMs < startMs) continue;
+
+    let cycleSpend = 0;
+    for (const tx of eligibleExpenses) {
+      if (tx.time >= startMs && tx.time <= endMs) {
+        cycleSpend += tx.amount;
+      }
+    }
+
+    if (cycleSpend > 0) {
+      totalSpendAcrossCycles += cycleSpend;
+      countedCycles += 1;
+    }
+  }
+
+  if (countedCycles === 0) {
+    return { averageCycleSpend: 0, completedCyclesCount: 0 };
+  }
+
+  return {
+    averageCycleSpend: Math.round(totalSpendAcrossCycles / countedCycles),
+    completedCyclesCount: countedCycles,
+  };
+}

@@ -2,7 +2,16 @@ import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getCommercialRates } from "@/lib/currency";
-import { WishlistItem, CostPerUseItem, CategoryBudget } from "@/types/finance";
+import {
+  WishlistItem,
+  CostPerUseItem,
+  CategoryBudget,
+  BudgetCycle,
+} from "@/types/finance";
+import {
+  calculateAveragePreviousCyclesSpend,
+  DEFAULT_CYCLE_DURATION_DAYS,
+} from "@/lib/cycle-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +31,7 @@ export async function GET(req: Request) {
       rates,
       wishlistRes,
       costPerUseRes,
+      cyclesRes,
     ] = await Promise.all([
       supabaseAdmin
         .from("savings_goals")
@@ -58,7 +68,96 @@ export async function GET(req: Request) {
           "id, item_name, category_name, purchase_price, currency, purchase_date, total_uses, benchmark_cost_per_use, target_cost_per_use, notes, last_used_at, created_at"
         )
         .order("created_at", { ascending: false }),
+      Promise.resolve(
+        supabaseAdmin
+          .from("budget_cycles")
+          ?.select("id, name, start_date, end_date, budget_limit, is_active")
+          ?.order("start_date", { ascending: true })
+      ).catch(() => ({ data: [] as BudgetCycle[], error: null })),
     ]);
+
+    // Серверний розрахунок середніх витрат по всіх попередніх циклах у базі для Runway
+    const allCycles = ((cyclesRes?.data || []) as BudgetCycle[]).filter((c) =>
+      Boolean(c.start_date)
+    );
+    const activeCycle = allCycles.find((c) => c.is_active) || null;
+    const previousCycles = allCycles.filter(
+      (c) =>
+        !c.is_active && (activeCycle?.id == null || c.id !== activeCycle.id)
+    );
+
+    let historicalRunway = {
+      averageCycleSpend: 0,
+      completedCyclesCount: 0,
+    };
+
+    if (previousCycles.length > 0) {
+      const startMsList = previousCycles
+        .map((c) => new Date(c.start_date).getTime())
+        .filter((ms) => !Number.isNaN(ms));
+      const endMsList = previousCycles
+        .map((c) =>
+          c.end_date
+            ? new Date(c.end_date).getTime()
+            : new Date(c.start_date).getTime() +
+              DEFAULT_CYCLE_DURATION_DAYS * 24 * 60 * 60 * 1000
+        )
+        .filter((ms) => !Number.isNaN(ms));
+
+      if (startMsList.length > 0 && endMsList.length > 0) {
+        const minStartIso = new Date(Math.min(...startMsList)).toISOString();
+        const maxEndIso = new Date(Math.max(...endMsList)).toISOString();
+
+        const historicalExpenses: Array<{
+          amount: number;
+          created_at: string;
+          type: "expense";
+          exclude_from_budget: boolean;
+          deleted_at: null;
+        }> = [];
+
+        const CHUNK_SIZE = 1000;
+        let offset = 0;
+        // Пагінація гарантує врахування всіх попередніх циклів незалежно від кількості транзакцій у БД
+        while (offset < 20000) {
+          const txQuery = supabaseAdmin
+            .from("transactions")
+            ?.select("amount, created_at")
+            ?.eq("type", "expense")
+            ?.eq("exclude_from_budget", false)
+            ?.is("deleted_at", null)
+            ?.gte("created_at", minStartIso)
+            ?.lte("created_at", maxEndIso)
+            ?.range(offset, offset + CHUNK_SIZE - 1);
+
+          if (!txQuery) break;
+          const { data: chunk, error: chunkErr } = await txQuery;
+          if (chunkErr || !chunk || chunk.length === 0) break;
+
+          for (const row of chunk as Array<{
+            amount: number;
+            created_at: string;
+          }>) {
+            historicalExpenses.push({
+              amount: Number(row.amount) || 0,
+              created_at: row.created_at,
+              type: "expense",
+              exclude_from_budget: false,
+              deleted_at: null,
+            });
+          }
+
+          if (chunk.length < CHUNK_SIZE) break;
+          offset += chunk.length;
+        }
+
+        historicalRunway = calculateAveragePreviousCyclesSpend(
+          allCycles,
+          historicalExpenses,
+          activeCycle
+        );
+      }
+    }
 
     // Обробка вішліста та охолодження імпульсивних покупок
     const now = new Date();
@@ -149,6 +248,7 @@ export async function GET(req: Request) {
             total_money_saved: Math.round(totalMoneySaved),
           },
         },
+        historicalRunway,
       },
       {
         headers: {

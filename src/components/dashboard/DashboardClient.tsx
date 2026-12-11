@@ -52,7 +52,10 @@ import {
   CostPerUseItem,
 } from "@/types/finance";
 import type { getDemoData } from "@/lib/demo-data";
-import { findCycleForMonth } from "@/lib/cycle-utils";
+import {
+  findCycleForMonth,
+  calculateAveragePreviousCyclesSpend,
+} from "@/lib/cycle-utils";
 
 type DemoDataPayload = ReturnType<typeof getDemoData>;
 
@@ -319,6 +322,48 @@ export function DashboardClient({
     activeCycle: selectedCycle,
     usdRate: commercialRates.USD,
   });
+
+  // Середній темп витрат по всіх попередніх циклах у БД для Запасу автономності (Runway)
+  const historicalRunway = useMemo(() => {
+    const serverRunway = !isDemoMode ? wealthData?.historicalRunway : null;
+    if (
+      serverRunway &&
+      serverRunway.completedCyclesCount > 0 &&
+      serverRunway.averageCycleSpend > 0
+    ) {
+      return {
+        burnRate: serverRunway.averageCycleSpend,
+        cyclesCount: serverRunway.completedCyclesCount,
+      };
+    }
+
+    const clientRunway = calculateAveragePreviousCyclesSpend(
+      effectiveCycles,
+      transactions,
+      effectiveActiveCycle
+    );
+    if (
+      clientRunway.completedCyclesCount > 0 &&
+      clientRunway.averageCycleSpend > 0
+    ) {
+      return {
+        burnRate: clientRunway.averageCycleSpend,
+        cyclesCount: clientRunway.completedCyclesCount,
+      };
+    }
+
+    return {
+      burnRate: effectiveLimit,
+      cyclesCount: 0,
+    };
+  }, [
+    isDemoMode,
+    wealthData?.historicalRunway,
+    effectiveCycles,
+    transactions,
+    effectiveActiveCycle,
+    effectiveLimit,
+  ]);
 
   // Фільтрація транзакцій за зарплатними циклами для MoM-порівняння
   const {
@@ -623,8 +668,8 @@ export function DashboardClient({
           investments={investments}
           savingsGoals={savingsGoals}
           commercialRates={commercialRates}
-          totalSpent={totalSpent}
-          effectiveLimit={effectiveLimit}
+          runwayBurnRate={historicalRunway.burnRate}
+          runwayCyclesCount={historicalRunway.cyclesCount}
           onRefreshWealth={invalidateWealth}
           wishlistItems={wishlistItems}
           wishlistSavedAmount={wishlistSavedAmount}
