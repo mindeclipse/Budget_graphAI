@@ -202,9 +202,10 @@ export function generateDynamicQuickPrompts(
     prompts.push("Чи можу дозволити покупку з вішліста?");
   }
 
-  // 5. Сценарне моделювання капіталу та стрес-тест подушки (Gemini Function Calling)
+  // 5. Портфель, дохідність, сценарне моделювання капіталу та стрес-тест подушки
+  prompts.push("📊 Оціни дохідність портфеля");
   prompts.push("📈 Прогноз капіталу на 12 міс.");
   prompts.push("🛡️ Стрес-тест подушки (6 міс.)");
 
-  return prompts.slice(0, 6);
+  return prompts.slice(0, 7);
 }

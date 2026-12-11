@@ -12,6 +12,38 @@ interface AdvisorChatFeedProps {
   onSelectQuickQuestion: (question: string) => void;
 }
 
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  // Підтримує **жирний**, *курсив* та `код` без зовнішніх залежностей
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g);
+  return tokens.map((token, idx) => {
+    if (token.startsWith("**") && token.endsWith("**") && token.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
+      return (
+        <em key={idx} className="text-zinc-100 italic">
+          {token.slice(1, -1)}
+        </em>
+      );
+    }
+    if (token.startsWith("`") && token.endsWith("`") && token.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded bg-zinc-800/90 px-1 py-0.5 font-mono text-[11px] text-purple-200"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={idx}>{token}</span>;
+  });
+}
+
 function FormattedMessageText({ content }: { content: string }) {
   const lines = content.split("\n");
 
@@ -23,39 +55,46 @@ function FormattedMessageText({ content }: { content: string }) {
           return <div key={lineIdx} className="h-1" />;
         }
 
+        // Заголовки ### або ##
+        const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
+        if (headingMatch) {
+          return (
+            <p key={lineIdx} className="pt-1 font-semibold text-white">
+              {renderInlineMarkdown(headingMatch[1])}
+            </p>
+          );
+        }
+
         const isBullet = /^[*-•]\s+/.test(trimmed);
-        const textToFormat = isBullet ? trimmed.replace(/^[*-•]\s+/, "") : line;
-
-        // Розбиваємо за жирним виділенням **текст**
-        const parts = textToFormat.split(/(\*\*.*?\*\*)/g);
-
-        const renderedLine = (
-          <span>
-            {parts.map((part, pIdx) => {
-              if (part.startsWith("**") && part.endsWith("**")) {
-                return (
-                  <strong key={pIdx} className="font-semibold text-white">
-                    {part.slice(2, -2)}
-                  </strong>
-                );
-              }
-              return <span key={pIdx}>{part}</span>;
-            })}
-          </span>
-        );
-
         if (isBullet) {
+          const textToFormat = trimmed.replace(/^[*-•]\s+/, "");
           return (
             <div key={lineIdx} className="flex items-start gap-1.5 pl-1">
               <span className="mt-1 text-[8px] leading-none text-purple-400 select-none">
                 •
               </span>
-              <span className="flex-1">{renderedLine}</span>
+              <span className="flex-1">
+                {renderInlineMarkdown(textToFormat)}
+              </span>
             </div>
           );
         }
 
-        return <p key={lineIdx}>{renderedLine}</p>;
+        const numberedMatch = trimmed.match(/^(\d+\.)\s+(.+)$/);
+        if (numberedMatch) {
+          return (
+            <div key={lineIdx} className="flex items-start gap-1.5 pl-0.5">
+              <span className="font-semibold text-purple-300 select-none">
+                {numberedMatch[1]}
+              </span>
+              <span className="flex-1">
+                {renderInlineMarkdown(numberedMatch[2])}
+              </span>
+            </div>
+          );
+        }
+
+        return <p key={lineIdx}>{renderInlineMarkdown(line)}</p>;
       })}
     </div>
   );
@@ -130,8 +169,22 @@ export function AdvisorChatFeed({
                       <span />
                     )}
                     {msg.usedModel && (
-                      <span className="font-mono text-[9px] text-zinc-500">
+                      <span className="inline-flex items-center gap-1 font-mono text-[9px] text-zinc-500">
+                        {msg.modelFallbackOccurred && (
+                          <span
+                            title="Спрацював автоматичний резерв моделі"
+                            className="text-amber-400/80"
+                          >
+                            ⚡резерв ·
+                          </span>
+                        )}
                         {msg.usedModel}
+                        {typeof msg.durationMs === "number" &&
+                          msg.durationMs > 0 && (
+                            <span className="text-zinc-600">
+                              · {(msg.durationMs / 1000).toFixed(1)}с
+                            </span>
+                          )}
                       </span>
                     )}
                   </div>

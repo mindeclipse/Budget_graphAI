@@ -5,7 +5,9 @@ export type SupportedGeminiModel =
   | "gemini-4-hydrogen";
 
 export interface AIAnalysisRequest {
+  cycleId?: string;
   cycleName?: string;
+  isDemoMode?: boolean;
   budgetLimit: number;
   variableBudget: number;
   recurringTotal: number;
@@ -49,11 +51,15 @@ export interface ChatMessage {
   content: string;
   createdAt: string;
   usedModel?: SupportedGeminiModel;
+  modelFallbackOccurred?: boolean;
   usedTools?: string[];
+  durationMs?: number;
 }
 
 export interface AIChatFinancialContext {
+  cycleId?: string;
   cycleName?: string;
+  isDemoMode?: boolean;
   budgetLimit: number;
   totalSpent: number;
   remaining: number;
@@ -101,6 +107,7 @@ export interface AIChatResponse {
   usedModel: SupportedGeminiModel;
   modelFallbackOccurred?: boolean;
   usedTools?: string[];
+  durationMs?: number;
 }
 
 export interface ProactiveAlert {

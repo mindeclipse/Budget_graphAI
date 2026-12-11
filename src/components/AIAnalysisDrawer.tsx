@@ -38,6 +38,7 @@ export function AIAnalysisDrawer({
   const [isSendingChat, setIsSendingChat] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const lastSentPromptRef = useRef<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const dynamicQuickQuestions = useMemo(() => {
     const upcomingSub = financialContext?.upcomingSubscriptions?.[0];
@@ -65,6 +66,18 @@ export function AIAnalysisDrawer({
     }
   }, [messages, isOpen, isSendingChat]);
 
+  // Скидаємо lastSentPromptRef та скасовуємо незавершений запит при закритті Drawer
+  useEffect(() => {
+    if (!isOpen) {
+      lastSentPromptRef.current = null;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    }
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, [isOpen]);
+
   const handleSendMessage = useCallback(
     async (textToSend: string) => {
       if (!textToSend.trim() || isSendingChat) return;
@@ -80,6 +93,10 @@ export function AIAnalysisDrawer({
       setMessages(newMessages);
       setChatInput("");
       setIsSendingChat(true);
+
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
       try {
         const payload = {
@@ -98,10 +115,22 @@ export function AIAnalysisDrawer({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          signal: controller.signal,
         });
 
         if (!res.ok) {
-          throw new Error("Не вдалося отримати відповідь від асистента");
+          let serverErrMsg: string | null = null;
+          try {
+            const errJson = await res.json();
+            if (typeof errJson?.error === "string" && errJson.error.trim()) {
+              serverErrMsg = errJson.error.trim();
+            }
+          } catch {
+            // ignore JSON parse errors
+          }
+          throw new Error(
+            serverErrMsg || "Не вдалося отримати відповідь від асистента"
+          );
         }
 
         const data = await res.json();
@@ -111,20 +140,34 @@ export function AIAnalysisDrawer({
           content: data.reply,
           createdAt: new Date().toISOString(),
           usedModel: data.usedModel,
+          modelFallbackOccurred: Boolean(data.modelFallbackOccurred),
           usedTools: Array.isArray(data.usedTools) ? data.usedTools : undefined,
+          durationMs:
+            typeof data.durationMs === "number" ? data.durationMs : undefined,
         };
 
         setMessages((prev) => [...prev, botMessage]);
-      } catch {
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+        const customMessage =
+          err instanceof Error &&
+          err.message &&
+          err.message !== "Не вдалося отримати відповідь від асистента"
+            ? err.message
+            : "Вибачте, виникла тимчасова затримка зв'язку з моделлю. Спробуйте ще раз через кілька секунд.";
         const errorMessage: ChatMessage = {
           id: `error-${Date.now()}`,
           role: "assistant",
-          content:
-            "Вибачте, виникла тимчасова затримка зв'язку з моделлю. Спробуйте ще раз через кілька секунд.",
+          content: customMessage,
           createdAt: new Date().toISOString(),
         };
         setMessages((prev) => [...prev, errorMessage]);
       } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
         setIsSendingChat(false);
       }
     },

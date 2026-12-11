@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import {
   Transaction,
   BudgetCycle,
@@ -38,6 +38,7 @@ export interface UseAiAdvisorProps {
   costPerUseItems: CostPerUseItem[];
   costPerUseSavedAmount: number;
   radarData?: SubscriptionRadarResult | null;
+  isDemoMode?: boolean;
   openAiDrawer: (initialPrompt?: string) => void;
 }
 
@@ -54,9 +55,22 @@ export function useAiAdvisor({
   costPerUseItems,
   costPerUseSavedAmount,
   radarData,
+  isDemoMode = false,
   openAiDrawer,
 }: UseAiAdvisorProps) {
-  const [aiAnalysis, setAiAnalysis] = useState<AIAnalysisResponse | null>(null);
+  const analysisContextKey = `${activeCycle?.id || "default"}:${isDemoMode ? "demo" : "live"}`;
+  const [aiAnalysisState, setAiAnalysisState] = useState<{
+    key: string;
+    data: AIAnalysisResponse;
+  } | null>(null);
+  const aiAnalysis =
+    aiAnalysisState?.key === analysisContextKey ? aiAnalysisState.data : null;
+  const setAiAnalysis = useCallback(
+    (next: AIAnalysisResponse | null) => {
+      setAiAnalysisState(next ? { key: analysisContextKey, data: next } : null);
+    },
+    [analysisContextKey]
+  );
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [selectedAiModel, setSelectedAiModel] =
     useState<SupportedGeminiModel>("gemini-3.6-flash");
@@ -70,7 +84,9 @@ export function useAiAdvisor({
       .reduce((sum, i) => sum + Number(i.estimated_price || 0), 0);
 
     return {
+      cycleId: activeCycle?.id,
       cycleName: activeCycle?.name,
+      isDemoMode,
       budgetLimit: effectiveLimit,
       totalSpent,
       remaining: budgetMetrics.remaining,
@@ -130,7 +146,9 @@ export function useAiAdvisor({
       })(),
     };
   }, [
+    activeCycle?.id,
     activeCycle?.name,
+    isDemoMode,
     effectiveLimit,
     totalSpent,
     budgetMetrics.remaining,
@@ -188,7 +206,9 @@ export function useAiAdvisor({
       }));
 
       const payload: AIAnalysisRequest = {
+        cycleId: activeCycle?.id,
         cycleName: activeCycle?.name,
+        isDemoMode,
         budgetLimit: effectiveLimit,
         variableBudget: Math.max(0, effectiveLimit - recurringTotal),
         recurringTotal,

@@ -431,6 +431,7 @@ export function DashboardClient({
     costPerUseItems,
     costPerUseSavedAmount,
     radarData: effectiveRadarData,
+    isDemoMode,
     openAiDrawer,
   });
 
