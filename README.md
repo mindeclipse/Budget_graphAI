@@ -11,7 +11,7 @@
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_RLS_+_Storage-21262d?style=for-the-badge&logo=supabase&logoColor=3ecf8e&labelColor=161b22)](https://supabase.com/)
 [![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.6_%7C_4_Hydrogen_%7C_3.8_%7C_3.5_Lite-21262d?style=for-the-badge&logo=googlegemini&logoColor=a855f7&labelColor=161b22)](https://ai.google.dev/)
 [![WebAuthn](https://img.shields.io/badge/WebAuthn-FIDO2_%7C_Passkeys-21262d?style=for-the-badge&logo=fido&logoColor=60a5fa&labelColor=161b22)](https://fidoalliance.org/)
-[![Vitest](<https://img.shields.io/badge/Vitest-552_Passed_(58_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
+[![Vitest](<https://img.shields.io/badge/Vitest-568_Passed_(61_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
 [![Playwright](<https://img.shields.io/badge/Playwright-42_E2E_Passed_(Desktop_+_Mobile)-21262d?style=for-the-badge&logo=playwright&logoColor=2ead33&labelColor=161b22>)](https://playwright.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Offline--First-21262d?style=for-the-badge&logo=pwa&logoColor=fbbf24&labelColor=161b22)](https://web.dev/progressive-web-apps/)
 
@@ -34,7 +34,7 @@
 [🧮 FinTech Engine](#-fintech-engine--algorithms) •
 [🤖 AI & Telegram](#-multimodal-ai--telegram-ecosystem) •
 [📁 Directory Structure](#-repository-structure) •
-[🧪 Testing (552 Unit + 42 E2E)](#-testing--quality-assurance) •
+[🧪 Testing (568 Unit + 42 E2E)](#-testing--quality-assurance) •
 [📡 API Reference](#-key-api-endpoints) •
 [🚀 Quick Start](#-quick-start)
 
@@ -55,7 +55,7 @@ Most personal finance trackers suffer from three fundamental structural flaws:
 - **Zero-Trust Security:** Hardware FIDO2 authentication (Face ID / Touch ID) with server-side single-use anti-replay challenges, domain-separated HMAC-SHA256 `HttpOnly` sessions (`SESSION_SECRET`), client-side PBKDF2 (600,000 iterations) offline PIN cryptography, atomic PostgreSQL rate limiting, and a strict Content Security Policy.
 - **Offline-First Resilience:** Seamless operation without internet access via a 3-tier Native Service Worker (`v7`), background sync queue with mutex protection, and TanStack Query v5 optimistic mutations.
 - **Non-Linear Financial Mathematics:** Weighted Burn Rate modeling, Personal CPI tracking via the Laspeyres index formula, Cost-Per-Use (CPU) asset amortization, and penny-accurate (0.01 ₴) transaction split validation.
-- **Multi-Agent Multimodal AI:** Quality-first cascade of Google Gemini models (`gemini-3.6-flash` → `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite` emergency fallback) for real-time receipt OCR via Web Share Target API, full-cycle financial health audits, and Telegram voice message transcription.
+- **Unified Financial Brain & Multimodal AI:** Single-pass server context hub (`src/lib/ai-context/`) feeding **8 read-only Gemini Function Calling tools** and a resilient multi-model cascade (`gemini-3.6-flash` → `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`) with Health/Cooldown tracking, `thoughtSignature`-safe failover, receipt OCR via Web Share Target API, and Telegram voice transcription.
 - **Automated Multi-Source Reconciliation:** High-performance parsers for bank statements (Monobank, PrivatBank) with noise-stripping and REIT broker reports (Inzhur) with bi-directional transfer deduplication.
 - **Interactive In-Memory Sandbox:** Instant zero-setup evaluation populated with realistic financial records (Inzhur REIT distributions, OVDP bonds, Monobank/PrivatBank transactions, and Gemini AI audits) with zero database mutations.
 
@@ -136,15 +136,17 @@ Most personal finance trackers suffer from three fundamental structural flaws:
 - **Penny-Accurate Transaction Split (`src/components/split-transaction/index.tsx`):** Distributes itemized receipts across budget envelopes with exact penny balance enforcement (0.01 ₴).
 - **Smart Round-Up ("Spare Change Vaults") (`src/lib/roundup-utils.ts`):** Virtual coin round-ups (to the nearest 10, 50, or 100 ₴) accelerating targeted savings goals.
 
-### 🤖 3. Multimodal AI Financial Partner (Google Gemini)
+### 🤖 3. Unified Financial Brain & Multimodal AI Partner (Google Gemini)
 
-- **Quality-First Multi-Model Cascade (`src/lib/gemini.ts`):**
+- **Unified Financial Context Hub (`src/lib/ai-context/`):** Single-pass parallel Supabase loader serving **Web AI Chat**, **Web AI Analyze**, and **Telegram AI Assistant** with 1-to-1 mathematical parity against UI components (`CapitalYieldMetrics`, `useBudgetMetrics`, `AssetAllocationCard`). Injects a compact Master Executive Snapshot inside `<financial_data>` delimiters (prompt-injection hardened, live-DB-over-memory priority, 5-minute historical burn TTL cache, and full Zero-Trust Demo Mode isolation).
+- **Resilient Multi-Model Cascade & Cooldown Registry (`src/lib/gemini.ts`, `src/lib/gemini-health.ts`):**
   - Primary analytical & classification intelligence: `gemini-3.6-flash` (Fast, accurate structured JSON & Ukrainian financial coaching).
   - Next-gen & deep reasoning fallback: `gemini-4-hydrogen` → `gemini-3.8-flash`.
-  - High-quota emergency safety net (500 RPD): `gemini-3.5-flash-lite` (4th fallback only when primary models hit transient 429/503/504 limits).
+  - High-quota emergency safety net (500 RPD): `gemini-3.5-flash-lite`.
+  - Automatic cooldown tracking (5m on `429`, 60s on `503`/timeout), native `AbortSignal.timeout` + total deadline budget, `thinkingConfig` tuning across all endpoints, and `thoughtSignature`-safe cross-model tool result preservation.
 - **Web Share Target Receipt OCR (`/share-target`):** Share photos of paper receipts or bank PDFs directly from the native iOS/Android system share sheet — Gemini Vision extracts merchant name, date, currency, total, line items, and assigns categories instantly.
-- **Context-Aware Financial Advisor & Function Calling (`src/components/AIAnalysisDrawer.tsx`, `src/lib/ai-tools/`):** Conversational advisor with **4 read-only Gemini Function Calling tools** (full-history transaction search, multi-cycle trend & Net Worth history, 3-scenario capital projection & cushion stress-test, and upcoming coupon/dividend calendar), transparent tool-usage badges, and persistent user memory (`ai_memories`) managed via UI modal or Telegram `/remember`, `/memory`, `/forget`.
-- **Feedback-Driven Telegram Digests (`src/lib/telegram-digest/`):** Concise weekly spending digests and strategic monthly Cycle Summaries featuring a dedicated **Capital & Prospects** block (`net_worth_snapshots` delta, asset/currency allocation, passive income coverage, Runway) with inline `👍 / 👎` feedback buttons that adapt future AI insights.
+- **8 Read-Only Gemini Function Calling Tools (`src/components/AIAnalysisDrawer.tsx`, `src/lib/ai-tools/`):** Deep on-demand auditing across every block of the app — investment portfolio & rebalancing gaps (`get_portfolio_and_yield_details`), savings goals & monthly targets (`get_savings_goals_details`), budget limits & Personal CPI (`get_budget_and_categories_details`), Wishlist price drops & Cost-per-Use ROI (`get_wishlist_and_assets_roi`), 180-day subscriptions & coupon calendar (`get_subscriptions_and_calendar`), full-history transaction search by merchant/category/`#tag`/type (`search_transactions_history`), multi-cycle & Net Worth trends (`get_cycle_history_trend`), and 3-scenario capital projection & cushion stress-test (`simulate_capital_projection`) — paired with transparent tool/model/latency badges and persistent user memory (`ai_memories`).
+- **Feedback-Driven Telegram Digests (`src/lib/telegram-digest/`):** Concise weekly spending digests and strategic monthly Cycle Summaries featuring a dedicated **Capital & Prospects** block (`net_worth_snapshots` delta, asset/currency allocation, passive income coverage, Runway), tag-safe 4096-char HTML formatting, and inline `👍 / 👎` feedback buttons that adapt future AI insights.
 - **Apple Shortcuts Instant Classifier (`/api/classify`):** Low-latency edge route processing transaction push notifications from Apple Pay in under 400ms.
 
 ### 📲 4. Full-Duplex Telegram Bot & Mobile Integrations
@@ -316,7 +318,7 @@ flowchart LR
 | **Server State**            | **TanStack React Query**       | `v5.102`        | Optimistic UI updates, `networkMode: "always"` offline mutations, smart cache invalidation.              |
 | **Data Visualization**      | **Recharts**                   | `v3.10`         | Declarative financial charts with smooth animations and responsive interactive tooltips.                 |
 | **Spreadsheet Parsing**     | **SheetJS (`xlsx`)**           | `v0.20.3`       | High-speed client/server parsing of complex banking statements and broker spreadsheets.                  |
-| **Unit & Integration**      | **Vitest**                     | `v5.1.2`        | Ultra-fast ESM test runner with native TypeScript support. **552 tests (58 suites) pass in ~8s**.        |
+| **Unit & Integration**      | **Vitest**                     | `v5.1.2`        | Ultra-fast ESM test runner with native TypeScript support. **568 tests (61 suites) pass in ~8s**.        |
 | **Browser E2E Testing**     | **Playwright**                 | `v1.66`         | Real Chromium verification on Desktop (`1440×900`) & Mobile PWA (`390×844` touch). **42 tests in ~12s**. |
 | **Code Formatting**         | **Prettier + Tailwind Plugin** | `v3.9`          | Automated code alignment and utility class sorting enforced via pre-push Git hooks.                      |
 
@@ -344,7 +346,7 @@ budget-pwa/
 │   ├── sw.js                     # 3-tier Native Service Worker with offline caching
 │   └── manifest.json             # Web App Manifest
 ├── src/
-│   ├── __tests__/                # 58 test suites (552 unit and integration tests)
+│   ├── __tests__/                # 61 test suites (568 unit and integration tests)
 │   │   ├── ai-chat.test.ts
 │   │   ├── bank-statement-parser.test.ts
 │   │   ├── behavioral-finance.test.ts
@@ -391,7 +393,9 @@ budget-pwa/
 │   │   ├── transaction-mutations/# Optimistic mutation handlers & offline queue
 │   │   └── useBudgetMetrics.ts   # Core aggregated cycle mathematics coordinator
 │   ├── lib/                      # Core business logic and infrastructure services
-│   │   ├── ai-tools/             # 4 read-only Gemini Function Calling tools & 3-scenario projection engine
+│   │   ├── ai-context/           # Unified Financial Context Hub (parallel loader, sanitizer, formatter)
+│   │   ├── ai-tools/             # 8 read-only Gemini Function Calling tools, resilient runner & 3-scenario simulator
+│   │   ├── gemini-health.ts      # Model health & cooldown registry (429/503/timeout failover)
 │   │   ├── ai-memory.ts          # Persistent AI user memory & digest feedback loop service
 │   │   ├── wealth-snapshot.ts    # Net Worth snapshot & historical delta service
 │   │   ├── bank-statement/       # Bank statement tokenizers, cleaners, and parsers
@@ -437,10 +441,10 @@ budget-pwa/
 
 ## 🧪 Testing & Quality Assurance
 
-BudgetGraph OS enforces a **two-layer automated testing pyramid** combining fast server/math unit & integration tests (**552 Vitest tests across 58 suites**) with full-browser end-to-end verification (**42 Playwright E2E tests across Desktop Chromium & Mobile PWA**):
+BudgetGraph OS enforces a **two-layer automated testing pyramid** combining fast server/math unit & integration tests (**568 Vitest tests across 61 suites**) with full-browser end-to-end verification (**42 Playwright E2E tests across Desktop Chromium & Mobile PWA**):
 
 ```bash
-# Run unit & integration test suite (552 tests / 58 suites)
+# Run unit & integration test suite (568 tests / 61 suites)
 npm test
 
 # Run full browser E2E suite (42 tests: Desktop 1440×900 + Mobile PWA 390×844)
@@ -460,7 +464,7 @@ npm run format:check
 npm run build
 ```
 
-### 1. Unit & Integration Test Suites (Vitest — 58 Suites / 552 Tests)
+### 1. Unit & Integration Test Suites (Vitest — 61 Suites / 568 Tests)
 
 - **Cryptography & Security:** Validates PBKDF2 offline PIN hashing, brute-force lockout thresholds, WebAuthn assertion verification, HMAC session security, and persistent session revocation (`offline-pin-security.test.ts`, `webauthn-speed-security.test.ts`).
 - **Financial Calculus:** Weighted Burn Rate modeling, Personal CPI inflation indexing, dynamic cycle end-date calculations, penny-accurate transaction splits, and round-up savings rules (`burn-rate-cycle.test.ts`, `weighted-pacing.test.ts`, `personal-cpi.test.ts`, `cycle-utils.test.ts`, `split-cascade-rollback.test.ts`).
@@ -469,7 +473,7 @@ npm run build
 - **Capital Transactions & Dual-Mode Flow:** Validates bond coupon inflows, dividend payouts, broker transfers reconciliation, zero living burn-rate distortion, and dual-mode transaction drawer mechanics (`capital-transactions.test.ts`, `inzhur-import.test.ts`).
 - **Financial Calendar & Alerts:** Cross-domain event aggregation, maturity date projections, auto-extension mechanics, and proactive Telegram radar scheduling (`calendar-events.test.ts`, `calendar-alerts-cron.test.ts`).
 - **Parsers & Ingestion:** Statement parsing for PrivatBank, Monobank, and Inzhur REIT reports, formula injection defense, and noise stripping (`bank-statement-parser.test.ts`, `inzhur-import.test.ts`, `receipt-pdf-import.test.ts`).
-- **Telegram Webhook & AI:** Command parsing, callback query dispatch, infographic canvas rendering, persistent AI memory & digest feedback loop, Net Worth snapshots, Gemini Function Calling tools & 3-scenario capital projection (`telegram-webhook.test.ts`, `ai-chat.test.ts`, `ai-memory.test.ts`, `ai-tools.test.ts`, `wealth-snapshot.test.ts`, `financial-ai-assistant.test.ts`).
+- **Telegram Webhook & Unified AI:** Command parsing, callback query dispatch, infographic canvas rendering, Unified Financial Context Hub, model health cooldown & `thoughtSignature`-safe runner, Demo Mode isolation, persistent AI memory & digest feedback loop, Net Worth snapshots, and 8 Gemini Function Calling tools (`telegram-webhook.test.ts`, `unified-ai-context.test.ts`, `gemini-health-runner.test.ts`, `ai-endpoints-phase4.test.ts`, `ai-chat.test.ts`, `ai-memory.test.ts`, `ai-tools.test.ts`, `wealth-snapshot.test.ts`, `financial-ai-assistant.test.ts`).
 - **Accessibility & UI Contracts:** Validates `<ModalShell>` WCAG 2.1 AA focus-trap behavior, nested scroll locking, and mobile bottom bar ergonomics (`modal-shell-focus-trap.test.ts`, `mobile-bottom-bar.test.ts`).
 - **Fuzzing & Boundary Testing:** Randomized property-based testing across edge-case financial numbers and date boundaries (`financial-fuzz.test.ts`).
 
@@ -503,7 +507,7 @@ Every E2E spec executes in real Chromium against a production Next.js build (`ne
 GitHub Actions runs four gated stages on every push and pull request to `main`:
 
 1. **`code-quality`** — `npm audit --audit-level=high`, Prettier format check, ESLint (strict React Compiler rules), TypeScript `tsc --noEmit`.
-2. **`test`** — Full Vitest unit & integration suite (552 tests).
+2. **`test`** — Full Vitest unit & integration suite (568 tests).
 3. **`build`** — Production Next.js Turbopack build verification.
 4. **`e2e`** — Installs Playwright Chromium, builds with `E2E_TEST_ENV`, and executes all 42 Desktop + Mobile E2E tests (uploading HTML report artifacts on failure).
 
@@ -517,8 +521,8 @@ GitHub Actions runs four gated stages on every push and pull request to `main`:
 | `/api/auth/webauthn/login`        |           `GET` / `POST`            | WebAuthn challenge generation & verification     | Single-use DB anti-replay challenge, Counter check |
 | `/api/auth/webauthn/register`     |           `GET` / `POST`            | Register a new FIDO2 biometric device            | Session required, WebAuthn registration verify     |
 | `/api/classify`                   |               `POST`                | Sub-second categorizer for Apple Shortcuts       | Bearer secret, AI Rate limiter, Gemini fallback    |
-| `/api/ai/analyze`                 |               `POST`                | Comprehensive cycle financial health audit       | Session token, Gemini cascade engine               |
-| `/api/ai/chat`                    |               `POST`                | Conversational financial copilot session         | Session token, Gemini Function Calling (4 tools)   |
+| `/api/ai/analyze`                 |               `POST`                | Comprehensive cycle & wealth financial audit     | Session token, Unified Context, Cooldown cascade   |
+| `/api/ai/chat`                    |               `POST`                | Conversational financial copilot session         | Session token, Unified Brain + 8 Function Tools    |
 | `/api/ai/memories`                | `GET` / `POST` / `PATCH` / `DELETE` | Persistent AI memory & personal financial rules  | Session required, Zod validation, `no-store`, RLS  |
 | `/api/transactions`               |           `GET` / `POST`            | Ingest and retrieve financial records            | Zod validation, Optimistic cache sync              |
 | `/api/transactions/split`         |               `POST`                | Split a transaction across multiple categories   | Penny balance exact match verification (0.01 ₴)    |
