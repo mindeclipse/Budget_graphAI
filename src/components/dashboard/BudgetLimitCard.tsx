@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, memo } from "react";
-import { AlertTriangle, Pencil, Check, Calendar } from "lucide-react";
+import {
+  AlertTriangle,
+  Pencil,
+  Check,
+  Calendar,
+  ChevronRight,
+} from "lucide-react";
 import { BudgetMetricsResult } from "@/hooks/useBudgetMetrics";
 import { triggerHaptic } from "@/lib/haptics";
 
@@ -138,9 +144,9 @@ export const BudgetLimitCard = memo(function BudgetLimitCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 border-t border-zinc-900 pt-1 text-xs sm:grid-cols-3">
+      <div className="grid grid-cols-2 items-center gap-3 border-t border-zinc-800/60 pt-3.5 text-xs sm:grid-cols-3">
         <div>
-          <p className="mb-0.5 text-zinc-500">Залишок</p>
+          <p className="mb-0.5 text-[11px] text-zinc-500">Залишок</p>
           <p
             className={`text-sm font-bold tabular-nums ${
               budgetMetrics.remaining < 0 ? "text-rose-400" : "text-white"
@@ -153,39 +159,45 @@ export const BudgetLimitCard = memo(function BudgetLimitCard({
           </p>
         </div>
 
-        <div>
+        <div className="sm:border-l sm:border-zinc-800/70 sm:pl-5">
           <div className="mb-0.5 flex items-center gap-1.5">
-            <p className="text-zinc-500">Безпечно на день</p>
+            <p className="text-[11px] text-zinc-500">Безпечно на день</p>
             {budgetMetrics.isCurrentMonth &&
               budgetMetrics.safeWeekdaySpend !== undefined &&
               budgetMetrics.safeWeekdaySpend > 0 && (
-                <span className="text-[10px] font-medium text-zinc-400">
-                  ({budgetMetrics.isTodayWeekend ? "вихідний" : "будень"})
+                <span className="rounded-md bg-zinc-800/80 px-1.5 py-0.5 text-[10px] leading-none font-medium text-zinc-400">
+                  {budgetMetrics.isTodayWeekend ? "вихідний" : "будень"}
                 </span>
               )}
           </div>
-          <p className="text-sm font-bold tabular-nums">
+          <p className="text-sm font-bold text-white tabular-nums">
             {budgetMetrics.isCurrentMonth
               ? `~ ${Math.round(budgetMetrics.safeDailySpend).toLocaleString("uk-UA")} ₴/д`
               : "Період минув"}
           </p>
           {budgetMetrics.isCurrentMonth &&
             budgetMetrics.safeWeekdaySpend > 0 && (
-              <p className="mt-0.5 font-mono text-[10px] text-zinc-400">
-                Будні:{" "}
-                {Math.round(budgetMetrics.safeWeekdaySpend).toLocaleString(
-                  "uk-UA"
-                )}{" "}
-                ₴ · Вихідні:{" "}
-                {Math.round(budgetMetrics.safeWeekendSpend).toLocaleString(
-                  "uk-UA"
-                )}{" "}
-                ₴
+              <p className="mt-1 text-[11px] text-zinc-500 tabular-nums">
+                Будні{" "}
+                <span className="text-zinc-400">
+                  {Math.round(budgetMetrics.safeWeekdaySpend).toLocaleString(
+                    "uk-UA"
+                  )}{" "}
+                  ₴
+                </span>
+                <span className="mx-1.5 text-zinc-700">·</span>
+                Вихідні{" "}
+                <span className="text-zinc-400">
+                  {Math.round(budgetMetrics.safeWeekendSpend).toLocaleString(
+                    "uk-UA"
+                  )}{" "}
+                  ₴
+                </span>
               </p>
             )}
         </div>
 
-        <div className="col-span-2 flex items-center sm:col-span-1">
+        <div className="col-span-2 flex items-center sm:col-span-1 sm:justify-end">
           <button
             type="button"
             onClick={() => {
@@ -193,25 +205,31 @@ export const BudgetLimitCard = memo(function BudgetLimitCard({
               onOpenCalendar?.();
             }}
             title="Відкрити фінансовий календар циклу"
-            className="group hover:bg-zinc-850 -ml-2 flex items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 text-left text-zinc-400 transition-all hover:border-zinc-800 hover:text-white active:scale-95"
+            className="group flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-800/90 bg-zinc-900/70 px-3 py-2 text-left text-xs text-zinc-300 transition-all hover:border-zinc-700 hover:bg-zinc-800/80 hover:text-white active:scale-[0.98] sm:w-auto sm:justify-start sm:py-1.5"
           >
-            <Calendar
-              size={13}
-              className="shrink-0 text-zinc-500 transition-colors group-hover:text-emerald-400"
-            />
-            <span>
-              {budgetMetrics.isCurrentMonth ? (
-                <>
-                  Залишилось{" "}
-                  <strong className="text-zinc-200 tabular-nums group-hover:text-white">
-                    {budgetMetrics.daysRemaining}
-                  </strong>{" "}
-                  дн.
-                </>
-              ) : (
-                "Архівний період"
-              )}
+            <span className="flex items-center gap-1.5">
+              <Calendar
+                size={13}
+                className="shrink-0 text-emerald-400/80 transition-colors group-hover:text-emerald-400"
+              />
+              <span>
+                {budgetMetrics.isCurrentMonth ? (
+                  <>
+                    Залишилось{" "}
+                    <strong className="font-semibold text-zinc-100 tabular-nums group-hover:text-white">
+                      {budgetMetrics.daysRemaining}
+                    </strong>{" "}
+                    дн.
+                  </>
+                ) : (
+                  "Архівний період"
+                )}
+              </span>
             </span>
+            <ChevronRight
+              size={13}
+              className="shrink-0 text-zinc-500 transition-transform group-hover:translate-x-0.5 group-hover:text-zinc-300"
+            />
           </button>
         </div>
       </div>
