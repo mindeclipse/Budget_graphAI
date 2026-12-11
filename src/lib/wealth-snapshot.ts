@@ -45,7 +45,12 @@ export interface WealthSnapshotSummary {
   netWorthUsd: number;
   investmentsUah: number;
   savingsUah: number;
+  freeCashUah: number;
+  goalsValueUah: number;
+  totalCapitalBaseUah: number;
   weightedYieldPct: number;
+  investmentsOnlyYieldPct: number;
+  projectedAnnualProfitUah: number;
   passiveIncomeMonthlyUah: number;
   passiveIncomeCoveragePct: number;
   avgCycleSpendUah: number;
@@ -139,15 +144,22 @@ export function buildWealthSnapshot({
 
   const investmentsUah = Math.round(yieldMetrics.investmentsValueUah);
   const savingsUah = Math.round(totalSavingsAllGoalsUah);
+  const freeCashUah = Math.round(yieldMetrics.savingsValueUah);
+  const goalsValueUah = Math.round(yieldMetrics.goalsValueUah);
+  const totalCapitalBaseUah = Math.round(yieldMetrics.totalCapitalBaseUah);
   const netWorthUah = investmentsUah + savingsUah;
   const netWorthUsd =
     effectiveRates.USD > 0 ? Math.round(netWorthUah / effectiveRates.USD) : 0;
 
+  const projectedAnnualProfitUah =
+    Math.round(yieldMetrics.projectedAnnualProfitUah * 100) / 100;
   const passiveIncomeMonthlyUah = Math.round(
     yieldMetrics.projectedMonthlyProfitUah
   );
   const weightedYieldPct =
-    Math.round(yieldMetrics.weightedYieldPercent * 10) / 10;
+    Math.round(yieldMetrics.weightedYieldPercent * 100) / 100;
+  const investmentsOnlyYieldPct =
+    Math.round(yieldMetrics.investmentsOnlyYieldPercent * 100) / 100;
 
   const burnBaseline =
     avgCycleSpendUah > 0 ? avgCycleSpendUah : fallbackBudgetLimit;
@@ -239,7 +251,12 @@ export function buildWealthSnapshot({
     netWorthUsd,
     investmentsUah,
     savingsUah,
+    freeCashUah,
+    goalsValueUah,
+    totalCapitalBaseUah,
     weightedYieldPct,
+    investmentsOnlyYieldPct,
+    projectedAnnualProfitUah,
     passiveIncomeMonthlyUah,
     passiveIncomeCoveragePct,
     avgCycleSpendUah,
@@ -506,10 +523,10 @@ export function formatWealthContextForPrompt(
 
   return [
     `- Чистий капітал (Net Worth): ${snapshot.netWorthUah.toLocaleString("uk-UA")} ₴ (≈ ${snapshot.netWorthUsd.toLocaleString("uk-UA")} $)${deltaStr}`,
-    `- Інвестиції: ${snapshot.investmentsUah.toLocaleString("uk-UA")} ₴ | Скарбнички та кеш: ${snapshot.savingsUah.toLocaleString("uk-UA")} ₴`,
+    `- База робочого капіталу: ${snapshot.totalCapitalBaseUah.toLocaleString("uk-UA")} ₴ (Інвестиції: ${snapshot.investmentsUah.toLocaleString("uk-UA")} ₴ + Вільний кеш/скарбнички: ${snapshot.freeCashUah.toLocaleString("uk-UA")} ₴${snapshot.goalsValueUah > 0 ? `; окремо в цільових проектах: ${snapshot.goalsValueUah.toLocaleString("uk-UA")} ₴` : ""})`,
     `- Структура активів: ${assetsStr || "немає даних"}`,
     `- Валютна диверсифікація: ${currenciesStr || "UAH 100%"}`,
-    `- Прогноз пасивного доходу: ~${snapshot.passiveIncomeMonthlyUah.toLocaleString("uk-UA")} ₴/міс (середньозважена доходність ${snapshot.weightedYieldPct}%, покриває ~${snapshot.passiveIncomeCoveragePct}% базових витрат)`,
+    `- Дохідність та пасивний дохід: середньозважена ${snapshot.weightedYieldPct.toFixed(2)}% річних (лише інвестиції: ${snapshot.investmentsOnlyYieldPct.toFixed(2)}%), прогноз ~${Math.round(snapshot.projectedAnnualProfitUah).toLocaleString("uk-UA")} ₴/рік (~${snapshot.passiveIncomeMonthlyUah.toLocaleString("uk-UA")} ₴/міс, покриває ~${snapshot.passiveIncomeCoveragePct}% базових витрат)`,
     `- Запас автономності (Runway): ${snapshot.runwayMonths} міс.${snapshot.completedCyclesCount > 0 ? ` (від середнього за ${snapshot.completedCyclesCount} попередніх циклів: ~${snapshot.avgCycleSpendUah.toLocaleString("uk-UA")} ₴/цикл)` : ""}${payoutsStr}`,
   ].join("\n");
 }
