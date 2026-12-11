@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { Calendar, HelpCircle, Receipt, X } from "lucide-react";
 import { Transaction } from "@/types/finance";
 import { CATEGORY_COLORS, CATEGORY_ICONS } from "@/constants/categories";
@@ -50,10 +51,24 @@ export function DayDetailModal({
   onClose,
   onSelectTransaction,
 }: DayDetailModalProps) {
-  if (!dateKey) return null;
+  // Зберігаємо останню обрану дату під час плавної анімації закриття
+  const [displayedDateKey, setDisplayedDateKey] = useState<string | null>(
+    dateKey
+  );
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const dragStartYRef = useRef<number | null>(null);
+
+  if (dateKey && dateKey !== displayedDateKey) {
+    setDisplayedDateKey(dateKey);
+  }
+
+  const activeDateKey = dateKey ?? displayedDateKey;
+  if (!activeDateKey) return null;
+
+  const isOpen = Boolean(dateKey);
 
   const dayTransactions = transactions
-    .filter((t) => getKyivDateString(new Date(t.created_at)) === dateKey)
+    .filter((t) => getKyivDateString(new Date(t.created_at)) === activeDateKey)
     .sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -64,50 +79,90 @@ export function DayDetailModal({
     0
   );
 
-  const heading = formatDayHeading(dateKey);
+  const heading = formatDayHeading(activeDateKey);
+
+  const handleDragStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    dragStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+
+  const handleDragMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null) return;
+    const delta = (e.touches[0]?.clientY ?? 0) - dragStartYRef.current;
+    if (delta > 0) {
+      setDragOffsetY(delta);
+    }
+  };
+
+  const handleDragEnd = () => {
+    if (dragStartYRef.current === null) return;
+    dragStartYRef.current = null;
+    if (dragOffsetY > 80) {
+      setDragOffsetY(0);
+      onClose();
+    } else {
+      setDragOffsetY(0);
+    }
+  };
 
   return (
     <ModalShell
-      isOpen={Boolean(dateKey)}
+      isOpen={isOpen}
       onClose={onClose}
+      transitionPreset="sheet"
       ariaLabel={`Історія витрат за ${heading}`}
       containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       panelClassName="relative z-10 flex max-h-[88vh] min-h-0 w-full max-w-lg flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:rounded-3xl sm:p-6 sm:pb-6"
+      panelStyle={
+        dragOffsetY > 0
+          ? {
+              transform: `translate3d(0, ${dragOffsetY}px, 0)`,
+              transition: "none",
+            }
+          : undefined
+      }
     >
-      {/* Grabber Bar для iOS */}
-      <div className="mx-auto mb-3 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/50 sm:hidden" />
+      {/* Зона свайпу вниз для iOS-шторки (Grabber + шапка) */}
+      <div
+        onTouchStart={handleDragStart}
+        onTouchMove={handleDragMove}
+        onTouchEnd={handleDragEnd}
+        className="touch-none"
+      >
+        {/* Grabber Bar для iOS */}
+        <div className="mx-auto mb-3 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/60 sm:hidden" />
 
-      {/* Заголовок модалки */}
-      <div className="mb-4 flex items-center justify-between border-b border-zinc-800/80 pb-3.5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
-            <Calendar size={20} />
+        {/* Заголовок модалки */}
+        <div className="mb-4 flex items-center justify-between border-b border-zinc-800/80 pb-3.5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
+              <Calendar size={20} />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-white">{heading}</h2>
+              <p className="font-mono text-xs text-zinc-400 tabular-nums">
+                Всього:{" "}
+                <strong className="font-semibold text-zinc-100">
+                  {totalAmount.toLocaleString("uk-UA", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{" "}
+                  ₴
+                </strong>{" "}
+                <span className="text-zinc-600">•</span>{" "}
+                {dayTransactions.length} оп.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-bold text-white">{heading}</h2>
-            <p className="font-mono text-xs text-zinc-400 tabular-nums">
-              Всього:{" "}
-              <strong className="font-semibold text-zinc-100">
-                {totalAmount.toLocaleString("uk-UA", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}{" "}
-                ₴
-              </strong>{" "}
-              <span className="text-zinc-600">•</span> {dayTransactions.length}{" "}
-              оп.
-            </p>
-          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Закрити"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
+          >
+            <X size={16} />
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Закрити"
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
-        >
-          <X size={16} />
-        </button>
       </div>
 
       {/* Список транзакцій за день */}

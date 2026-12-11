@@ -1,6 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 
 const emptySubscribe = () => () => {};
@@ -35,7 +40,9 @@ interface ModalShellProps {
   children: React.ReactNode;
   containerClassName?: string;
   panelClassName?: string;
+  panelStyle?: React.CSSProperties;
   usePortal?: boolean;
+  transitionPreset?: "none" | "sheet";
 }
 
 /**
@@ -52,7 +59,9 @@ export function ModalShell({
   children,
   containerClassName = "fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm",
   panelClassName = "relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl",
+  panelStyle,
   usePortal = true,
+  transitionPreset = "none",
 }: ModalShellProps) {
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -62,6 +71,25 @@ export function ModalShell({
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  const [isClosing, setIsClosing] = useState(false);
+
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      setIsClosing(false);
+    } else if (transitionPreset !== "none") {
+      setIsClosing(true);
+    }
+  }
+
+  useEffect(() => {
+    if (!isClosing) return;
+    const timer = window.setTimeout(() => {
+      setIsClosing(false);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [isClosing]);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -78,10 +106,10 @@ export function ModalShell({
     }
     openModalCount += 1;
 
-    // Переводимо фокус усередину діалогу (на перший елемент із autoFocus або на саму панель)
+    // Переводимо фокус усередину діалогу без стрибка прокрутки на iOS/desktop
     const panel = panelRef.current;
     if (panel && !panel.contains(document.activeElement)) {
-      panel.focus();
+      panel.focus({ preventScroll: true });
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -134,26 +162,36 @@ export function ModalShell({
         document.body.style.overflow = savedBodyOverflow ?? "";
         savedBodyOverflow = null;
       }
-      previousFocusRef.current?.focus?.();
+      previousFocusRef.current?.focus?.({ preventScroll: true });
     };
   }, [isOpen]);
 
-  if (!isOpen || !isClient) {
+  const shouldRender = isOpen || isClosing;
+  if (!shouldRender || !isClient) {
     return null;
   }
 
+  const isSheetAnimated = transitionPreset === "sheet";
+
   const content = (
     <div
-      className={containerClassName}
+      className={`${containerClassName}${isSheetAnimated ? "modal-sheet-backdrop" : ""}`}
+      data-closing={isClosing ? "true" : undefined}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
     >
-      <div className="fixed inset-0" aria-hidden="true" onClick={onClose} />
+      <div
+        className="fixed inset-0"
+        aria-hidden="true"
+        onClick={isClosing ? undefined : onClose}
+      />
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`${panelClassName} focus:outline-none`}
+        style={panelStyle}
+        data-closing={isClosing ? "true" : undefined}
+        className={`${panelClassName}${isSheetAnimated ? "modal-sheet-panel" : ""} focus:outline-none`}
       >
         {children}
       </div>

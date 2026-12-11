@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { DayDetailModal } from "@/components/DayDetailModal";
 import {
   Transaction,
   BudgetCycle,
@@ -20,10 +21,6 @@ const CategoryDetailModal = dynamic(
     import("@/components/CategoryDetailModal").then(
       (m) => m.CategoryDetailModal
     ),
-  { ssr: false }
-);
-const DayDetailModal = dynamic(
-  () => import("@/components/DayDetailModal").then((m) => m.DayDetailModal),
   { ssr: false }
 );
 const CreateTransactionDrawer = dynamic(
@@ -290,14 +287,12 @@ export function DashboardModals({
         />
       )}
 
-      {selectedDay && (
-        <DayDetailModal
-          dateKey={selectedDay}
-          transactions={filteredTransactions}
-          onClose={onCloseDay}
-          onSelectTransaction={onSelectTransaction}
-        />
-      )}
+      <DayDetailModal
+        dateKey={selectedDay}
+        transactions={filteredTransactions}
+        onClose={onCloseDay}
+        onSelectTransaction={onSelectTransaction}
+      />
 
       {selectedProjectTag && (
         <TagProjectModal

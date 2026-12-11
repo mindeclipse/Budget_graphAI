@@ -14,6 +14,7 @@ import {
   Cell,
 } from "recharts";
 import { DailyStatItem } from "@/hooks/useBudgetMetrics";
+import { triggerHaptic } from "@/lib/haptics";
 
 interface DailyDynamicsChartProps {
   dailyStats: DailyStatItem[];
@@ -86,6 +87,7 @@ function CapsuleBarShape({
   const handleClick = (e: React.MouseEvent<SVGGElement>) => {
     if (!onSelectDay || !payload?.dateKey) return;
     e.stopPropagation();
+    triggerHaptic("light");
     onSelectDay(payload.dateKey);
   };
 
@@ -305,6 +307,7 @@ export function DailyDynamicsChart({
                         )
                       : undefined;
                 if (point?.dateKey) {
+                  triggerHaptic("light");
                   onSelectDay(point.dateKey);
                 }
               }}
