@@ -71,7 +71,7 @@ export async function POST(req: Request) {
       );
     }
 
-    let rows: any[][];
+    let rows: unknown[][];
     try {
       const workbook = XLSX.read(buffer, {
         type: "buffer",
@@ -116,10 +116,14 @@ export async function POST(req: Request) {
         header: 1,
         raw: true,
         defval: null,
-      }) as any[][];
-    } catch (parseErr: any) {
+      }) as unknown[][];
+    } catch (parseErr: unknown) {
       return NextResponse.json(
-        { error: "Помилка читання Excel-файлу: " + (parseErr.message || "") },
+        {
+          error:
+            "Помилка читання Excel-файлу: " +
+            (parseErr instanceof Error ? parseErr.message : ""),
+        },
         { status: 400 }
       );
     }
@@ -134,11 +138,13 @@ export async function POST(req: Request) {
     let parsedResult;
     try {
       parsedResult = parseInzhurStatementRows(rows);
-    } catch (err: any) {
+    } catch (err: unknown) {
       return NextResponse.json(
         {
           error:
-            err.message || "Не вдалося розпізнати структуру виписки Inzhur",
+            err instanceof Error
+              ? err.message
+              : "Не вдалося розпізнати структуру виписки Inzhur",
         },
         { status: 400 }
       );
@@ -170,19 +176,29 @@ export async function POST(req: Request) {
       throw fetchErr;
     }
 
+    interface ExistingInvestmentRow {
+      id: number;
+      external_id?: string | null;
+      amount: number;
+      created_at: string;
+      source?: string | null;
+      merchant_raw?: string | null;
+    }
+
+    const typedExisting = (existingRecords || []) as ExistingInvestmentRow[];
     const existingIds = new Set(
-      (existingRecords || []).map((r: any) => r.external_id).filter(Boolean)
+      typedExisting.map((r) => r.external_id).filter(Boolean)
     );
 
     // Список існуючих операцій не з виписки Inzhur (наприклад, завантажених як PDF-квитанція)
-    const nonInzhurRecords = (existingRecords || []).filter(
-      (r: any) => r.source !== "inzhur_statement"
+    const nonInzhurRecords = typedExisting.filter(
+      (r) => r.source !== "inzhur_statement"
     );
 
     const newItems: ParsedInzhurTransaction[] = [];
     const pendingMatchUpdates: Array<{
       id: number;
-      updateData: Record<string, any>;
+      updateData: Record<string, unknown>;
     }> = [];
 
     for (const item of validatedTransactions) {
@@ -194,7 +210,7 @@ export async function POST(req: Request) {
       // Б. Розумна дедуплікація проти квитанцій bank_receipt_pdf:
       // Якщо в межах 3 днів уже є платіж на ту саму точну суму
       const itemTime = new Date(item.created_at).getTime();
-      const matchIndex = nonInzhurRecords.findIndex((existing: any) => {
+      const matchIndex = nonInzhurRecords.findIndex((existing) => {
         const existingTime = new Date(existing.created_at).getTime();
         const diffDays =
           Math.abs(itemTime - existingTime) / (1000 * 60 * 60 * 24);
@@ -211,7 +227,7 @@ export async function POST(req: Request) {
         existingIds.add(item.external_id);
 
         // Оновлюємо external_id у існуючій транзакції для прив'язки
-        const updateData: Record<string, any> = {
+        const updateData: Record<string, unknown> = {
           external_id: item.external_id,
         };
 
@@ -278,14 +294,16 @@ export async function POST(req: Request) {
       total_rows: totalRows,
       message: `Успішно імпортовано ${newItems.length} операцій капіталу (${skippedDuplicates} дублікатів пропущено).`,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API transactions/import-inzhur POST error]:", error);
     return NextResponse.json(
       {
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка обробки файлу"
-            : error?.message || "Помилка сервера",
+            : error instanceof Error
+              ? error.message
+              : "Помилка сервера",
       },
       { status: 500 }
     );

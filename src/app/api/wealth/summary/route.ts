@@ -2,6 +2,7 @@ import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getCommercialRates } from "@/lib/currency";
+import { WishlistItem, CostPerUseItem, CategoryBudget } from "@/types/finance";
 
 export const dynamic = "force-dynamic";
 
@@ -61,32 +62,30 @@ export async function GET(req: Request) {
 
     // Обробка вішліста та охолодження імпульсивних покупок
     const now = new Date();
-    const rawWishlist = wishlistRes.data || [];
-    const wishlistItems = rawWishlist.map((item: any) => {
+    const rawWishlist = (wishlistRes.data || []) as WishlistItem[];
+    const wishlistItems = rawWishlist.map((item) => {
       if (item.status === "cooling" && new Date(item.cooling_end_date) <= now) {
-        return { ...item, status: "ready" };
+        return { ...item, status: "ready" as const };
       }
       return item;
     });
 
     const wishlistSavedAmount = wishlistItems
-      .filter((i: any) => i.status === "saved")
-      .reduce((sum: number, i: any) => sum + Number(i.estimated_price || 0), 0);
+      .filter((i) => i.status === "saved")
+      .reduce((sum, i) => sum + Number(i.estimated_price || 0), 0);
     const coolingCount = wishlistItems.filter(
-      (i: any) => i.status === "cooling"
+      (i) => i.status === "cooling"
     ).length;
-    const readyCount = wishlistItems.filter(
-      (i: any) => i.status === "ready"
-    ).length;
+    const readyCount = wishlistItems.filter((i) => i.status === "ready").length;
     const pendingAmount = wishlistItems
-      .filter((i: any) => i.status === "cooling" || i.status === "ready")
-      .reduce((sum: number, i: any) => sum + Number(i.estimated_price || 0), 0);
+      .filter((i) => i.status === "cooling" || i.status === "ready")
+      .reduce((sum, i) => sum + Number(i.estimated_price || 0), 0);
 
     // Обробка вартості за використання (Cost-per-use ROI)
     let totalInvested = 0;
     let totalMoneySaved = 0;
-    const rawCpu = costPerUseRes.data || [];
-    const cpuItems = rawCpu.map((item: any) => {
+    const rawCpu = (costPerUseRes.data || []) as CostPerUseItem[];
+    const cpuItems = rawCpu.map((item) => {
       const price = Number(item.purchase_price || 0);
       const uses = Math.max(1, Number(item.total_uses || 1));
       const currentCost = Math.round((price / uses) * 100) / 100;
@@ -116,7 +115,7 @@ export async function GET(req: Request) {
 
     // Мапа категорійних лімітів
     const categoryBudgetsMap: Record<string, number> = {};
-    (catBudgetsRes.data || []).forEach((b: any) => {
+    ((catBudgetsRes.data || []) as CategoryBudget[]).forEach((b) => {
       categoryBudgetsMap[b.category_name] = Number(b.monthly_limit);
     });
 
@@ -159,7 +158,7 @@ export async function GET(req: Request) {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API wealth/summary GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },

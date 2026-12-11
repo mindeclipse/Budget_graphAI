@@ -24,11 +24,38 @@ export async function GET() {
     if (error) throw error;
 
     // Підтягуємо зв'язані скарбнички, якщо є
-    const goalIds = (data || [])
-      .map((i: any) => i.savings_goal_id)
-      .filter((id: any): id is number => typeof id === "number" && id > 0);
+    type RawWishlistRow = {
+      id: number;
+      title: string;
+      estimated_price: number;
+      currency: string;
+      category_name: string;
+      url?: string | null;
+      notes?: string | null;
+      cooling_days: number;
+      cooling_end_date: string;
+      status: string;
+      resolved_at?: string | null;
+      created_at: string;
+      initial_price?: number | null;
+      target_price?: number | null;
+      price_history?: unknown;
+      savings_goal_id?: number | null;
+    };
+    type LinkedGoalRow = {
+      id: number;
+      name: string;
+      target_amount: number | null;
+      current_amount: number;
+      currency: string;
+    };
 
-    let goalsMap: Record<number, any> = {};
+    const rows = (data || []) as RawWishlistRow[];
+    const goalIds = rows
+      .map((i) => i.savings_goal_id)
+      .filter((id): id is number => typeof id === "number" && id > 0);
+
+    let goalsMap: Record<number, LinkedGoalRow> = {};
     if (goalIds.length > 0) {
       try {
         const { data: goalsData } = await supabaseAdmin
@@ -36,7 +63,9 @@ export async function GET() {
           .select("id, name, target_amount, current_amount, currency")
           .in("id", goalIds);
         if (goalsData) {
-          goalsMap = Object.fromEntries(goalsData.map((g: any) => [g.id, g]));
+          goalsMap = Object.fromEntries(
+            (goalsData as LinkedGoalRow[]).map((g) => [g.id, g])
+          );
         }
       } catch (gErr) {
         console.warn("[API wishlist] Could not fetch linked goals:", gErr);
@@ -44,7 +73,7 @@ export async function GET() {
     }
 
     const now = new Date();
-    const items = (data || []).map((item: any) => {
+    const items = rows.map((item) => {
       // Якщо статус "cooling", але дата охолодження вже минула - статус стає "ready"
       let currentStatus = item.status;
       if (item.status === "cooling" && new Date(item.cooling_end_date) <= now) {
@@ -87,7 +116,7 @@ export async function GET() {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API wishlist GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -118,7 +147,7 @@ export async function POST(req: Request) {
       } = resolveParsed.data;
       const supabaseAdmin = getSupabaseAdmin();
 
-      let updateData: Record<string, any> = {};
+      let updateData: Record<string, unknown> = {};
       const nowIso = new Date().toISOString();
 
       if (action === "saved") {
@@ -226,7 +255,7 @@ export async function POST(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, item: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API wishlist POST error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -264,7 +293,7 @@ export async function PATCH(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, item: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API wishlist PATCH error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -299,7 +328,7 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API wishlist DELETE error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },

@@ -1,26 +1,45 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import { escapeHtml } from "@/lib/security";
 import { renderProgressBar } from "@/lib/bot/formatters";
 import { ROUNDUP_GOAL_NAME } from "@/lib/roundup-utils";
+
+interface EmergencyGoalRow {
+  id: number;
+  name?: string | null;
+  target_amount?: number | null;
+  current_amount?: number | null;
+  currency?: string | null;
+}
+
+interface EmergencyTxRow {
+  amount?: number | null;
+  created_at?: string | null;
+  merchant_raw?: string | null;
+  category_name?: string | null;
+  source?: string | null;
+}
 
 /**
  * Обробник запиту про стан подушки безпеки та скарбнички автоокруглення
  */
 export async function handleTelegramEmergencyFundCommand(
-  supabaseAdmin: any,
+  supabaseAdmin: Pick<SupabaseClient, "from">,
   now: Date = new Date()
 ): Promise<string> {
-  const { data: goals } = await supabaseAdmin
+  const { data: rawGoals } = await supabaseAdmin
     .from("savings_goals")
     .select("id, name, target_amount, current_amount, currency")
     .order("id", { ascending: true });
 
-  const cushionGoal = (goals || []).find(
-    (g: any) =>
+  const goals = (rawGoals || []) as EmergencyGoalRow[];
+
+  const cushionGoal = goals.find(
+    (g) =>
       g.name?.toLowerCase().includes("подушка") ||
       g.name?.toLowerCase() === ROUNDUP_GOAL_NAME.toLowerCase()
   );
 
-  const otherGoals = (goals || []).filter((g: any) => g.id !== cushionGoal?.id);
+  const otherGoals = goals.filter((g) => g.id !== cushionGoal?.id);
 
   const { data: rawRoundupTxs } = await supabaseAdmin
     .from("transactions")
@@ -30,10 +49,10 @@ export async function handleTelegramEmergencyFundCommand(
     )
     .is("deleted_at", null);
 
-  const roundupTxs: any[] = [];
-  const directTransfers: any[] = [];
+  const roundupTxs: EmergencyTxRow[] = [];
+  const directTransfers: EmergencyTxRow[] = [];
 
-  for (const t of rawRoundupTxs || []) {
+  for (const t of (rawRoundupTxs || []) as EmergencyTxRow[]) {
     const m = (t.merchant_raw || "").toLowerCase();
     if (
       m.includes("округлення") ||
@@ -48,19 +67,13 @@ export async function handleTelegramEmergencyFundCommand(
 
   const totalRoundupAmount =
     Math.round(
-      roundupTxs.reduce(
-        (sum: number, t: any) => sum + Number(t.amount || 0),
-        0
-      ) * 100
+      roundupTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0) * 100
     ) / 100;
   const totalRoundupsCount = roundupTxs.length;
 
   const directTransferTotal =
     Math.round(
-      directTransfers.reduce(
-        (sum: number, t: any) => sum + Number(t.amount || 0),
-        0
-      ) * 100
+      directTransfers.reduce((sum, t) => sum + Number(t.amount || 0), 0) * 100
     ) / 100;
   const directTransfersCount = directTransfers.length;
 
@@ -71,14 +84,12 @@ export async function handleTelegramEmergencyFundCommand(
   ).toISOString();
 
   const monthRoundupTxs = roundupTxs.filter(
-    (t: any) => t.created_at && t.created_at >= currentMonthStart
+    (t) =>
+      Boolean(t.created_at) && (t.created_at as string) >= currentMonthStart
   );
   const monthRoundupAmount =
     Math.round(
-      monthRoundupTxs.reduce(
-        (sum: number, t: any) => sum + Number(t.amount || 0),
-        0
-      ) * 100
+      monthRoundupTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0) * 100
     ) / 100;
   const monthRoundupCount = monthRoundupTxs.length;
 
@@ -128,7 +139,9 @@ export async function handleTelegramEmergencyFundCommand(
               ? "₴"
               : g.currency;
       const amount = Number(g.current_amount || 0).toLocaleString("uk-UA");
-      lines.push(`• ${escapeHtml(g.name)}: <b>${amount} ${currSymbol}</b>`);
+      lines.push(
+        `• ${escapeHtml(g.name || "")}: <b>${amount} ${currSymbol}</b>`
+      );
     }
   }
 

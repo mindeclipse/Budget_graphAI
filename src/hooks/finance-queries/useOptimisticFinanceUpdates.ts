@@ -10,6 +10,34 @@ import {
 } from "@/types/finance";
 import { FINANCE_KEYS, CyclesResponse } from "./keys";
 
+interface WealthSummaryCache {
+  categoryBudgets?: Record<string, number>;
+  goals?: SavingsGoal[];
+  investments?: InvestmentAsset[];
+  wishlist?: {
+    items?: WishlistItem[];
+    metrics?: {
+      cooling_count?: number;
+      ready_count?: number;
+      pending_amount?: number;
+      saved_amount?: number;
+    };
+  };
+  costPerUse?: {
+    items?: CostPerUseItem[];
+    metrics?: {
+      total_tracked_assets?: number;
+      total_invested?: number;
+      total_money_saved?: number;
+    };
+  };
+  rates?: {
+    USD: number;
+    EUR: number;
+    PLN: number;
+  };
+}
+
 export function createFinanceInvalidations(queryClient: QueryClient) {
   const invalidateTransactions = () => {
     return queryClient.invalidateQueries({
@@ -126,43 +154,52 @@ export function createOptimisticFinanceMutators(queryClient: QueryClient) {
     categoryName: string,
     limit: number
   ) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old) return old;
-      return {
-        ...old,
-        categoryBudgets: {
-          ...(old.categoryBudgets || {}),
-          [categoryName]: limit,
-        },
-      };
-    });
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          categoryBudgets: {
+            ...(old.categoryBudgets || {}),
+            [categoryName]: limit,
+          },
+        };
+      }
+    );
   };
 
   const deleteCategoryBudgetOptimistic = (categoryName: string) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old) return old;
-      const copy = { ...(old.categoryBudgets || {}) };
-      delete copy[categoryName];
-      return {
-        ...old,
-        categoryBudgets: copy,
-      };
-    });
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old) return old;
+        const copy = { ...(old.categoryBudgets || {}) };
+        delete copy[categoryName];
+        return {
+          ...old,
+          categoryBudgets: copy,
+        };
+      }
+    );
   };
 
   // --- SAVINGS GOALS ---
   const depositSavingsGoalOptimistic = (goalId: number, amount: number) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old || !Array.isArray(old.goals)) return old;
-      return {
-        ...old,
-        goals: old.goals.map((g: SavingsGoal) =>
-          g.id === goalId
-            ? { ...g, current_amount: Number(g.current_amount || 0) + amount }
-            : g
-        ),
-      };
-    });
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old || !Array.isArray(old.goals)) return old;
+        return {
+          ...old,
+          goals: old.goals.map((g: SavingsGoal) =>
+            g.id === goalId
+              ? { ...g, current_amount: Number(g.current_amount || 0) + amount }
+              : g
+          ),
+        };
+      }
+    );
   };
 
   const upsertSavingsGoalOptimistic = (
@@ -172,41 +209,47 @@ export function createOptimisticFinanceMutators(queryClient: QueryClient) {
       currency: string;
     }
   ) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old) return old;
-      const goals = Array.isArray(old.goals) ? [...old.goals] : [];
-      if (goal.id && goal.id > 0) {
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old) return old;
+        const goals = Array.isArray(old.goals) ? [...old.goals] : [];
+        if (goal.id && goal.id > 0) {
+          return {
+            ...old,
+            goals: goals.map((g: SavingsGoal) =>
+              g.id === goal.id ? { ...g, ...goal } : g
+            ),
+          };
+        }
+        const newGoal: SavingsGoal = {
+          id: -Date.now(),
+          name: goal.name,
+          current_amount: goal.current_amount,
+          target_amount: goal.target_amount ?? null,
+          currency: goal.currency,
+          target_date: goal.target_date ?? null,
+          created_at: new Date().toISOString(),
+        };
         return {
           ...old,
-          goals: goals.map((g: SavingsGoal) =>
-            g.id === goal.id ? { ...g, ...goal } : g
-          ),
+          goals: [...goals, newGoal],
         };
       }
-      const newGoal: SavingsGoal = {
-        id: -Date.now(),
-        name: goal.name,
-        current_amount: goal.current_amount,
-        target_amount: goal.target_amount ?? null,
-        currency: goal.currency,
-        target_date: goal.target_date ?? null,
-        created_at: new Date().toISOString(),
-      };
-      return {
-        ...old,
-        goals: [...goals, newGoal],
-      };
-    });
+    );
   };
 
   const deleteSavingsGoalOptimistic = (goalId: number) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old || !Array.isArray(old.goals)) return old;
-      return {
-        ...old,
-        goals: old.goals.filter((g: SavingsGoal) => g.id !== goalId),
-      };
-    });
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old || !Array.isArray(old.goals)) return old;
+        return {
+          ...old,
+          goals: old.goals.filter((g: SavingsGoal) => g.id !== goalId),
+        };
+      }
+    );
   };
 
   // --- INVESTMENTS ---
@@ -216,55 +259,61 @@ export function createOptimisticFinanceMutators(queryClient: QueryClient) {
       current_value: number;
       invested_amount: number;
       currency: string;
-      asset_type: any;
+      asset_type: InvestmentAsset["asset_type"];
     }
   ) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old) return old;
-      const investments = Array.isArray(old.investments)
-        ? [...old.investments]
-        : [];
-      if (asset.id && asset.id > 0) {
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old) return old;
+        const investments = Array.isArray(old.investments)
+          ? [...old.investments]
+          : [];
+        if (asset.id && asset.id > 0) {
+          return {
+            ...old,
+            investments: investments.map((a: InvestmentAsset) =>
+              a.id === asset.id ? { ...a, ...asset } : a
+            ),
+          };
+        }
+        const newAsset: InvestmentAsset = {
+          id: -Date.now(),
+          asset_name: asset.asset_name,
+          asset_type: asset.asset_type,
+          invested_amount: asset.invested_amount,
+          current_value: asset.current_value,
+          currency: asset.currency,
+          yield_percent: asset.yield_percent ?? null,
+          maturity_date: asset.maturity_date ?? null,
+          notes: asset.notes ?? null,
+          coupons: asset.coupons ?? [],
+          quantity: asset.quantity ?? null,
+          coupon_amount: asset.coupon_amount ?? null,
+          is_archived: asset.is_archived ?? false,
+          created_at: new Date().toISOString(),
+        };
         return {
           ...old,
-          investments: investments.map((a: InvestmentAsset) =>
-            a.id === asset.id ? { ...a, ...asset } : a
-          ),
+          investments: [...investments, newAsset],
         };
       }
-      const newAsset: InvestmentAsset = {
-        id: -Date.now(),
-        asset_name: asset.asset_name,
-        asset_type: asset.asset_type,
-        invested_amount: asset.invested_amount,
-        current_value: asset.current_value,
-        currency: asset.currency,
-        yield_percent: asset.yield_percent ?? null,
-        maturity_date: asset.maturity_date ?? null,
-        notes: asset.notes ?? null,
-        coupons: asset.coupons ?? [],
-        quantity: asset.quantity ?? null,
-        coupon_amount: asset.coupon_amount ?? null,
-        is_archived: asset.is_archived ?? false,
-        created_at: new Date().toISOString(),
-      };
-      return {
-        ...old,
-        investments: [...investments, newAsset],
-      };
-    });
+    );
   };
 
   const deleteInvestmentOptimistic = (assetId: number) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old || !Array.isArray(old.investments)) return old;
-      return {
-        ...old,
-        investments: old.investments.filter(
-          (a: InvestmentAsset) => a.id !== assetId
-        ),
-      };
-    });
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old || !Array.isArray(old.investments)) return old;
+        return {
+          ...old,
+          investments: old.investments.filter(
+            (a: InvestmentAsset) => a.id !== assetId
+          ),
+        };
+      }
+    );
   };
 
   // --- WISHLIST ---
@@ -277,89 +326,100 @@ export function createOptimisticFinanceMutators(queryClient: QueryClient) {
       cooling_days: number;
     }
   ) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old) return old;
-      const existingItems = old.wishlist?.items || [];
-      const newWish: WishlistItem = {
-        id: -Date.now(),
-        title: item.title,
-        estimated_price: item.estimated_price,
-        currency: item.currency,
-        category_name: item.category_name,
-        url: item.url || null,
-        notes: item.notes || null,
-        cooling_days: item.cooling_days,
-        cooling_end_date: new Date(
-          Date.now() + item.cooling_days * 86400000
-        ).toISOString(),
-        status: "cooling",
-        created_at: new Date().toISOString(),
-      };
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old) return old;
+        const existingItems = old.wishlist?.items || [];
+        const newWish: WishlistItem = {
+          id: -Date.now(),
+          title: item.title,
+          estimated_price: item.estimated_price,
+          currency: item.currency,
+          category_name: item.category_name,
+          url: item.url || null,
+          notes: item.notes || null,
+          cooling_days: item.cooling_days,
+          cooling_end_date: new Date(
+            Date.now() + item.cooling_days * 86400000
+          ).toISOString(),
+          status: "cooling",
+          created_at: new Date().toISOString(),
+        };
 
-      const metrics = old.wishlist?.metrics || {};
-      return {
-        ...old,
-        wishlist: {
-          ...old.wishlist,
-          items: [newWish, ...existingItems],
-          metrics: {
-            ...metrics,
-            cooling_count: (metrics.cooling_count || 0) + 1,
-            pending_amount:
-              (metrics.pending_amount || 0) + item.estimated_price,
+        const metrics = old.wishlist?.metrics || {};
+        return {
+          ...old,
+          wishlist: {
+            ...old.wishlist,
+            items: [newWish, ...existingItems],
+            metrics: {
+              ...metrics,
+              cooling_count: (metrics.cooling_count || 0) + 1,
+              pending_amount:
+                (metrics.pending_amount || 0) + item.estimated_price,
+            },
           },
-        },
-      };
-    });
+        };
+      }
+    );
   };
 
   const resolveWishlistOptimistic = (
     id: number,
     status: "saved" | "purchased"
   ) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old || !old.wishlist?.items) return old;
-      const items = old.wishlist.items.map((it: WishlistItem) =>
-        it.id === id
-          ? { ...it, status, resolved_at: new Date().toISOString() }
-          : it
-      );
-      const target = old.wishlist.items.find(
-        (it: WishlistItem) => it.id === id
-      );
-      const metrics = { ...(old.wishlist.metrics || {}) };
-      if (target && status === "saved") {
-        metrics.saved_amount =
-          (metrics.saved_amount || 0) + Number(target.estimated_price || 0);
-      }
-      if (target && target.status === "cooling") {
-        metrics.cooling_count = Math.max(0, (metrics.cooling_count || 0) - 1);
-      } else if (target && target.status === "ready") {
-        metrics.ready_count = Math.max(0, (metrics.ready_count || 0) - 1);
-      }
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old || !old.wishlist?.items) return old;
+        const items = old.wishlist.items.map((it: WishlistItem) =>
+          it.id === id
+            ? { ...it, status, resolved_at: new Date().toISOString() }
+            : it
+        );
+        const target = old.wishlist.items.find(
+          (it: WishlistItem) => it.id === id
+        );
+        const metrics = { ...(old.wishlist.metrics || {}) };
+        if (target && status === "saved") {
+          metrics.saved_amount =
+            (metrics.saved_amount || 0) + Number(target.estimated_price || 0);
+        }
+        if (target && target.status === "cooling") {
+          metrics.cooling_count = Math.max(0, (metrics.cooling_count || 0) - 1);
+        } else if (target && target.status === "ready") {
+          metrics.ready_count = Math.max(0, (metrics.ready_count || 0) - 1);
+        }
 
-      return {
-        ...old,
-        wishlist: {
-          ...old.wishlist,
-          items,
-          metrics,
-        },
-      };
-    });
+        return {
+          ...old,
+          wishlist: {
+            ...old.wishlist,
+            items,
+            metrics,
+          },
+        };
+      }
+    );
   };
 
   const deleteWishlistOptimistic = (id: number) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old || !old.wishlist?.items) return old;
-      return {
-        ...old,
-        wishlist: {
-          ...old.wishlist,
-          items: old.wishlist.items.filter((it: WishlistItem) => it.id !== id),
-        },
-      };
-    });
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old || !old.wishlist?.items) return old;
+        return {
+          ...old,
+          wishlist: {
+            ...old.wishlist,
+            items: old.wishlist.items.filter(
+              (it: WishlistItem) => it.id !== id
+            ),
+          },
+        };
+      }
+    );
   };
 
   // --- COST PER USE ---
@@ -374,100 +434,110 @@ export function createOptimisticFinanceMutators(queryClient: QueryClient) {
       target_cost_per_use?: number | null;
     }
   ) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old) return old;
-      const existingItems = old.costPerUse?.items || [];
-      const uses = Math.max(1, item.total_uses || 1);
-      let moneySaved = 0;
-      if (item.benchmark_cost_per_use && item.benchmark_cost_per_use > 0) {
-        const totalBenchmark = item.benchmark_cost_per_use * uses;
-        moneySaved = Math.max(0, totalBenchmark - item.purchase_price);
-      }
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old) return old;
+        const existingItems = old.costPerUse?.items || [];
+        const uses = Math.max(1, item.total_uses || 1);
+        let moneySaved = 0;
+        if (item.benchmark_cost_per_use && item.benchmark_cost_per_use > 0) {
+          const totalBenchmark = item.benchmark_cost_per_use * uses;
+          moneySaved = Math.max(0, totalBenchmark - item.purchase_price);
+        }
 
-      const newCpu: CostPerUseItem = {
-        id: -Date.now(),
-        item_name: item.item_name,
-        category_name: item.category_name,
-        purchase_price: item.purchase_price,
-        currency: item.currency,
-        purchase_date: new Date().toISOString().split("T")[0],
-        total_uses: uses,
-        benchmark_cost_per_use: item.benchmark_cost_per_use ?? null,
-        target_cost_per_use: item.target_cost_per_use ?? null,
-        notes: item.notes ?? null,
-        created_at: new Date().toISOString(),
-      };
+        const newCpu: CostPerUseItem = {
+          id: -Date.now(),
+          item_name: item.item_name,
+          category_name: item.category_name,
+          purchase_price: item.purchase_price,
+          currency: item.currency,
+          purchase_date: new Date().toISOString().split("T")[0],
+          total_uses: uses,
+          benchmark_cost_per_use: item.benchmark_cost_per_use ?? null,
+          target_cost_per_use: item.target_cost_per_use ?? null,
+          notes: item.notes ?? null,
+          created_at: new Date().toISOString(),
+        };
 
-      const metrics = old.costPerUse?.metrics || {};
-      return {
-        ...old,
-        costPerUse: {
-          ...old.costPerUse,
-          items: [newCpu, ...existingItems],
-          metrics: {
-            ...metrics,
-            total_tracked_assets: (metrics.total_tracked_assets || 0) + 1,
-            total_invested: (metrics.total_invested || 0) + item.purchase_price,
-            total_money_saved:
-              (metrics.total_money_saved || 0) + Math.round(moneySaved),
+        const metrics = old.costPerUse?.metrics || {};
+        return {
+          ...old,
+          costPerUse: {
+            ...old.costPerUse,
+            items: [newCpu, ...existingItems],
+            metrics: {
+              ...metrics,
+              total_tracked_assets: (metrics.total_tracked_assets || 0) + 1,
+              total_invested:
+                (metrics.total_invested || 0) + item.purchase_price,
+              total_money_saved:
+                (metrics.total_money_saved || 0) + Math.round(moneySaved),
+            },
           },
-        },
-      };
-    });
+        };
+      }
+    );
   };
 
   const incrementCostPerUseOptimistic = (id: number) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old || !old.costPerUse?.items) return old;
-      let deltaSaved = 0;
-      const items = old.costPerUse.items.map((it: CostPerUseItem) => {
-        if (it.id !== id) return it;
-        const uses = (it.total_uses || 1) + 1;
-        const benchmark = Number(it.benchmark_cost_per_use || 0);
-        if (benchmark > 0) {
-          const oldSaved = Math.max(
-            0,
-            benchmark * (it.total_uses || 1) - it.purchase_price
-          );
-          const newSaved = Math.max(0, benchmark * uses - it.purchase_price);
-          deltaSaved = newSaved - oldSaved;
-        }
-        return {
-          ...it,
-          total_uses: uses,
-          last_used_at: new Date().toISOString(),
-        };
-      });
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old || !old.costPerUse?.items) return old;
+        let deltaSaved = 0;
+        const items = old.costPerUse.items.map((it: CostPerUseItem) => {
+          if (it.id !== id) return it;
+          const uses = (it.total_uses || 1) + 1;
+          const benchmark = Number(it.benchmark_cost_per_use || 0);
+          if (benchmark > 0) {
+            const oldSaved = Math.max(
+              0,
+              benchmark * (it.total_uses || 1) - it.purchase_price
+            );
+            const newSaved = Math.max(0, benchmark * uses - it.purchase_price);
+            deltaSaved = newSaved - oldSaved;
+          }
+          return {
+            ...it,
+            total_uses: uses,
+            last_used_at: new Date().toISOString(),
+          };
+        });
 
-      const metrics = old.costPerUse.metrics || {};
-      return {
-        ...old,
-        costPerUse: {
-          ...old.costPerUse,
-          items,
-          metrics: {
-            ...metrics,
-            total_money_saved:
-              (metrics.total_money_saved || 0) + Math.round(deltaSaved),
+        const metrics = old.costPerUse.metrics || {};
+        return {
+          ...old,
+          costPerUse: {
+            ...old.costPerUse,
+            items,
+            metrics: {
+              ...metrics,
+              total_money_saved:
+                (metrics.total_money_saved || 0) + Math.round(deltaSaved),
+            },
           },
-        },
-      };
-    });
+        };
+      }
+    );
   };
 
   const deleteCostPerUseOptimistic = (id: number) => {
-    queryClient.setQueryData(FINANCE_KEYS.wealthSummary, (old: any) => {
-      if (!old || !old.costPerUse?.items) return old;
-      return {
-        ...old,
-        costPerUse: {
-          ...old.costPerUse,
-          items: old.costPerUse.items.filter(
-            (it: CostPerUseItem) => it.id !== id
-          ),
-        },
-      };
-    });
+    queryClient.setQueryData<WealthSummaryCache>(
+      FINANCE_KEYS.wealthSummary,
+      (old) => {
+        if (!old || !old.costPerUse?.items) return old;
+        return {
+          ...old,
+          costPerUse: {
+            ...old.costPerUse,
+            items: old.costPerUse.items.filter(
+              (it: CostPerUseItem) => it.id !== id
+            ),
+          },
+        };
+      }
+    );
   };
 
   // --- RECURRING ITEMS ---

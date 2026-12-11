@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { RecurringItem } from "@/types/finance";
+import { CreateTransactionPayload } from "@/hooks/transaction-mutations";
 import { DetectedSubscription } from "@/lib/subscription-radar";
 import { triggerHaptic } from "@/lib/haptics";
 import { toast } from "sonner";
@@ -12,14 +13,22 @@ export interface UseRecurringActionsProps {
   };
   markRecurringPaidOptimistic: (id: number, amount: number) => void;
   createTransaction: (
-    tx: any,
-    options?: { onSuccess?: () => void; onError?: (err: any) => void }
+    tx: CreateTransactionPayload,
+    options?: { onSuccess?: () => void; onError?: (err: unknown) => void }
   ) => void;
-  invalidateRecurring: () => void | Promise<any>;
-  invalidateRadar: () => void | Promise<any>;
+  invalidateRecurring: () => void | Promise<unknown>;
+  invalidateRadar: () => void | Promise<unknown>;
   openEditRecurring: (item: RecurringItem) => void;
   closeRecurringModal: () => void;
-  upsertRecurringOptimistic?: (item: any) => void;
+  upsertRecurringOptimistic?: (
+    item: Partial<RecurringItem> & {
+      title: string;
+      amount: number;
+      currency: "UAH" | "USD";
+      category_name: string;
+      day_of_month: number;
+    }
+  ) => void;
   deleteRecurringOptimistic?: (id: number) => void;
 }
 
@@ -132,7 +141,7 @@ export function useRecurringActions({
           invalidateRadar();
           invalidateRecurring();
         },
-        onError: (err: any) => {
+        onError: (err: unknown) => {
           console.error("Помилка списання регулярного платежу:", err);
           invalidateRadar();
         },

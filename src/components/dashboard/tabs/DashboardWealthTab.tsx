@@ -46,24 +46,56 @@ export interface DashboardWealthTabProps {
   wishlistSavedAmount: number;
   costPerUseItems: CostPerUseItem[];
   costPerUseSavedAmount: number;
-  prefillCostPerUse: any;
-  setPrefillCostPerUse: (item: any) => void;
+  prefillCostPerUse: Partial<CostPerUseItem> | null;
+  setPrefillCostPerUse: (item: Partial<CostPerUseItem> | null) => void;
   capitalTransactions: Transaction[];
   onSelectTransaction: (tx: Transaction) => void;
   onAddCapital: () => void;
   onOpenImportInvestment: () => void;
   onDepositSavingsGoalOptimistic?: (goalId: number, amount: number) => void;
-  onUpsertSavingsGoalOptimistic?: (goal: any) => void;
+  onUpsertSavingsGoalOptimistic?: (
+    goal: Partial<SavingsGoal> & {
+      name: string;
+      current_amount: number;
+      currency: string;
+    }
+  ) => void;
   onDeleteSavingsGoalOptimistic?: (goalId: number) => void;
-  onUpsertInvestmentOptimistic?: (asset: any) => void;
+  onUpsertInvestmentOptimistic?: (
+    asset: Partial<InvestmentAsset> & {
+      asset_name: string;
+      current_value: number;
+      invested_amount: number;
+      currency: string;
+      asset_type: InvestmentAsset["asset_type"];
+    }
+  ) => void;
   onDeleteInvestmentOptimistic?: (assetId: number) => void;
-  onAddWishlistOptimistic?: (item: any) => void;
+  onAddWishlistOptimistic?: (
+    item: Partial<WishlistItem> & {
+      title: string;
+      estimated_price: number;
+      currency: string;
+      category_name: string;
+      cooling_days: number;
+    }
+  ) => void;
   onResolveWishlistOptimistic?: (
     id: number,
     status: "saved" | "purchased"
   ) => void;
   onDeleteWishlistOptimistic?: (id: number) => void;
-  onAddCostPerUseOptimistic?: (item: any) => void;
+  onAddCostPerUseOptimistic?: (
+    item: Partial<CostPerUseItem> & {
+      item_name: string;
+      purchase_price: number;
+      currency: string;
+      category_name: string;
+      total_uses?: number;
+      benchmark_cost_per_use?: number | null;
+      target_cost_per_use?: number | null;
+    }
+  ) => void;
   onIncrementCostPerUseOptimistic?: (id: number) => void;
   onDeleteCostPerUseOptimistic?: (id: number) => void;
 }

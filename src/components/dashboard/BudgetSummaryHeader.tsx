@@ -108,7 +108,11 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      toast.success("Резервну копію успішно збережено", { id: toastId });
+      toast.success("Резервну копію успішно збережено", {
+        id: toastId,
+        description:
+          "JSON включає всі таблиці БД; бінарні файли чеків у Supabase Storage зберігаються окремо.",
+      });
     } catch (err: any) {
       toast.error("Не вдалося завантажити бекап", {
         id: toastId,
@@ -124,7 +128,7 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
     const ok = await confirm({
       title: "Відновити дані з бекапу?",
       description:
-        "Записи з вибраного JSON-файлу буде імпортовано та об'єднано з поточною базою.",
+        "Записи з вибраного JSON-файлу буде імпортовано та об'єднано з поточною базою. Бінарні файли чеків у Supabase Storage не перезаписуються.",
       confirmLabel: "Відновити",
       variant: "default",
     });

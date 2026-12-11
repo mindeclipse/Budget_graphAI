@@ -227,7 +227,9 @@ describe("Financial AI Assistant (Step 3)", () => {
       };
 
       const context = await loadFinancialAssistantContext(
-        fakeSupabase,
+        fakeSupabase as unknown as Parameters<
+          typeof loadFinancialAssistantContext
+        >[0],
         new Date("2026-09-15T12:00:00Z")
       );
 

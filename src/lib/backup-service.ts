@@ -1,21 +1,26 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { sendTelegramDocument } from "@/lib/telegram";
 
+export type BackupRow = Record<string, unknown>;
+
 export interface BackupPayload {
   version: string;
   timestamp: string;
   app: string;
+  notes?: {
+    storageReceipts?: string;
+  };
   data: {
-    transactions: any[];
-    budget_cycles: any[];
-    recurring_templates: any[];
-    merchant_rules: any[];
-    savings_goals: any[];
-    investments: any[];
-    category_budgets: any[];
-    wishlist_items: any[];
-    cost_per_use_items: any[];
-    financial_events: any[];
+    transactions: BackupRow[];
+    budget_cycles: BackupRow[];
+    recurring_templates: BackupRow[];
+    merchant_rules: BackupRow[];
+    savings_goals: BackupRow[];
+    investments: BackupRow[];
+    category_budgets: BackupRow[];
+    wishlist_items: BackupRow[];
+    cost_per_use_items: BackupRow[];
+    financial_events: BackupRow[];
   };
   counts: {
     transactions: number;
@@ -35,7 +40,7 @@ export interface BackupPayload {
  * Вибірка всіх рядків з таблиці Supabase з автоматичною пагінацією
  * для обходу системного ліміту PostgREST у 1000 рядків.
  */
-export async function fetchAllRowsFromTable<T = any>(
+export async function fetchAllRowsFromTable<T = BackupRow>(
   supabase: ReturnType<typeof getSupabaseAdmin>,
   tableName: string,
   orderColumn = "id",
@@ -113,6 +118,10 @@ export async function generateBackupData(): Promise<BackupPayload> {
     version: "1.0",
     timestamp: new Date().toISOString(),
     app: "BudgetGraph",
+    notes: {
+      storageReceipts:
+        "JSON backup exports all PostgreSQL tables including receipt metadata/paths; binary PDF/image files in Supabase Storage bucket 'receipts' are stored separately.",
+    },
     data: {
       transactions,
       budget_cycles,
@@ -178,7 +187,7 @@ export async function sendBackupToTelegram(customCaption?: string): Promise<{
         `• Речей (Cost per use): <b>${backup.counts.cost_per_use_items}</b>`,
         `• Подій календаря: <b>${backup.counts.financial_events}</b>`,
         ``,
-        `ℹ️ <i>Файл придатний для миттєвого відновлення через додаток у розділі Налаштування.</i>`,
+        `ℹ️ <i>Файл придатний для миттєвого відновлення через додаток у розділі Налаштування. Бінарні файли чеків у Supabase Storage (bucket receipts) зберігаються окремо.</i>`,
       ].join("\n");
 
     const sent = await sendTelegramDocument(jsonContent, fileName, caption);
@@ -190,11 +199,11 @@ export async function sendBackupToTelegram(customCaption?: string): Promise<{
     }
 
     return { success: true, fileName };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[sendBackupToTelegram error]:", err);
     return {
       success: false,
-      error: err?.message || "Не вдалося сформувати бекап",
+      error: err instanceof Error ? err.message : "Не вдалося сформувати бекап",
     };
   }
 }

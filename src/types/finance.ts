@@ -1,3 +1,19 @@
+export interface TransactionAmortizationMetadata {
+  months: number;
+  monthly_amount?: number;
+  start_date?: string;
+}
+
+export interface TransactionMetadata {
+  comment?: string;
+  note?: string;
+  is_emergency?: boolean;
+  amortization?: TransactionAmortizationMetadata;
+  receipt?: TransactionReceiptMetadata;
+  recurring_id?: number;
+  [key: string]: unknown;
+}
+
 export interface Transaction {
   id: number;
   created_at: string;
@@ -13,7 +29,7 @@ export interface Transaction {
   original_amount?: number | null;
   original_currency?: string | null;
   deleted_at?: string | null;
-  metadata?: Record<string, any> | null;
+  metadata?: TransactionMetadata | null;
 }
 
 export interface TransactionReceiptMetadata {
@@ -186,6 +202,16 @@ export interface FinancialEvent {
 export type CalendarItemSource =
   "cycle" | "recurring" | "investment" | "custom";
 
+export interface CalendarItemMetadata {
+  dbId?: number;
+  category?: string | null;
+  isRecurring?: boolean;
+  notifyDaysBefore?: number[];
+  assetId?: number;
+  assetName?: string;
+  [key: string]: unknown;
+}
+
 export interface CalendarTimelineItem {
   id: string;
   title: string;
@@ -195,5 +221,5 @@ export interface CalendarTimelineItem {
   amount?: number | null;
   currency?: string;
   isCompleted?: boolean;
-  metadata?: Record<string, any>;
+  metadata?: CalendarItemMetadata;
 }

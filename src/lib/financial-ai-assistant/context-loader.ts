@@ -6,11 +6,27 @@ import { getUsdRate } from "@/lib/currency";
 import { Transaction } from "@/types/finance";
 import { FinancialAssistantContext } from "./types";
 
+interface ContextGoalRow {
+  id: number;
+  name: string;
+  target_amount?: number | null;
+  current_amount?: number | null;
+  currency?: string | null;
+}
+
+interface ContextRoundupTxRow {
+  amount?: number | null;
+  created_at?: string | null;
+  merchant_raw?: string | null;
+  category_name?: string | null;
+  source?: string | null;
+}
+
 /**
  * Завантажує та структурує повний фінансовий контекст користувача із Supabase
  */
 export async function loadFinancialAssistantContext(
-  supabaseAdmin: SupabaseClient | any,
+  supabaseAdmin: Pick<SupabaseClient, "from">,
   now: Date = new Date()
 ): Promise<FinancialAssistantContext> {
   const kyivNowStr = new Intl.DateTimeFormat("uk-UA", {
@@ -76,29 +92,30 @@ export async function loadFinancialAssistantContext(
     merchant: t.merchant_raw,
     category: t.category_name || "Інше",
     type: t.type,
-    note: (t as any).metadata?.note || undefined,
-    amortization: (t as any).metadata?.amortization || undefined,
+    note: t.metadata?.note || undefined,
+    amortization: t.metadata?.amortization || undefined,
     is_emergency:
-      Boolean((t as any).metadata?.is_emergency) ||
-      (Array.isArray((t as any).tags) &&
-        (t as any).tags.includes("форсмажор")) ||
+      Boolean(t.metadata?.is_emergency) ||
+      (Array.isArray(t.tags) && t.tags.includes("форсмажор")) ||
       undefined,
   }));
 
   // 3. Цілі накопичення та подушка безпеки
-  const { data: goals } = await supabaseAdmin
+  const { data: rawGoals } = await supabaseAdmin
     .from("savings_goals")
     .select("id, name, target_amount, current_amount, currency")
     .order("id", { ascending: true });
 
-  const cushionGoal = (goals || []).find(
-    (g: any) =>
+  const goals = (rawGoals || []) as ContextGoalRow[];
+
+  const cushionGoal = goals.find(
+    (g) =>
       g.name?.toLowerCase().includes("подушка") ||
       g.name?.toLowerCase() === ROUNDUP_GOAL_NAME.toLowerCase()
   );
-  const otherGoals = (goals || [])
-    .filter((g: any) => g.id !== cushionGoal?.id)
-    .map((g: any) => ({
+  const otherGoals = goals
+    .filter((g) => g.id !== cushionGoal?.id)
+    .map((g) => ({
       name: g.name,
       amount: Number(g.current_amount || 0),
       currency: g.currency || "UAH",
@@ -118,30 +135,29 @@ export async function loadFinancialAssistantContext(
     )
     .is("deleted_at", null);
 
-  const roundupTxs = (rawRoundupTxs || []).filter((t: any) => {
-    const m = (t.merchant_raw || "").toLowerCase();
-    return (
-      m.includes("округлення") || m.includes("решта") || t.source === "roundup"
-    );
-  });
+  const roundupTxs = ((rawRoundupTxs || []) as ContextRoundupTxRow[]).filter(
+    (t) => {
+      const m = (t.merchant_raw || "").toLowerCase();
+      return (
+        m.includes("округлення") ||
+        m.includes("решта") ||
+        t.source === "roundup"
+      );
+    }
+  );
 
   const totalRoundupAmount =
     Math.round(
-      roundupTxs.reduce(
-        (sum: number, t: any) => sum + Number(t.amount || 0),
-        0
-      ) * 100
+      roundupTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0) * 100
     ) / 100;
 
   const monthRoundupTxs = roundupTxs.filter(
-    (t: any) => t.created_at && t.created_at >= currentMonthStart
+    (t) =>
+      Boolean(t.created_at) && (t.created_at as string) >= currentMonthStart
   );
   const monthRoundupAmount =
     Math.round(
-      monthRoundupTxs.reduce(
-        (sum: number, t: any) => sum + Number(t.amount || 0),
-        0
-      ) * 100
+      monthRoundupTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0) * 100
     ) / 100;
 
   // 4. Підписки та регулярні платежі

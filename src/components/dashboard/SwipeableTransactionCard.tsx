@@ -73,11 +73,12 @@ export const SwipeableTransactionCard = memo(function SwipeableTransactionCard({
     !isEmergency &&
     Boolean(amort && typeof amort === "object" && Number(amort.months) > 1);
 
-  const amortMonths = isAmortized ? Number(amort.months) : 1;
-  const amortMonthly = isAmortized
-    ? Number(amort.monthly_amount) ||
-      Math.round(Number(transaction.amount) / amortMonths)
-    : Number(transaction.amount);
+  const amortMonths = isAmortized && amort ? Number(amort.months) : 1;
+  const amortMonthly =
+    isAmortized && amort
+      ? Number(amort.monthly_amount) ||
+        Math.round(Number(transaction.amount) / amortMonths)
+      : Number(transaction.amount);
 
   const transactionComment =
     (transaction.metadata?.comment as string | undefined)?.trim() ||

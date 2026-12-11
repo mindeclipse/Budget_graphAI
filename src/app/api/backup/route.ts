@@ -10,7 +10,7 @@ const MAX_RESTORE_ROWS_PER_TABLE = 20_000;
 function validateTableRows(
   rows: unknown,
   tableName: string
-): Record<string, any>[] | null {
+): Record<string, unknown>[] | null {
   if (!Array.isArray(rows) || rows.length === 0) return null;
   if (rows.length > MAX_RESTORE_ROWS_PER_TABLE) {
     throw new Error(
@@ -18,7 +18,7 @@ function validateTableRows(
     );
   }
   const validRows = rows.filter(
-    (r): r is Record<string, any> =>
+    (r): r is Record<string, unknown> =>
       r !== null && typeof r === "object" && !Array.isArray(r)
   );
   if (validRows.length !== rows.length) {
@@ -54,7 +54,7 @@ export async function GET(req: Request) {
         "Content-Disposition": `attachment; filename="budgetgraph-backup-${new Date().toISOString().slice(0, 10)}.json"`,
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[API backup GET error]:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
       tableName: string,
       rows: unknown,
       onConflict: string,
-      transform?: (r: Record<string, any>) => Record<string, any>
+      transform?: (r: Record<string, unknown>) => Record<string, unknown>
     ) => {
       const validRows = validateTableRows(rows, tableName);
       if (!validRows) return;
@@ -178,7 +178,7 @@ export async function POST(req: Request) {
       },
       { status: hasPartialErrors ? 207 : 200 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[API backup POST error]:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },

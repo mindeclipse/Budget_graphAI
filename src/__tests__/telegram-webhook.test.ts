@@ -1260,7 +1260,11 @@ describe("Telegram Bot Utilities & Logic", () => {
         }),
       };
 
-      const reply = await handleTelegramEmergencyFundCommand(mockSupabase);
+      const reply = await handleTelegramEmergencyFundCommand(
+        mockSupabase as unknown as Parameters<
+          typeof handleTelegramEmergencyFundCommand
+        >[0]
+      );
       expect(reply).toContain("Фінансова подушка безпеки");
       expect(reply).toMatch(/1[\s\u00A0]500 ₴/);
       expect(reply).toMatch(/50[\s\u00A0]000 ₴/);

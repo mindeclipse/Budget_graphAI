@@ -1,20 +1,18 @@
-import { checkAuthSession } from "@/lib/api-auth";
+import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   financialEventCreateSchema,
   financialEventUpdateSchema,
 } from "@/lib/validations";
-import { CalendarTimelineItem, FinancialEvent } from "@/types/finance";
+import {
+  BondCoupon,
+  CalendarTimelineItem,
+  FinancialEvent,
+} from "@/types/finance";
 import { calculateEstimatedCycleEnd, getKyivDateIso } from "@/lib/cycle-utils";
 
 export const dynamic = "force-dynamic";
-
-function getSafeErrorMessage(error: any): string {
-  return process.env.NODE_ENV === "production"
-    ? "Помилка обробки запиту календаря"
-    : error?.message || "Помилка сервера";
-}
 
 /**
  * Отримує всі події для календаря (межі циклу, підписки, виплати інвестицій, кастомні події)
@@ -202,7 +200,7 @@ export async function GET(req: NextRequest) {
 
       // Купонні виплати ОВДП
       if (inv.asset_type === "bonds" && Array.isArray(inv.coupons)) {
-        inv.coupons.forEach((c: any, cIdx: number) => {
+        (inv.coupons as BondCoupon[]).forEach((c, cIdx: number) => {
           if (c.date && Number(c.amount) > 0) {
             const cDate = c.date.slice(0, 10);
             if (cDate >= startIsoDate && cDate <= endIsoDate) {
@@ -317,7 +315,7 @@ export async function GET(req: NextRequest) {
       events: timelineItems,
       customEvents: customEvents,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API calendar/events GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -365,7 +363,7 @@ export async function POST(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, event: data }, { status: 201 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API calendar/events POST error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -408,7 +406,7 @@ export async function PATCH(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, event: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API calendar/events PATCH error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -444,7 +442,7 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, deletedId: Number(id) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API calendar/events DELETE error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
