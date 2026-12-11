@@ -49,6 +49,7 @@ export interface ChatMessage {
   content: string;
   createdAt: string;
   usedModel?: SupportedGeminiModel;
+  usedTools?: string[];
 }
 
 export interface AIChatFinancialContext {
@@ -99,6 +100,7 @@ export interface AIChatResponse {
   reply: string;
   usedModel: SupportedGeminiModel;
   modelFallbackOccurred?: boolean;
+  usedTools?: string[];
 }
 
 export interface ProactiveAlert {

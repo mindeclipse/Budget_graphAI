@@ -6,13 +6,13 @@ import {
   getGeminiClient,
   GEMINI_FALLBACK_CHAIN,
   GEMINI_MODELS,
-  getThinkingConfigForModel,
 } from "@/lib/gemini";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   loadActiveAiMemories,
   formatAiMemoriesForPrompt,
 } from "@/lib/ai-memory";
+import { runGeminiToolLoop } from "@/lib/ai-tools";
 import {
   AIChatRequest,
   AIChatResponse,
@@ -88,7 +88,8 @@ export async function POST(req: NextRequest) {
         : undefined;
 
     const ai = getGeminiClient();
-    const aiMemories = await loadActiveAiMemories(getSupabaseAdmin());
+    const supabaseAdmin = getSupabaseAdmin();
+    const aiMemories = await loadActiveAiMemories(supabaseAdmin);
     const personalMemoryBlock = formatAiMemoriesForPrompt(aiMemories);
 
     // 2. Формування вичерпної системної інструкції фінансового коуча
@@ -185,8 +186,7 @@ ${
       );
     }
 
-    // 4. Безвідмовний мультимодельний Fallback-каскад (Zero Downtime)
-    // Первинна: якісна gemini-3.5-flash. Фолбек: gemini-3.5-flash-lite (500 RPD) для захисту від переліміту
+    // 4. Безвідмовний мультимодельний Fallback-каскад із підтримкою Function Calling
     const targetModel: SupportedGeminiModel =
       safePreferredModel || GEMINI_MODELS.BALANCED;
     const candidateModels: SupportedGeminiModel[] = [
@@ -194,54 +194,30 @@ ${
       ...GEMINI_FALLBACK_CHAIN.filter((m) => m !== targetModel),
     ];
 
-    let replyText = "";
-    let successfullyUsedModel: SupportedGeminiModel = targetModel;
-    let fallbackOccurred = false;
+    const loopResult = await runGeminiToolLoop({
+      ai,
+      supabase: supabaseAdmin,
+      candidateModels,
+      systemInstruction,
+      initialContents: sanitizedMessages,
+      temperature: 0.3,
+      maxOutputTokens: 4096,
+      maxToolRounds: 3,
+      logPrefix: "[AIChat]",
+    });
 
-    for (let i = 0; i < candidateModels.length; i++) {
-      const currentModel = candidateModels[i];
-      try {
-        const config: Record<string, any> = {
-          systemInstruction,
-          maxOutputTokens: 4096,
-          thinkingConfig: getThinkingConfigForModel(currentModel),
-        };
-
-        const response = await ai.models.generateContent({
-          model: currentModel,
-          contents: sanitizedMessages,
-          config,
-        });
-
-        if (response.text) {
-          replyText = response.text;
-          successfullyUsedModel = currentModel;
-          if (i > 0) {
-            fallbackOccurred = true;
-            console.log(
-              `[AIChat] Fallback succeeded: used ${currentModel} instead of ${targetModel}`
-            );
-          }
-          break;
-        }
-      } catch (err: any) {
-        console.warn(
-          `[AIChat] Model ${currentModel} failed (attempt ${i + 1}/${candidateModels.length}):`,
-          err?.message || err
-        );
-      }
-    }
-
-    if (!replyText) {
+    if (!loopResult?.text) {
       throw new Error(
         "Усі доступні моделі Gemini тимчасово недоступні. Будь ласка, спробуйте ще раз."
       );
     }
 
     const responsePayload: AIChatResponse = {
-      reply: replyText,
-      usedModel: successfullyUsedModel,
-      modelFallbackOccurred: fallbackOccurred,
+      reply: loopResult.text,
+      usedModel: loopResult.usedModel,
+      modelFallbackOccurred: loopResult.modelFallbackOccurred,
+      usedTools:
+        loopResult.usedTools.length > 0 ? loopResult.usedTools : undefined,
     };
 
     return NextResponse.json(responsePayload);

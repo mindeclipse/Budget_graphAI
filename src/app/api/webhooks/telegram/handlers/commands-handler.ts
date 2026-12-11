@@ -8,6 +8,9 @@ import {
   loadActiveAiMemories,
   AI_MEMORY_CATEGORY_LABELS,
 } from "@/lib/ai-memory";
+import { loadWealthSnapshotContext } from "@/lib/wealth-snapshot";
+import { simulateCapitalProjection } from "@/lib/ai-tools";
+import { formatAmount } from "@/lib/behavioral-metrics";
 import {
   isPaceInquiry,
   isCycleSummaryInquiry,
@@ -52,10 +55,11 @@ export async function handleStartHelpCommand(): Promise<void> {
     `🏷 <b>Керування категоріями:</b>`,
     `Під кожним повідомленням доступні кнопки швидкої зміни категорії, скасування або розбиття чеку на окремі позиції.`,
     ``,
-    `🧠 <b>Пам'ять AI-радника:</b>`,
+    `🧠 <b>Пам'ять AI-радника та прогнози:</b>`,
     `• <code>/remember текст</code> — запам'ятати правило чи ціль для Gemini`,
     `• <code>/memory</code> — переглянути всі активні правила`,
     `• <code>/forget ID</code> — видалити правило за номером`,
+    `• <code>/forecast</code> — прогноз капіталу на 12 міс. та стрес-тест подушки`,
   ].join("\n");
 
   await sendTelegramMessage(welcomeText, getPersistentReplyKeyboard());
@@ -160,6 +164,59 @@ export async function handleBotInquiry(
     }
 
     await sendTelegramMessage(`🗑 Правило <b>#${id}</b> видалено з пам'яті AI.`);
+    return true;
+  }
+
+  // 0.5. Миттєвий прогноз капіталу та стрес-тест подушки (/forecast)
+  if (/^\/forecast$/i.test(trimmed)) {
+    const snap = await loadWealthSnapshotContext(supabaseAdmin, {
+      snapshotType: "cycle",
+    });
+    if (!snap || snap.netWorthUah <= 0) {
+      await sendTelegramMessage(
+        `🔮 <b>Прогноз капіталу поки недоступний</b> — додайте активи або скарбнички в застосунку.`
+      );
+      return true;
+    }
+
+    const burn = snap.avgCycleSpendUah > 0 ? snap.avgCycleSpendUah : 35000;
+    const hold12m = simulateCapitalProjection({
+      currentInvestmentsUah: snap.investmentsUah,
+      currentSavingsUah: snap.savingsUah,
+      baseAnnualYieldPct: snap.weightedYieldPct || 14,
+      months: 12,
+      monthlyContributionUah: 0,
+    });
+    const stress6m = simulateCapitalProjection({
+      currentInvestmentsUah: snap.investmentsUah,
+      currentSavingsUah: snap.savingsUah,
+      baseAnnualYieldPct: snap.weightedYieldPct || 14,
+      months: 6,
+      monthlyContributionUah: -burn,
+    });
+
+    const lines = [
+      `🔮 <b>Прогноз капіталу &amp; Стрес-тест</b>`,
+      `💎 Зараз: <b>${formatAmount(snap.netWorthUah)} ₴</b> (≈ ${formatAmount(snap.netWorthUsd)} $) · Пасивний дохід: <b>~${formatAmount(snap.passiveIncomeMonthlyUah)} ₴/міс</b>`,
+      ``,
+      `📈 <b>Сценарій «Без нових поповнень» (12 міс., реінвестування купонів):</b>`,
+      `• Обережний (${hold12m.scenarios.conservative.annualYieldPct}%): <b>${formatAmount(hold12m.scenarios.conservative.endNetWorthUah)} ₴</b>`,
+      `• Базовий (${hold12m.scenarios.base.annualYieldPct}%): <b>${formatAmount(hold12m.scenarios.base.endNetWorthUah)} ₴</b> (+${formatAmount(hold12m.scenarios.base.totalPassiveEarnedUah)} ₴ доходу)`,
+      `• Оптимістичний (${hold12m.scenarios.optimistic.annualYieldPct}%): <b>${formatAmount(hold12m.scenarios.optimistic.endNetWorthUah)} ₴</b>`,
+      ``,
+      `🛡️ <b>Стрес-тест «6 міс. з подушки» (витрати ~${formatAmount(burn)} ₴/міс):</b>`,
+      `• Залишок кешу через 6 міс.: <b>${formatAmount(stress6m.scenarios.base.endSavingsUah)} ₴</b>`,
+      `• Залишок загального капіталу: <b>${formatAmount(stress6m.scenarios.base.endNetWorthUah)} ₴</b>`,
+      stress6m.scenarios.base.monthsUntilSavingsDepleted
+        ? `• ⚠️ Кеш-подушка вичерпається на <b>${stress6m.scenarios.base.monthsUntilSavingsDepleted}-му місяці</b> (далі підключаються активи).`
+        : `• ✅ Кеш-подушки вистачає на всі 6 місяців без продажу активів!`,
+      ``,
+      `<i>Можете також спитати будь-який свій сценарій звичайним текстом, напр.: «Що буде через 2 роки, якщо відкладатиму по 15 000 ₴/міс?»</i>`,
+    ];
+
+    await sendTelegramMessage(lines.join("\n"), {
+      inline_keyboard: [[{ text: "📊 Відкрити BudgetGraph", url: appUrl }]],
+    });
     return true;
   }
 

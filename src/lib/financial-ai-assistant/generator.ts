@@ -1,8 +1,7 @@
-import {
-  getGeminiClient,
-  GEMINI_FALLBACK_CHAIN,
-  getThinkingConfigForModel,
-} from "@/lib/gemini";
+import { SupabaseClient } from "@supabase/supabase-js";
+import { getGeminiClient, GEMINI_FALLBACK_CHAIN } from "@/lib/gemini";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { runGeminiToolLoop } from "@/lib/ai-tools";
 import { SupportedGeminiModel } from "@/types/ai";
 import { TelegramReplyMarkup } from "@/lib/telegram";
 import { FinancialAssistantContext } from "./types";
@@ -12,10 +11,12 @@ import { formatTelegramAiHtml } from "./html-formatter";
 
 /**
  * Генерує інтелектуальну фінансову відповідь через каскад моделей Gemini
+ * із підтримкою read-only Function Calling (історія БД, тренди циклів, прогнози капіталу).
  */
 export async function generateFinancialAssistantResponse(
   userQuery: string,
-  context: FinancialAssistantContext
+  context: FinancialAssistantContext,
+  supabaseAdmin?: Pick<SupabaseClient, "from">
 ): Promise<{ replyHtml: string; replyMarkup: TelegramReplyMarkup }> {
   const systemInstruction = buildFinancialAssistantSystemInstruction(context);
   const prompt = `Запитання користувача: "${userQuery}"`;
@@ -28,32 +29,30 @@ export async function generateFinancialAssistantResponse(
     "gemini-3.5-flash-lite",
   ];
 
-  let rawAiText = "";
-  for (const model of candidateModels) {
+  let supabase: Pick<SupabaseClient, "from">;
+  if (supabaseAdmin) {
+    supabase = supabaseAdmin;
+  } else {
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          temperature: 0.3,
-          maxOutputTokens: 1024,
-          ...(typeof getThinkingConfigForModel === "function"
-            ? { thinkingConfig: getThinkingConfigForModel(model) }
-            : {}),
-        },
-      });
-      if (response.text) {
-        rawAiText = response.text;
-        break;
-      }
-    } catch (err: any) {
-      console.warn(
-        `[Financial Assistant] Model ${model} failed for query "${userQuery}":`,
-        err?.message || err
-      );
+      supabase = getSupabaseAdmin();
+    } catch {
+      supabase = { from: () => undefined as never };
     }
   }
+
+  const loopResult = await runGeminiToolLoop({
+    ai,
+    supabase,
+    candidateModels,
+    systemInstruction,
+    initialContents: [{ role: "user", parts: [{ text: prompt }] }],
+    temperature: 0.3,
+    maxOutputTokens: 1200,
+    maxToolRounds: 3,
+    logPrefix: "[Financial Assistant]",
+  });
+
+  const rawAiText = loopResult?.text || "";
 
   const appUrl = getAppUrl();
   const replyMarkup: TelegramReplyMarkup = {

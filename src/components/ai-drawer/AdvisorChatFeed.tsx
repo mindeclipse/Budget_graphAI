@@ -119,10 +119,22 @@ export function AdvisorChatFeed({
                 ) : (
                   <p className="whitespace-pre-wrap">{msg.content}</p>
                 )}
-                {msg.usedModel && (
-                  <p className="mt-1 text-right font-mono text-[9px] text-zinc-500">
-                    {msg.usedModel}
-                  </p>
+                {(msg.usedModel ||
+                  (msg.usedTools && msg.usedTools.length > 0)) && (
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-zinc-800/60 pt-1">
+                    {msg.usedTools && msg.usedTools.length > 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/20 bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-medium text-violet-300">
+                        🔧 {msg.usedTools.join(" · ")}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+                    {msg.usedModel && (
+                      <span className="font-mono text-[9px] text-zinc-500">
+                        {msg.usedModel}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
 

@@ -111,6 +111,7 @@ export function AIAnalysisDrawer({
           content: data.reply,
           createdAt: new Date().toISOString(),
           usedModel: data.usedModel,
+          usedTools: Array.isArray(data.usedTools) ? data.usedTools : undefined,
         };
 
         setMessages((prev) => [...prev, botMessage]);
