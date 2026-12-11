@@ -119,7 +119,10 @@ export async function execBudgetAndCategoriesDetails(
   }
   for (const t of prevTxs) {
     const cat = sanitizePromptText(t.category_name || "Інше", 50) || "Інше";
-    prevCatMap.set(cat, Math.round((prevCatMap.get(cat) || 0) + (Number(t.amount) || 0)));
+    prevCatMap.set(
+      cat,
+      Math.round((prevCatMap.get(cat) || 0) + (Number(t.amount) || 0))
+    );
   }
 
   const currTotal = Math.round(
@@ -218,7 +221,8 @@ export async function execBudgetAndCategoriesDetails(
       if (firstDate) {
         const baseStart = new Date(firstDate);
         const baseEnd = new Date(
-          baseStart.getTime() + DEFAULT_CYCLE_DURATION_DAYS * 24 * 60 * 60 * 1000
+          baseStart.getTime() +
+            DEFAULT_CYCLE_DURATION_DAYS * 24 * 60 * 60 * 1000
         );
         const baseRes = await Promise.resolve(
           supabase

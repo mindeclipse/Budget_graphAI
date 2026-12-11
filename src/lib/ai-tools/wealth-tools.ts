@@ -22,9 +22,30 @@ export const ALLOCATION_PRESET_TARGETS: Record<
   "balanced" | "conservative" | "growth",
   Record<string, number>
 > = {
-  balanced: { bonds: 40, reit: 30, savings: 20, crypto: 10, stocks: 0, deposit: 0 },
-  conservative: { bonds: 55, savings: 30, reit: 15, crypto: 0, stocks: 0, deposit: 0 },
-  growth: { reit: 40, bonds: 30, crypto: 15, savings: 15, stocks: 0, deposit: 0 },
+  balanced: {
+    bonds: 40,
+    reit: 30,
+    savings: 20,
+    crypto: 10,
+    stocks: 0,
+    deposit: 0,
+  },
+  conservative: {
+    bonds: 55,
+    savings: 30,
+    reit: 15,
+    crypto: 0,
+    stocks: 0,
+    deposit: 0,
+  },
+  growth: {
+    reit: 40,
+    bonds: 30,
+    crypto: 15,
+    savings: 15,
+    stocks: 0,
+    deposit: 0,
+  },
 };
 
 async function safeRates() {
@@ -65,7 +86,9 @@ export async function execPortfolioAndYieldDetails(
     Promise.resolve(
       supabase
         .from("savings_goals")
-        ?.select("id, name, current_amount, target_amount, currency, target_date")
+        ?.select(
+          "id, name, current_amount, target_amount, currency, target_date"
+        )
     ).catch(() => ({ data: [] as SavingsGoal[] })),
     safeRates(),
   ]);
@@ -91,7 +114,9 @@ export async function execPortfolioAndYieldDetails(
     snapshot.assetBreakdown.map((a) => [a.key, a.percent])
   );
   const rebalancingGaps = Object.entries(targetWeights)
-    .filter(([, targetPct]) => targetPct > 0 || (actualWeightMap.get("") ?? 0) > 0)
+    .filter(
+      ([, targetPct]) => targetPct > 0 || (actualWeightMap.get("") ?? 0) > 0
+    )
     .map(([assetType, targetPct]) => {
       const actualPct = actualWeightMap.get(assetType) || 0;
       return {
@@ -122,7 +147,10 @@ export async function execPortfolioAndYieldDetails(
 
     const upcomingCoupons = Array.isArray(inv.coupons)
       ? inv.coupons
-          .filter((c) => typeof c?.date === "string" && c.date.slice(0, 10) >= todayIso)
+          .filter(
+            (c) =>
+              typeof c?.date === "string" && c.date.slice(0, 10) >= todayIso
+          )
           .sort((a, b) => a.date.localeCompare(b.date))
           .slice(0, 6)
           .map((c) => ({
@@ -206,7 +234,9 @@ export async function execSavingsGoalsDetails(
     Promise.resolve(
       supabase
         .from("savings_goals")
-        ?.select("id, name, current_amount, target_amount, currency, target_date")
+        ?.select(
+          "id, name, current_amount, target_amount, currency, target_date"
+        )
         ?.order?.("id", { ascending: true })
     ).catch(() => ({ data: [] as SavingsGoal[] })),
     Promise.resolve(
@@ -234,7 +264,9 @@ export async function execSavingsGoalsDetails(
       g.target_amount != null && Number(g.target_amount) > 0
         ? Number(g.target_amount)
         : null;
-    const currentUah = Math.round(convertToUah(currentAmount, g.currency, rates));
+    const currentUah = Math.round(
+      convertToUah(currentAmount, g.currency, rates)
+    );
     const targetUah =
       targetAmount != null
         ? Math.round(convertToUah(targetAmount, g.currency, rates))

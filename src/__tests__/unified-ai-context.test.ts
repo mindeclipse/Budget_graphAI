@@ -159,7 +159,9 @@ describe("Phase 1: Unified Financial Context Hub", () => {
       ],
       investments: sampleInvestments,
       savings_goals: sampleGoals,
-      category_budgets: [{ id: 1, category_name: "Продукти", monthly_limit: 8000 }],
+      category_budgets: [
+        { id: 1, category_name: "Продукти", monthly_limit: 8000 },
+      ],
       recurring_templates: [
         {
           id: 1,

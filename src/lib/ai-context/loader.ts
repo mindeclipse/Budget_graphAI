@@ -161,9 +161,8 @@ async function loadCachedHistoricalBurn(
       ?.range?.(offset, offset + CHUNK_SIZE - 1);
 
     if (!q) break;
-    const chunk = await safeQuery<Array<{ amount: number; created_at: string }>>(
-      q
-    );
+    const chunk =
+      await safeQuery<Array<{ amount: number; created_at: string }>>(q);
     if (!chunk || chunk.length === 0) break;
 
     for (const row of chunk) {
@@ -279,7 +278,9 @@ export async function loadUnifiedFinancialContext(
     safeQuery<WishlistItem[]>(
       supabase
         .from("wishlist_items")
-        ?.select("id, title, estimated_price, currency, status, cooling_end_date")
+        ?.select(
+          "id, title, estimated_price, currency, status, cooling_end_date"
+        )
     ),
     safeQuery<CostPerUseItem[]>(
       supabase
@@ -304,7 +305,9 @@ export async function loadUnifiedFinancialContext(
     >(
       supabase
         .from("financial_events")
-        ?.select("id, title, event_date, amount, currency, category, is_completed")
+        ?.select(
+          "id, title, event_date, amount, currency, category, is_completed"
+        )
         ?.gte?.("event_date", todayIso)
         ?.lte?.("event_date", horizon30Iso)
         ?.eq?.("is_completed", false)
@@ -632,9 +635,7 @@ export async function loadUnifiedFinancialContext(
   const roundupFiltered = (rawRoundupTxs || []).filter((t) => {
     const m = (t.merchant_raw || "").toLowerCase();
     return (
-      m.includes("округлення") ||
-      m.includes("решта") ||
-      t.source === "roundup"
+      m.includes("округлення") || m.includes("решта") || t.source === "roundup"
     );
   });
   const totalRoundupAmount =
@@ -757,9 +758,7 @@ export async function loadUnifiedFinancialContext(
     const [y, m] = todayIso.split("-").map(Number);
     const candidateDates = [
       `${y}-${String(m).padStart(2, "0")}-10`,
-      m === 12
-        ? `${y + 1}-01-10`
-        : `${y}-${String(m + 1).padStart(2, "0")}-10`,
+      m === 12 ? `${y + 1}-01-10` : `${y}-${String(m + 1).padStart(2, "0")}-10`,
     ];
     for (const dIso of candidateDates) {
       if (dIso >= todayIso && dIso <= horizon30Iso) {

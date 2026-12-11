@@ -16,7 +16,12 @@ vi.mock("@/lib/currency", () => ({
 }));
 
 function createMockSupabase(tableData: Record<string, unknown[]>) {
-  const recordedFilters: Array<{ table: string; op: string; col: string; val: unknown }> = [];
+  const recordedFilters: Array<{
+    table: string;
+    op: string;
+    col: string;
+    val: unknown;
+  }> = [];
 
   const makeChain = (table: string) => {
     const rows = tableData[table] ?? [];

@@ -201,7 +201,9 @@ export function formatUnifiedContextForPrompt(
   extraLines.push(
     `• Окупність речей (Cost-per-Use): ${costPerUse.trackedCount} речей (вкладено ${fmtUah(costPerUse.totalInvestedUah)} ₴, економія vs сервіси +${fmtUah(costPerUse.totalMoneySavedUah)} ₴)`
   );
-  sections.push(`[6. ПІДПИСКИ, КАЛЕНДАР, WISHLIST ТА COST-PER-USE]\n${extraLines.join("\n")}`);
+  sections.push(
+    `[6. ПІДПИСКИ, КАЛЕНДАР, WISHLIST ТА COST-PER-USE]\n${extraLines.join("\n")}`
+  );
 
   // 7. Останні / ключові транзакції (для chat/telegram)
   if (recentTransactions.length > 0) {
@@ -219,7 +221,9 @@ export function formatUnifiedContextForPrompt(
       if (t.comment) line += ` ком.: "${t.comment}"`;
       return line;
     });
-    sections.push(`[7. КЛЮЧОВІ ТА ОСТАННІ ОПЕРАЦІЇ ЦИКЛУ]\n${txLines.join("\n")}`);
+    sections.push(
+      `[7. КЛЮЧОВІ ТА ОСТАННІ ОПЕРАЦІЇ ЦИКЛУ]\n${txLines.join("\n")}`
+    );
   }
 
   // 8. Персональна пам'ять користувача (санітизована)

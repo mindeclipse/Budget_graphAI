@@ -1,4 +1,7 @@
-import { ExchangeRates, PortfolioYieldMetricsResult } from "@/lib/portfolio-analytics";
+import {
+  ExchangeRates,
+  PortfolioYieldMetricsResult,
+} from "@/lib/portfolio-analytics";
 import { WealthSnapshotSummary } from "@/lib/wealth-snapshot";
 import { AiMemoryRecord } from "@/lib/ai-memory";
 
