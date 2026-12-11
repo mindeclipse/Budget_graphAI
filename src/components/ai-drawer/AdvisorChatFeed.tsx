@@ -57,8 +57,13 @@ function FormattedMessageText({ content }: { content: string }) {
           return <div key={lineIdx} className="h-1" />;
         }
 
-        // Заголовки ### або ##
-        const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
+        // Горизонтальний розділювач ---
+        if (/^[-_*]{3,}$/.test(trimmed)) {
+          return <hr key={lineIdx} className="my-2 border-zinc-800/80" />;
+        }
+
+        // Заголовки # .. ######
+        const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
         if (headingMatch) {
           return (
             <p key={lineIdx} className="pt-1 font-semibold text-white">

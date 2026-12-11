@@ -49,8 +49,8 @@ export async function generateFinancialAssistantResponse(
     temperature: 0.3,
     maxOutputTokens: 1600,
     maxToolRounds: 2,
-    perCallTimeoutMs: 12_000,
-    totalDeadlineMs: 28_000,
+    perCallTimeoutMs: 18_000,
+    totalDeadlineMs: 35_000,
     logPrefix: "[Financial Assistant]",
   });
 

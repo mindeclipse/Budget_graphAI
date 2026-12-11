@@ -199,8 +199,8 @@ ${masterContextBlock}${analysisSummaryLine}
       maxOutputTokens: 4096,
       maxToolRounds: 2,
       enableTools: !isDemoMode,
-      perCallTimeoutMs: 12_000,
-      totalDeadlineMs: 30_000,
+      perCallTimeoutMs: 20_000,
+      totalDeadlineMs: 38_000,
       logPrefix: "[AIChat]",
     });
 

@@ -74,8 +74,8 @@ export async function runGeminiToolLoop({
   maxOutputTokens = 1400,
   maxToolRounds = 2,
   enableTools = true,
-  perCallTimeoutMs = 12_000,
-  totalDeadlineMs = 30_000,
+  perCallTimeoutMs = 20_000,
+  totalDeadlineMs = 38_000,
   logPrefix = "[AI Tools]",
 }: RunGeminiToolLoopParams): Promise<RunGeminiToolLoopResult | null> {
   const startedAt = Date.now();
