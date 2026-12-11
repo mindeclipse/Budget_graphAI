@@ -87,6 +87,9 @@ export function useCrudMutations() {
 
   // 2. Створення нової транзакції з оптимістичним оновленням
   const createMutation = useMutation({
+    // networkMode: "always" гарантує виконання mutationFn навіть при navigator.onLine === false,
+    // щоб офлайн-черга (enqueueTransaction) спрацьовувала замість паузи TanStack Query.
+    networkMode: "always",
     mutationFn: async (payload: CreateTransactionPayload) => {
       // Якщо офлайн — додаємо в чергу
       if (typeof window !== "undefined" && !navigator.onLine) {

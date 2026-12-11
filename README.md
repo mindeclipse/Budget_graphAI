@@ -12,6 +12,7 @@
 [![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.6_%7C_4_Hydrogen_%7C_3.8_%7C_3.5_Lite-21262d?style=for-the-badge&logo=googlegemini&logoColor=a855f7&labelColor=161b22)](https://ai.google.dev/)
 [![WebAuthn](https://img.shields.io/badge/WebAuthn-FIDO2_%7C_Passkeys-21262d?style=for-the-badge&logo=fido&logoColor=60a5fa&labelColor=161b22)](https://fidoalliance.org/)
 [![Vitest](<https://img.shields.io/badge/Vitest-538_Passed_(55_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
+[![Playwright](<https://img.shields.io/badge/Playwright-42_E2E_Passed_(Desktop_+_Mobile)-21262d?style=for-the-badge&logo=playwright&logoColor=2ead33&labelColor=161b22>)](https://playwright.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Offline--First-21262d?style=for-the-badge&logo=pwa&logoColor=fbbf24&labelColor=161b22)](https://web.dev/progressive-web-apps/)
 
 <p align="center">
@@ -33,7 +34,7 @@
 [🧮 FinTech Engine](#-fintech-engine--algorithms) •
 [🤖 AI & Telegram](#-multimodal-ai--telegram-ecosystem) •
 [📁 Directory Structure](#-repository-structure) •
-[🧪 Testing (538 Tests)](#-testing--quality-assurance) •
+[🧪 Testing (538 Unit + 42 E2E)](#-testing--quality-assurance) •
 [📡 API Reference](#-key-api-endpoints) •
 [🚀 Quick Start](#-quick-start)
 
@@ -301,20 +302,21 @@ flowchart LR
 
 ## 🛠️ Technology Stack & Engineering Rationale
 
-| Component                   | Technology                     | Version         | Engineering Rationale                                                                          |
-| :-------------------------- | :----------------------------- | :-------------- | :--------------------------------------------------------------------------------------------- |
-| **Framework**               | **Next.js (App Router)**       | `16.3.4`        | Server Actions, Route Handlers, Turbopack build pipeline, zero Express overhead.               |
-| **UI Library**              | **React**                      | `19.2.8`        | Latest React engine with native concurrent features and high-efficiency rendering.             |
-| **Language**                | **TypeScript**                 | `5.9.3`         | Strict mode (`strict: true`), zero untyped `any`, end-to-end type safety from schema to UI.    |
-| **Styling**                 | **Tailwind CSS**               | `v4.0`          | High-performance Rust-based engine, zero runtime CSS footprint, and clean design tokens.       |
-| **Database**                | **Supabase (PostgreSQL)**      | `Latest`        | Row Level Security (RLS), soft-delete triggers, and composite B-Tree indexes for fast queries. |
-| **Artificial Intelligence** | **Google GenAI SDK**           | `@google/genai` | Native integration with Gemini 2.5/3.5/3.7 Flash models, structured outputs, low latency.      |
-| **Biometrics**              | **SimpleWebAuthn**             | `v14.0`         | Comprehensive FIDO2/WebAuthn Level 3 implementation for passwordless biometric login.          |
-| **Server State**            | **TanStack React Query**       | `v5.102`        | Optimistic UI updates, smart cache invalidation, and automatic background refetching.          |
-| **Data Visualization**      | **Recharts**                   | `v3.10`         | Declarative financial charts with smooth animations and responsive interactive tooltips.       |
-| **Spreadsheet Parsing**     | **SheetJS (`xlsx`)**           | `v0.20.3`       | High-speed client/server parsing of complex banking statements and broker spreadsheets.        |
-| **Test Runner**             | **Vitest**                     | `v5.0.0`        | Ultra-fast ESM test runner with native TypeScript support. **484 tests pass in ~6 seconds**.   |
-| **Code Formatting**         | **Prettier + Tailwind Plugin** | `v3.9`          | Automated code alignment and utility class sorting enforced via pre-push Git hooks.            |
+| Component                   | Technology                     | Version         | Engineering Rationale                                                                                    |
+| :-------------------------- | :----------------------------- | :-------------- | :------------------------------------------------------------------------------------------------------- |
+| **Framework**               | **Next.js (App Router)**       | `16.5.1`        | Server Actions, Route Handlers, Turbopack build pipeline, zero Express overhead.                         |
+| **UI Library**              | **React**                      | `19.2.8`        | Latest React engine with native concurrent features and high-efficiency rendering.                       |
+| **Language**                | **TypeScript**                 | `5.9.3`         | Strict mode (`strict: true`), zero untyped `any`, end-to-end type safety from schema to UI.              |
+| **Styling**                 | **Tailwind CSS**               | `v4.0`          | High-performance Rust-based engine, zero runtime CSS footprint, and clean design tokens.                 |
+| **Database**                | **Supabase (PostgreSQL)**      | `Latest`        | Row Level Security (RLS), soft-delete triggers, and composite B-Tree indexes for fast queries.           |
+| **Artificial Intelligence** | **Google GenAI SDK**           | `@google/genai` | Native integration with Gemini 2.5/3.5/3.7 Flash models, structured outputs, low latency.                |
+| **Biometrics**              | **SimpleWebAuthn**             | `v14.0`         | Comprehensive FIDO2/WebAuthn Level 3 implementation for passwordless biometric login.                    |
+| **Server State**            | **TanStack React Query**       | `v5.102`        | Optimistic UI updates, smart cache invalidation, and automatic background refetching.                    |
+| **Data Visualization**      | **Recharts**                   | `v3.10`         | Declarative financial charts with smooth animations and responsive interactive tooltips.                 |
+| **Spreadsheet Parsing**     | **SheetJS (`xlsx`)**           | `v0.20.3`       | High-speed client/server parsing of complex banking statements and broker spreadsheets.                  |
+| **Unit & Integration**      | **Vitest**                     | `v5.0.0`        | Ultra-fast ESM test runner with native TypeScript support. **538 tests (55 suites) pass in ~8s**.        |
+| **Browser E2E Testing**     | **Playwright**                 | `v1.59`         | Real Chromium verification on Desktop (`1440×900`) & Mobile PWA (`390×844` touch). **42 tests in ~12s**. |
+| **Code Formatting**         | **Prettier + Tailwind Plugin** | `v3.9`          | Automated code alignment and utility class sorting enforced via pre-push Git hooks.                      |
 
 ---
 
@@ -325,12 +327,22 @@ The codebase is organized around a **Domain-Driven Modular Architecture** ensuri
 ```text
 budget-pwa/
 ├── .github/                      # CI/CD pipelines (GitHub Actions)
-│   └── workflows/ci.yml          # Prettier, TypeScript, Vitest, and Build checks
+│   └── workflows/ci.yml          # Prettier, ESLint, TypeScript, Vitest, Build & Playwright E2E
+├── e2e/                          # 7 Playwright E2E specs (42 tests: Desktop + Mobile PWA)
+│   ├── helpers.ts                # Auth helpers, API mocks, console/runtime error assertions
+│   ├── 01-security-headers-and-api.spec.ts
+│   ├── 02-auth-pin-and-session.spec.ts
+│   ├── 03-demo-mode-overview.spec.ts
+│   ├── 04-wealth-tab-and-modals.spec.ts
+│   ├── 05-history-filters-and-transactions.spec.ts
+│   ├── 06-authenticated-crud-and-confirm-dialog.spec.ts
+│   └── 07-advanced-flows-offline-split-cycle-ai.spec.ts
+├── playwright.config.ts          # Dual-viewport Chromium config & isolated E2E_TEST_ENV
 ├── public/                       # Static assets, PWA icons, and Service Worker
 │   ├── sw.js                     # 3-tier Native Service Worker with offline caching
 │   └── manifest.json             # Web App Manifest
 ├── src/
-│   ├── __tests__/                # 52 test suites (517 unit and integration tests)
+│   ├── __tests__/                # 55 test suites (538 unit and integration tests)
 │   │   ├── ai-chat.test.ts
 │   │   ├── bank-statement-parser.test.ts
 │   │   ├── behavioral-finance.test.ts
@@ -417,13 +429,20 @@ budget-pwa/
 
 ## 🧪 Testing & Quality Assurance
 
-BudgetGraph OS maintains **100% test coverage across core financial calculations and security protocols**:
+BudgetGraph OS enforces a **two-layer automated testing pyramid** combining fast server/math unit & integration tests (**538 Vitest tests across 55 suites**) with full-browser end-to-end verification (**42 Playwright E2E tests across Desktop Chromium & Mobile PWA**):
 
 ```bash
-# Run the complete test suite (517 tests)
+# Run unit & integration test suite (538 tests / 55 suites)
 npm test
 
-# Verify strict TypeScript typing (0 errors)
+# Run full browser E2E suite (42 tests: Desktop 1440×900 + Mobile PWA 390×844)
+npm run test:e2e
+
+# Open interactive Playwright UI Runner for step-by-step trace debugging
+npm run test:e2e:ui
+
+# Verify strict ESLint (including React Compiler rules) & TypeScript typing (0 errors)
+npm run lint
 npx tsc --noEmit
 
 # Verify code style with Prettier
@@ -433,9 +452,9 @@ npm run format:check
 npm run build
 ```
 
-### Breakdown of the 52 Test Suites:
+### 1. Unit & Integration Test Suites (Vitest — 55 Suites / 538 Tests)
 
-- **Cryptography & Security:** Validates PBKDF2 offline PIN hashing, brute-force lockout thresholds, WebAuthn assertion verification, and HMAC session security (`offline-pin-security.test.ts`, `webauthn-speed-security.test.ts`).
+- **Cryptography & Security:** Validates PBKDF2 offline PIN hashing, brute-force lockout thresholds, WebAuthn assertion verification, HMAC session security, and persistent session revocation (`offline-pin-security.test.ts`, `webauthn-speed-security.test.ts`).
 - **Financial Calculus:** Weighted Burn Rate modeling, Personal CPI inflation indexing, dynamic cycle end-date calculations, penny-accurate transaction splits, and round-up savings rules (`burn-rate-cycle.test.ts`, `weighted-pacing.test.ts`, `personal-cpi.test.ts`, `cycle-utils.test.ts`, `split-cascade-rollback.test.ts`).
 - **Behavioral Finance & Wishlist:** Validates 6-month extended cooling buffers, manual price update actions, savings goal linking, and impulse purchase protection schemas (`wishlist-price-tracking.test.ts`, `behavioral-finance.test.ts`).
 - **Investment Portfolio & OVDP Bonds:** Validates bond coupon payout schedules, face value isolation (1 000 ₴/bond), dynamic received-coupon P&L calculation, maturity auto-archiving, and 30-7-3-1 day reminder cadence (`investments-helpers.test.ts`, `calendar-alerts-cron.test.ts`, `capital-transactions.test.ts`).
@@ -443,7 +462,42 @@ npm run build
 - **Financial Calendar & Alerts:** Cross-domain event aggregation, maturity date projections, auto-extension mechanics, and proactive Telegram radar scheduling (`calendar-events.test.ts`, `calendar-alerts-cron.test.ts`).
 - **Parsers & Ingestion:** Statement parsing for PrivatBank, Monobank, and Inzhur REIT reports, formula injection defense, and noise stripping (`bank-statement-parser.test.ts`, `inzhur-import.test.ts`, `receipt-pdf-import.test.ts`).
 - **Telegram Webhook & AI:** Command parsing, callback query dispatch, infographic canvas rendering, error fallbacks, and token authentication (`telegram-webhook.test.ts`, `ai-chat.test.ts`, `financial-ai-assistant.test.ts`).
+- **Accessibility & UI Contracts:** Validates `<ModalShell>` WCAG 2.1 AA focus-trap behavior, nested scroll locking, and mobile bottom bar ergonomics (`modal-shell-focus-trap.test.ts`, `mobile-bottom-bar.test.ts`).
 - **Fuzzing & Boundary Testing:** Randomized property-based testing across edge-case financial numbers and date boundaries (`financial-fuzz.test.ts`).
+
+### 2. Browser End-to-End & Security Suite (Playwright — 7 Specs / 42 Tests)
+
+Every E2E spec executes in real Chromium against a production Next.js build (`next start -p 3005`) across two form factors simultaneously:
+
+- **`desktop-chromium`** (`1440×900`, `uk-UA` locale, `Europe/Kyiv` timezone)
+- **`mobile-pwa`** (`390×844`, `Pixel 7` profile, `isMobile: true`, `hasTouch: true`)
+
+#### Isolation & Zero-Production-Data Guarantees
+
+- **Isolated `E2E_TEST_ENV`:** Defined in `playwright.config.ts` with mock credentials and local mock Supabase endpoint (`http://localhost:3005/e2e-mock-supabase`). Tests **never** touch production Supabase, Telegram, Monobank, or Gemini APIs.
+- **Deterministic API Interception:** Authenticated UI flows use `page.route()` mocks with payload recorders (`e2e/helpers.ts`) to assert exact request contracts while isolating Service Worker interception (`serviceWorkers: "block"` for mocked CRUD/offline flows, `serviceWorkers: "allow"` for the dedicated SW lifecycle test).
+- **Zero-Noise Assertions:** Every browser test attaches `createErrorTracker(page)` to fail immediately on any uncaught `pageerror`, `console.error`, or native `window.alert` / `window.confirm` dialog.
+
+#### Breakdown of the 7 E2E Spec Files (21 Scenarios × 2 Viewports = 42 Tests)
+
+| Spec File                                          | Scenarios (×2 Viewports) | Coverage & Security / UX Assertions                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| :------------------------------------------------- | :----------------------: | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `01-security-headers-and-api.spec.ts`              |       7 (14 tests)       | Strict CSP, HSTS, `X-Frame-Options`, `nosniff`, absent `X-Powered-By`, `/sw.js` (`no-cache` + isolated CSP), `/manifest.json` (`share_target`), `401 + no-store` on private APIs, CSRF `403` on cross-origin mutations, `/share-target` OS Share exemption (`303`), fail-closed Telegram/Monobank webhooks & `/api/classify` (`401`).                                                                                                                |
+| `02-auth-pin-and-session.spec.ts`                  |       3 (6 tests)        | Unauthenticated `/` renders PIN lock screen with zero financial data leakage; invalid PIN rejection without session cookie; valid PIN login sets `HttpOnly` + `SameSite=Strict` cookie, persists across page reload, and clears cleanly on logout.                                                                                                                                                                                                   |
+| `03-demo-mode-overview.spec.ts`                    |       2 (4 tests)        | `?demo=true` loads with 0 console errors, renders key pacing metrics, switches tabs on Desktop & Mobile, and verifies `<ModalShell>` WCAG 2.1 AA focus-trap (`Tab` cycling & `Escape` dismissal) on the AI Financial Analyst drawer.                                                                                                                                                                                                                 |
+| `04-wealth-tab-and-modals.spec.ts`                 |       1 (2 tests)        | Wealth OS tab rendering (savings goals, investments, wishlist) and modal open/close lifecycle without layout or runtime errors.                                                                                                                                                                                                                                                                                                                      |
+| `05-history-filters-and-transactions.spec.ts`      |       1 (2 tests)        | History tab transaction list, search & filter controls, `<TransactionActionSheet>` inspection, and keyboard `Escape` dismissal.                                                                                                                                                                                                                                                                                                                      |
+| `06-authenticated-crud-and-confirm-dialog.spec.ts` |       3 (6 tests)        | Authenticated expense creation via `CreateTransactionDrawer` (verifies `POST /api/transactions` payload + optimistic UI); savings goal & wishlist deletion via custom dark `<ConfirmDialog>` (asserts zero native `window.confirm`); real browser Service Worker (`/sw.js`) registration lifecycle.                                                                                                                                                  |
+| `07-advanced-flows-offline-split-cycle-ai.spec.ts` |       4 (8 tests)        | **Offline Mode** (`context.setOffline(true)` → TanStack Query `networkMode: "always"` enqueues expense into `budget_offline_transaction_queue` in `localStorage` & recovers online); **Split Transaction** (`SplitTransactionModal` → `POST /api/transactions/split`); **New Cycle** (`NewCycleModal` validation without `window.alert` → `POST /api/cycles`); **Financial Calendar & AI Advisor** (`ModalShell` + live `POST /api/ai/chat` dialog). |
+
+#### Continuous Integration (`.github/workflows/ci.yml`)
+
+GitHub Actions runs four gated stages on every push and pull request to `main`:
+
+1. **`code-quality`** — `npm audit --audit-level=high`, Prettier format check, ESLint (strict React Compiler rules), TypeScript `tsc --noEmit`.
+2. **`test`** — Full Vitest unit & integration suite (538 tests).
+3. **`build`** — Production Next.js Turbopack build verification.
+4. **`e2e`** — Installs Playwright Chromium, builds with `E2E_TEST_ENV`, and executes all 42 Desktop + Mobile E2E tests (uploading HTML report artifacts on failure).
 
 ---
 
