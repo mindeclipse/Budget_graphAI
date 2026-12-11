@@ -176,8 +176,8 @@ Most personal finance trackers suffer from three fundamental structural flaws:
   - `Network-Only`: For sensitive biometric routes, PIN verification, and exports.
   - `Network-First with Cache Fallback`: For live transaction ledgers and financial queries.
   - `Stale-While-Revalidate`: For static JavaScript and CSS Next.js chunks.
-- **Background Sync Queue (`src/lib/offline-queue.ts`):** Records transactions offline in IndexedDB and transparently replays them upon network recovery.
-- **Mobile Ergonomics & Zero Layout Shift:** All dialogs adapt as native Bottom Sheets adhering to `env(safe-area-inset-bottom)`, scroll isolation (`overscroll-contain`), and virtual keyboard height stabilization.
+- **Background Sync Queue (`src/lib/offline-queue.ts`):** Records offline transactions in `localStorage` (`budget_offline_transaction_queue`) via TanStack Query `networkMode: "always"` and transparently replays them with mutex protection upon network recovery.
+- **Mobile Ergonomics & Accessibility:** All 21 modals and drawers share a unified `<ModalShell>` with WCAG 2.1 AA focus-trap, nested scroll lock, native Bottom Sheet adaptation adhering to `env(safe-area-inset-bottom)`, custom `<ConfirmDialog>` (zero native `alert`/`confirm`), and interactive PWA update prompts.
 
 ---
 
@@ -196,8 +196,8 @@ flowchart TD
 
     subgraph SecurityBoundary ["Next.js Server API & Security Perimeter (Zero-Trust)"]
         Proxy["Proxy / Middleware\n(CSRF, Origin & Header Guard)"]
-        HMACGuard["Stateless HMAC Session Guard\n(Constant-Time Verification)"]
-        RateLimiter["In-Memory Sliding Window\nRate Limiter"]
+        HMACGuard["HMAC Session Guard\n(SESSION_SECRET + Persistent jti Revocation)"]
+        RateLimiter["Atomic PostgreSQL +\nSliding Window Rate Limiter"]
         InputSanitizer["Zod Validation &\nFormula Injection Sanitizer"]
     end
 
@@ -209,8 +209,8 @@ flowchart TD
     end
 
     subgraph ExternalEcosystem ["External Services & Artificial Intelligence"]
-        GeminiCascade["Google Gemini AI Cascade\n(3.5-Flash ➔ 3.5-Lite ➔ 3.7-Flash)"]
-        SupabaseDB[("Supabase PostgreSQL\n(Row Level Security + Indexes)")]
+        GeminiCascade["Google Gemini AI Cascade\n(3.6-Flash ➔ 4-Hydrogen ➔ 3.8-Flash ➔ 3.5-Lite)"]
+        SupabaseDB[("Supabase PostgreSQL\n(Row Level Security + Storage)")]
         MonobankAPI["Monobank Webhook &\nCurrency Exchange API"]
         TelegramAPI["Telegram Bot API\n(Interactive Digest & Alerts)"]
     end
@@ -250,18 +250,19 @@ sequenceDiagram
     alt Online Authentication via Passkeys (WebAuthn)
         User->>Browser: Selects "Sign in with Face ID / Touch ID"
         Browser->>Server: GET /api/auth/webauthn/login (Request Challenge)
-        Server-->>Browser: Returns Challenge + Cookie (HMAC Sealed Challenge)
+        Server->>DB: Persists single-use challenge (webauthn_challenges, TTL 5m)
+        Server-->>Browser: Returns Challenge + Sealed Challenge ID Cookie
         Browser->>Auth: navigator.credentials.get({ challenge })
         Auth-->>Browser: Signed Hardware Assertion (Signature + AuthenticatorData)
         Browser->>Server: POST /api/auth/webauthn/login (Verify Assertion)
-        Note over Server: Unpacks HMAC Cookie (Zero DB query for challenge)<br/>Verifies signature, origin, and counter
+        Note over Server: Atomically consumes single-use DB challenge (Anti-Replay)<br/>Verifies signature, origin, userVerification & counter
         Server->>DB: Updates authenticator monotonic counter
-        Server-->>Browser: Sets HttpOnly HMAC Session Cookie
+        Server-->>Browser: Sets HttpOnly SameSite=Strict HMAC Session Cookie (jti)
         Browser-->>User: Instant Dashboard Access
     else Offline Authentication (Offline PIN)
         User->>Browser: Enters 4-digit PIN
         Browser->>Browser: Reads local salt and hash from secure storage
-        Browser->>Browser: Derives PBKDF2(PIN, salt, 100k, SHA-256)
+        Browser->>Browser: Derives PBKDF2(PIN, salt, 600k, SHA-256)
         alt Hash Matches
             Browser->>Browser: Resets failure counter, unlocks local state
             Browser-->>User: Access granted to offline dashboard
@@ -309,13 +310,13 @@ flowchart LR
 | **Language**                | **TypeScript**                 | `5.9.3`         | Strict mode (`strict: true`), zero untyped `any`, end-to-end type safety from schema to UI.              |
 | **Styling**                 | **Tailwind CSS**               | `v4.0`          | High-performance Rust-based engine, zero runtime CSS footprint, and clean design tokens.                 |
 | **Database**                | **Supabase (PostgreSQL)**      | `Latest`        | Row Level Security (RLS), soft-delete triggers, and composite B-Tree indexes for fast queries.           |
-| **Artificial Intelligence** | **Google GenAI SDK**           | `@google/genai` | Native integration with Gemini 2.5/3.5/3.7 Flash models, structured outputs, low latency.                |
+| **Artificial Intelligence** | **Google GenAI SDK**           | `@google/genai` | Native integration with Gemini 3.6 / 4 Hydrogen / 3.8 / 3.5 Lite cascade, structured outputs.            |
 | **Biometrics**              | **SimpleWebAuthn**             | `v14.0`         | Comprehensive FIDO2/WebAuthn Level 3 implementation for passwordless biometric login.                    |
-| **Server State**            | **TanStack React Query**       | `v5.102`        | Optimistic UI updates, smart cache invalidation, and automatic background refetching.                    |
+| **Server State**            | **TanStack React Query**       | `v5.102`        | Optimistic UI updates, `networkMode: "always"` offline mutations, smart cache invalidation.              |
 | **Data Visualization**      | **Recharts**                   | `v3.10`         | Declarative financial charts with smooth animations and responsive interactive tooltips.                 |
 | **Spreadsheet Parsing**     | **SheetJS (`xlsx`)**           | `v0.20.3`       | High-speed client/server parsing of complex banking statements and broker spreadsheets.                  |
-| **Unit & Integration**      | **Vitest**                     | `v5.0.0`        | Ultra-fast ESM test runner with native TypeScript support. **538 tests (55 suites) pass in ~8s**.        |
-| **Browser E2E Testing**     | **Playwright**                 | `v1.59`         | Real Chromium verification on Desktop (`1440×900`) & Mobile PWA (`390×844` touch). **42 tests in ~12s**. |
+| **Unit & Integration**      | **Vitest**                     | `v5.1.2`        | Ultra-fast ESM test runner with native TypeScript support. **538 tests (55 suites) pass in ~8s**.        |
+| **Browser E2E Testing**     | **Playwright**                 | `v1.66`         | Real Chromium verification on Desktop (`1440×900`) & Mobile PWA (`390×844` touch). **42 tests in ~12s**. |
 | **Code Formatting**         | **Prettier + Tailwind Plugin** | `v3.9`          | Automated code alignment and utility class sorting enforced via pre-push Git hooks.                      |
 
 ---
@@ -355,7 +356,7 @@ budget-pwa/
 │   ├── app/                      # Next.js 16 App Router
 │   │   ├── api/                  # 36 modular REST & Webhook endpoints
 │   │   │   ├── ai/               # /analyze, /chat (Gemini AI Advisor)
-│   │   │   ├── analytics/        # /budget-pace, /personal-cpi
+│   │   │   ├── analytics/        # /personal-cpi
 │   │   │   ├── auth/             # /auth, /webauthn/login, /webauthn/register
 │   │   │   ├── backup/           # /backup, /backup/telegram (Automated JSON exports)
 │   │   │   ├── cron/             # /recurring, /digest, /pacing-alerts, /calendar-alerts
@@ -380,7 +381,8 @@ budget-pwa/
 │   │   │   ├── subscription-radar/# Recurring subscription leak detector
 │   │   │   └── wishlist/          # Cooling radar and price tracking cards
 │   │   ├── merchant-rules/       # Custom merchant auto-categorization rules
-│   │   └── split-transaction/    # Multi-category receipt splitting interface
+│   │   ├── split-transaction/    # Multi-category receipt splitting interface
+│   │   └── ui/                   # ModalShell (WCAG focus-trap), ConfirmDialog, skeletons
 │   ├── constants/                # Domain constants (categories, icons, color palettes)
 │   ├── hooks/                    # Custom React hooks
 │   │   ├── auth/                 # usePinAuth, useWebAuthn
@@ -394,9 +396,10 @@ budget-pwa/
 │   │   ├── financial-ai-assistant/# Gemini prompt definitions and report generators
 │   │   ├── inzhur/               # Inzhur REIT statement parser and reconciliation
 │   │   ├── pacing/               # Weighted pacing calculations and simulators
+│   │   ├── date-kyiv.ts          # Timezone-independent Europe/Kyiv date & month range helpers
 │   │   ├── demo-data.ts          # Realistic mock dataset for interactive demo mode
-│   │   ├── offline-pin.ts        # PBKDF2 cryptographic offline access engine
-│   │   ├── offline-queue.ts      # Offline IndexedDB synchronization queue
+│   │   ├── offline-pin.ts        # PBKDF2 (600k) cryptographic offline access engine
+│   │   ├── offline-queue.ts      # Offline localStorage synchronization queue with mutex
 │   │   ├── personal-cpi.ts       # Laspeyres basket inflation index algorithm
 │   │   ├── rate-limiter.ts       # In-memory sliding window rate limiter
 │   │   ├── roundup-utils.ts      # Spare change coin round-up calculations
@@ -405,25 +408,26 @@ budget-pwa/
 │   ├── proxy.ts                  # Reverse-proxy boundary and security headers
 │   └── types/                    # Domain TypeScript types (Finance, AI, DB, Auth)
 └── supabase/
-    └── migrations/               # 11 production SQL migrations (RLS, indexes, soft-delete, cache, calendar, coupons, wishlist)
+    └── migrations/               # 14 production SQL migrations (RLS, indexes, soft-delete, revoked_sessions, external_id unique, calendar, coupons, wishlist)
 ```
 
 ---
 
 ## 🛡️ Zero-Trust Security Architecture
 
-| Security Layer                     | Implementation Details                                                                                       |
-| :--------------------------------- | :----------------------------------------------------------------------------------------------------------- |
-| **FIDO2 / Hardware Security**      | Passwordless login via biometric sensors and hardware security keys (SimpleWebAuthn v14).                    |
-| **Stateless Sealed Tokens**        | WebAuthn challenges are encrypted in HMAC tokens and verified without database lookups (Zero DB Latency).    |
-| **Clone Attack Prevention**        | Authenticator monotonic counter verification prevents replay attacks and cloned credentials.                 |
-| **Cryptographic Offline PIN**      | Client-side PBKDF2 (100k SHA-256 iterations) with progressive 5-minute lockout after 5 consecutive failures. |
-| **Constant-Time Verification**     | Prevents timing attacks across all tokens and PIN secrets via `crypto.timingSafeEqual`.                      |
-| **Sliding Window Rate Limiter**    | In-memory sliding-window throttling on authentication, AI endpoints, and public webhooks.                    |
-| **Strict Content Security Policy** | Header directive `connect-src 'self'` blocks token exfiltration by malicious third-party scripts.            |
-| **CSV / Formula Injection Shield** | Sanitizes dangerous spreadsheet formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) in all exports.            |
-| **Database Row Level Security**    | 100% of Supabase tables are locked down with RLS; access is only granted to validated sessions.              |
-| **10-Day Trash / Soft Delete**     | Defends against accidental data loss with a 10-day quarantine retention window and 1-click restore.          |
+| Security Layer                        | Implementation Details                                                                                                      |
+| :------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------- |
+| **FIDO2 / Hardware Security**         | Passwordless login via biometric sensors and hardware security keys (SimpleWebAuthn v14, `userVerification: "required"`).   |
+| **Single-Use Anti-Replay Challenges** | WebAuthn login/registration challenges are persisted in `webauthn_challenges` and atomically consumed once (TTL 5m).        |
+| **Persistent Session Revocation**     | Domain-separated `SESSION_SECRET` HMAC cookies (`HttpOnly`, `SameSite=Strict`) with `jti` revocation in `revoked_sessions`. |
+| **Clone Attack Prevention**           | Authenticator monotonic counter verification prevents replay attacks and cloned credentials.                                |
+| **Cryptographic Offline PIN**         | Client-side PBKDF2 (600,000 SHA-256 iterations, OWASP 2023+) with 5-minute lockout after 5 consecutive failures.            |
+| **Constant-Time Verification**        | Prevents timing attacks across all tokens, webhooks, and PIN secrets via `crypto.timingSafeEqual`.                          |
+| **Atomic PostgreSQL Rate Limiter**    | Per-IP & global PIN lockout via atomic `increment_auth_rate_limit` RPC, plus sliding-window API throttling.                 |
+| **Strict Content Security Policy**    | Header directive `connect-src 'self'` blocks token exfiltration by malicious third-party scripts.                           |
+| **CSV / Formula Injection Shield**    | Sanitizes dangerous spreadsheet formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) in all exports.                           |
+| **Database Row Level Security**       | 100% of Supabase tables are locked down with RLS; access is only granted to validated sessions.                             |
+| **10-Day Trash / Soft Delete**        | Defends against accidental data loss with a 10-day quarantine retention window and 1-click restore.                         |
 
 ---
 
@@ -503,31 +507,31 @@ GitHub Actions runs four gated stages on every push and pull request to `main`:
 
 ## 📡 Key API Endpoints
 
-| Route                             |               Method                | Purpose                                          | Security & Architecture                         |
-| :-------------------------------- | :---------------------------------: | :----------------------------------------------- | :---------------------------------------------- |
-| `/api/auth`                       |               `POST`                | Authenticate using PIN code                      | Constant-time comparison, Rate limited          |
-| `/api/auth/webauthn/login`        |           `GET` / `POST`            | WebAuthn challenge generation & verification     | Stateless sealed HMAC challenge, Counter check  |
-| `/api/auth/webauthn/register`     |           `GET` / `POST`            | Register a new FIDO2 biometric device            | Session required, WebAuthn registration verify  |
-| `/api/classify`                   |               `POST`                | Sub-second categorizer for Apple Shortcuts       | Bearer secret, AI Rate limiter, Gemini fallback |
-| `/api/ai/analyze`                 |               `POST`                | Comprehensive cycle financial health audit       | Session token, Gemini cascade engine            |
-| `/api/ai/chat`                    |               `POST`                | Conversational financial copilot session         | Streaming SSE response, Session token           |
-| `/api/transactions`               |           `GET` / `POST`            | Ingest and retrieve financial records            | Zod validation, Optimistic cache sync           |
-| `/api/transactions/split`         |               `POST`                | Split a transaction across multiple categories   | Penny balance exact match verification ($0.01)  |
-| `/api/transactions/restore`       |               `POST`                | Restore a transaction from the soft-delete trash | 10-day safety retention window                  |
-| `/api/transactions/import-csv`    |               `POST`                | Ingest and parse bank statements                 | Memory stream, CSV injection sanitizer          |
-| `/api/transactions/import-inzhur` |               `POST`                | Ingest Inzhur REIT investment reports            | Reconciliation engine, Deduplication            |
-| `/api/calendar/events`            | `GET` / `POST` / `PATCH` / `DELETE` | Cross-domain calendar events aggregation & CRUD  | Session required, Zod schema validation, RLS    |
-| `/api/cron/calendar-alerts`       |                `GET`                | Morning Telegram radar for upcoming maturities   | Vercel Cron Secret, Proactive cadence engine    |
-| `/api/webhooks/monobank`          |               `POST`                | Official Monobank webhook integration            | Signature verification, Auto-classification     |
-| `/api/webhooks/telegram`          |               `POST`                | Full-duplex Telegram bot interaction             | Secret token header guard, Canvas generator     |
-| `/api/recurring/radar`            |                `GET`                | Automated subscription leak detection            | Transaction signature pattern engine            |
-| `/api/cron/pacing-alerts`         |                `GET`                | Friday weekend radar & Monday reset alerts       | Vercel Cron Secret, Proactive alert engine      |
-| `/api/cron/digest`                |                `GET`                | Daily evening summary dispatch to Telegram       | Vercel Cron Secret, Canvas graph dispatch       |
-| `/api/wishlist`                   | `GET` / `POST` / `PATCH` / `DELETE` | Cooling-off impulse defense & price tracking     | Session required, Zod schema validation, RLS    |
-| `/api/cost-per-use`               |           `GET` / `POST`            | Cost-Per-Use asset amortization & usage logging  | Session required, Zod schema validation, RLS    |
-| `/api/widget/summary`             |                `GET`                | Glanceable data for native iOS Scriptable widget | Bearer secret or session token, In-memory cache |
-| `/api/backup`                     |           `GET` / `POST`            | Full-system JSON state export & batch restore    | Session required, Chunked batches (250 items)   |
-| `/api/backup/telegram`            |                `GET`                | Automated backup JSON dispatch to Telegram       | Cron secret or session, Telegram Document API   |
+| Route                             |               Method                | Purpose                                          | Security & Architecture                            |
+| :-------------------------------- | :---------------------------------: | :----------------------------------------------- | :------------------------------------------------- |
+| `/api/auth`                       |               `POST`                | Authenticate using PIN code                      | Constant-time comparison, Rate limited             |
+| `/api/auth/webauthn/login`        |           `GET` / `POST`            | WebAuthn challenge generation & verification     | Single-use DB anti-replay challenge, Counter check |
+| `/api/auth/webauthn/register`     |           `GET` / `POST`            | Register a new FIDO2 biometric device            | Session required, WebAuthn registration verify     |
+| `/api/classify`                   |               `POST`                | Sub-second categorizer for Apple Shortcuts       | Bearer secret, AI Rate limiter, Gemini fallback    |
+| `/api/ai/analyze`                 |               `POST`                | Comprehensive cycle financial health audit       | Session token, Gemini cascade engine               |
+| `/api/ai/chat`                    |               `POST`                | Conversational financial copilot session         | Streaming SSE response, Session token              |
+| `/api/transactions`               |           `GET` / `POST`            | Ingest and retrieve financial records            | Zod validation, Optimistic cache sync              |
+| `/api/transactions/split`         |               `POST`                | Split a transaction across multiple categories   | Penny balance exact match verification (0.01 ₴)    |
+| `/api/transactions/restore`       |               `POST`                | Restore a transaction from the soft-delete trash | 10-day safety retention window                     |
+| `/api/transactions/import-csv`    |               `POST`                | Ingest and parse bank statements                 | Memory stream, CSV injection sanitizer             |
+| `/api/transactions/import-inzhur` |               `POST`                | Ingest Inzhur REIT investment reports            | Reconciliation engine, Deduplication               |
+| `/api/calendar/events`            | `GET` / `POST` / `PATCH` / `DELETE` | Cross-domain calendar events aggregation & CRUD  | Session required, Zod schema validation, RLS       |
+| `/api/cron/calendar-alerts`       |                `GET`                | Morning Telegram radar for upcoming maturities   | Vercel Cron Secret, Proactive cadence engine       |
+| `/api/webhooks/monobank`          |               `POST`                | Official Monobank webhook integration            | Signature verification, Auto-classification        |
+| `/api/webhooks/telegram`          |               `POST`                | Full-duplex Telegram bot interaction             | Secret token header guard, Canvas generator        |
+| `/api/recurring/radar`            |                `GET`                | Automated subscription leak detection            | Transaction signature pattern engine               |
+| `/api/cron/pacing-alerts`         |                `GET`                | Friday weekend radar & Monday reset alerts       | Vercel Cron Secret, Proactive alert engine         |
+| `/api/cron/digest`                |                `GET`                | Daily evening summary dispatch to Telegram       | Vercel Cron Secret, Canvas graph dispatch          |
+| `/api/wishlist`                   | `GET` / `POST` / `PATCH` / `DELETE` | Cooling-off impulse defense & price tracking     | Session required, Zod schema validation, RLS       |
+| `/api/cost-per-use`               |           `GET` / `POST`            | Cost-Per-Use asset amortization & usage logging  | Session required, Zod schema validation, RLS       |
+| `/api/widget/summary`             |                `GET`                | Glanceable data for native iOS Scriptable widget | Bearer secret or session token, In-memory cache    |
+| `/api/backup`                     |           `GET` / `POST`            | Full-system JSON state export & batch restore    | Session required, Chunked batches (250 items)      |
+| `/api/backup/telegram`            |                `GET`                | Automated backup JSON dispatch to Telegram       | Cron secret or session, Telegram Document API      |
 
 ---
 
@@ -583,7 +587,10 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 
 # Application Access & Session Cryptography
 APP_ACCESS_PIN=1234
-APP_API_SECRET=your-32-byte-secret-key-for-shortcuts-and-hmac
+APP_API_SECRET=your-32-byte-secret-key-for-shortcuts-and-widgets
+SESSION_SECRET=your-distinct-32-byte-secret-key-for-hmac-sessions
+APP_URL=https://your-domain.vercel.app
+NEXT_PUBLIC_APP_URL=https://your-domain.vercel.app
 
 # Google Gemini API
 GEMINI_API_KEY=your-gemini-api-key
@@ -595,16 +602,17 @@ TELEGRAM_WEBHOOK_SECRET=your-webhook-secret
 
 # Monobank Integration (Optional)
 MONOBANK_TOKEN=your-monobank-personal-token
+MONOBANK_WEBHOOK_SECRET=your-monobank-webhook-secret
 
 # Cron Tasks Secret
 CRON_SECRET=your-cron-secret-key
 ```
 
-### 4. Database Setup
+#### 2. Database Setup
 
-Apply the SQL migration scripts located in `supabase/migrations/` using the Supabase SQL Editor to set up schemas, RLS policies, and performance indexes.
+Apply the 14 SQL migration scripts located in `supabase/migrations/` in chronological order using the Supabase SQL Editor to set up schemas, RLS policies, `revoked_sessions`, `webauthn_challenges`, and performance indexes.
 
-### 5. Launch Development Server
+#### 3. Launch Development Server
 
 ```bash
 npm run dev
