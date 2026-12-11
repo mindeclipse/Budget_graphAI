@@ -169,17 +169,18 @@ export function DailyDynamicsChart({
     // Якщо денний ліміт не передано (напр. минулий закритий цикл) — беремо медіанний орієнтир
     const limitRef = dailyLimit > 0 ? dailyLimit : Math.round(median * 1.25);
 
-    // Визначаємо, чи є різкий пік (оренда / велика разова покупка), що "приплющує" інші дні
-    const p90Idx = Math.max(0, Math.floor((sorted.length - 1) * 0.9));
-    const p90 = sorted[p90Idx] || 0;
+    // Визначаємо, чи є різкий пік (оренда / велика разова покупка), що "приплющує" інші дні:
+    // порівнюємо максимум із 2-м за величиною днем, щоб обрізати лише справжній викид без накладання плашок
+    const secondMax =
+      sorted.length >= 2 ? sorted[sorted.length - 2] || 0 : maxAmount;
     const outlierDetected =
       dailyStats.length >= 5 &&
-      p90 > 0 &&
-      maxAmount > p90 * 2.2 &&
+      secondMax > 0 &&
+      maxAmount > secondMax * 2.0 &&
       maxAmount > limitRef * 2.5;
 
     const smartCapValue = outlierDetected
-      ? Math.ceil(Math.max(p90 * 1.25, limitRef * 1.6) / 500) * 500
+      ? Math.ceil(Math.max(secondMax * 1.15, limitRef * 1.6) / 500) * 500
       : null;
 
     const useCap = outlierDetected && scaleMode === "smart" && smartCapValue;
@@ -315,13 +316,17 @@ export function DailyDynamicsChart({
                   stroke="#10B981"
                   strokeOpacity={0.45}
                   strokeDasharray="4 4"
-                  label={{
-                    value: `ліміт ~${formatCompactK(effectiveLimit)}`,
-                    position: "insideTopRight",
-                    fill: "#34D399",
-                    fontSize: 10,
-                    opacity: 0.85,
-                  }}
+                  label={
+                    effectiveLimit >= yDomainMax * 0.12
+                      ? {
+                          value: `ліміт ~${formatCompactK(effectiveLimit)}`,
+                          position: "insideBottomRight",
+                          fill: "#34D399",
+                          fontSize: 10,
+                          opacity: 0.85,
+                        }
+                      : undefined
+                  }
                 />
               )}
 
