@@ -632,7 +632,7 @@ Designed and engineered as a showcase of modern mission-critical web software ar
 
 - **Lead Engineer:** Yurii Khval ([@mindeclipse](https://github.com/mindeclipse))
 - **Email:** [yukhval@gmail.com](mailto:yukhval@gmail.com)
-- **LinkedIn:** [linkedin.com/in/yuriikhval](https://linkedin.com/in/yuriikhval)
+- **LinkedIn:** [linkedin.com/in/mindeclipse](https://www.linkedin.com/in/mindeclipse/)
 
 ---
 
