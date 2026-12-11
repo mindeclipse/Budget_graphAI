@@ -1,4 +1,9 @@
 import { BudgetCycle, Transaction } from "@/types/finance";
+import {
+  getKyivCalendarMonthRange,
+  getKyivDateString,
+  getKyivMonthKey,
+} from "@/lib/date-kyiv";
 
 export const DEFAULT_CYCLE_DURATION_DAYS = 30;
 export const FALLBACK_BUDGET_LIMIT = 35000;
@@ -149,10 +154,7 @@ export function getCycleDateRange(
     };
   }
 
-  const year = fallbackDate.getFullYear();
-  const month = fallbackDate.getMonth();
-  const startDate = new Date(year, month, 1, 0, 0, 0, 0);
-  const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
+  const { startDate, endDate } = getKyivCalendarMonthRange(fallbackDate);
 
   return {
     startDate,
@@ -170,9 +172,7 @@ export function calculateCycleDaysRemaining(
   fallbackDate: Date = new Date(),
   now: Date = new Date()
 ): number {
-  const isCurrentMonth =
-    now.getFullYear() === fallbackDate.getFullYear() &&
-    now.getMonth() === fallbackDate.getMonth();
+  const isCurrentMonth = getKyivMonthKey(now) === getKyivMonthKey(fallbackDate);
 
   if (cycle && cycle.start_date && isCurrentMonth) {
     const range = getCycleDateRange(cycle, fallbackDate);
@@ -182,12 +182,9 @@ export function calculateCycleDaysRemaining(
   }
 
   if (isCurrentMonth) {
-    const totalDaysInMonth = new Date(
-      fallbackDate.getFullYear(),
-      fallbackDate.getMonth() + 1,
-      0
-    ).getDate();
-    return Math.max(1, totalDaysInMonth - now.getDate() + 1);
+    const [year, month, day] = getKyivDateString(now).split("-").map(Number);
+    const totalDaysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return Math.max(1, totalDaysInMonth - day + 1);
   }
 
   return 0;

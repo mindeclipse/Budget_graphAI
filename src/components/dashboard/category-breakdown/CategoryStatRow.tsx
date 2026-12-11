@@ -74,8 +74,8 @@ export const CategoryStatRow = React.memo(function CategoryStatRow({
                         : "text-zinc-500"
                   }
                 >
-                  {cat.amount.toLocaleString()} / {budgetLimit.toLocaleString()}{" "}
-                  ₴ ({limitProgress}%)
+                  {cat.amount.toLocaleString("uk-UA")} /{" "}
+                  {budgetLimit.toLocaleString("uk-UA")} ₴ ({limitProgress}%)
                 </span>
                 {isOverLimit && (
                   <AlertTriangle size={11} className="shrink-0 text-rose-400" />

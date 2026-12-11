@@ -1,5 +1,6 @@
 import { Transaction } from "@/types/finance";
 import { getKyivDateString } from "@/lib/behavioral-metrics";
+import { getKyivCalendarMonthRange } from "@/lib/date-kyiv";
 import {
   NEW_HABITS_BASELINE,
   WeightedPacingOptions,
@@ -40,16 +41,17 @@ export function calculateWeightedCalendarPacing(
   const now = options.now instanceof Date ? options.now : new Date();
   const habits = calibrateHabitsFromBaseline(transactions, now);
 
-  // Визначаємо часові межі циклу
+  // Визначаємо часові межі циклу (детерміновано у Europe/Kyiv для SSR на UTC-серверах)
+  const fallbackMonthRange = getKyivCalendarMonthRange(now);
   const safeStart =
     options.startDate instanceof Date && !isNaN(options.startDate.getTime())
       ? options.startDate
-      : new Date(now.getFullYear(), now.getMonth(), 1);
+      : fallbackMonthRange.startDate;
 
   const safeEnd =
     options.endDate instanceof Date && !isNaN(options.endDate.getTime())
       ? options.endDate
-      : new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+      : fallbackMonthRange.endDate;
 
   const msPerDay = 1000 * 60 * 60 * 24;
   const daysTotal = Math.max(

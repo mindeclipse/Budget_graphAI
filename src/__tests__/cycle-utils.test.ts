@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   getCycleDateRange,
+  getKyivDateIso,
   calculateCycleDaysRemaining,
   filterTransactionsByDateRange,
   filterBudgetTransactions,
@@ -47,17 +48,12 @@ describe("Cycle Utils Unit Tests", () => {
     expect(range.endMs).toBe(expectedEndMs);
   });
 
-  it("повертає межі календарного місяця, якщо цикл відсутній", () => {
-    const fallbackDate = new Date(2026, 2, 15); // Березень 2026
+  it("повертає межі календарного місяця у Europe/Kyiv, якщо цикл відсутній", () => {
+    const fallbackDate = new Date("2026-03-15T12:00:00.000Z"); // Березень 2026
     const range = getCycleDateRange(null, fallbackDate);
 
-    expect(range.startDate.getFullYear()).toBe(2026);
-    expect(range.startDate.getMonth()).toBe(2);
-    expect(range.startDate.getDate()).toBe(1);
-
-    expect(range.endDate.getFullYear()).toBe(2026);
-    expect(range.endDate.getMonth()).toBe(2);
-    expect(range.endDate.getDate()).toBe(31);
+    expect(getKyivDateIso(range.startDate)).toBe("2026-03-01");
+    expect(getKyivDateIso(range.endDate)).toBe("2026-03-31");
   });
 
   it("розраховує дні до кінця активного циклу", () => {

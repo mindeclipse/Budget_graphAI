@@ -13,13 +13,15 @@ import { CATEGORY_ICONS, CATEGORY_COLORS } from "@/constants/categories";
 import { triggerHaptic } from "@/lib/haptics";
 import { isInvestmentIncomeTransaction } from "@/lib/transaction-helpers";
 
-const DATE_FMT = new Intl.DateTimeFormat(undefined, {
+const DATE_FMT = new Intl.DateTimeFormat("uk-UA", {
   day: "numeric",
   month: "short",
+  timeZone: "Europe/Kyiv",
 });
-const TIME_FMT = new Intl.DateTimeFormat(undefined, {
+const TIME_FMT = new Intl.DateTimeFormat("uk-UA", {
   hour: "2-digit",
   minute: "2-digit",
+  timeZone: "Europe/Kyiv",
 });
 
 const SWIPE_THRESHOLD = 75;

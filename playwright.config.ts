@@ -4,6 +4,7 @@ const PORT = 3005;
 const BASE_URL = `http://localhost:${PORT}`;
 
 export const E2E_TEST_ENV = {
+  TZ: "UTC",
   NEXT_PUBLIC_SUPABASE_URL: `${BASE_URL}/e2e-mock-supabase`,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "mock-e2e-anon-key",
   SUPABASE_SERVICE_ROLE_KEY: "mock-e2e-service-role-key",

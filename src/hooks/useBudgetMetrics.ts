@@ -12,6 +12,11 @@ import {
   calculateWeightedCalendarPacing,
   isWeekendOrLeisureDay,
 } from "@/lib/weighted-pacing";
+import {
+  KYIV_TIMEZONE,
+  getKyivDayOfWeek,
+  getKyivMonthKey,
+} from "@/lib/date-kyiv";
 
 function getPreviousMonthKey(monthKey: string): string {
   const [year, month] = monthKey.split("-").map(Number);
@@ -69,31 +74,27 @@ export function useBudgetMetrics({
   activeCycle,
   usdRate = 44.0,
 }: BudgetMetricsParams) {
-  // ✅ Оптимізація: Перевірка поточного місяця ізольована в useMemo
-  const isCurrentMonth = useMemo(() => {
-    const today = new Date();
-    return (
-      today.getFullYear() === selectedDate.getFullYear() &&
-      today.getMonth() === selectedDate.getMonth()
-    );
+  const selectedMonthKey = useMemo(() => {
+    return getKyivMonthKey(selectedDate);
   }, [selectedDate]);
 
-  const selectedMonthKey = useMemo(() => {
-    return `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}`;
-  }, [selectedDate]);
+  // ✅ Оптимізація: Перевірка поточного місяця ізольована в useMemo (у часовому поясі Києва)
+  const isCurrentMonth = useMemo(() => {
+    return getKyivMonthKey(new Date()) === selectedMonthKey;
+  }, [selectedMonthKey]);
 
   const monthLabel = useMemo(() => {
     return selectedDate.toLocaleDateString("uk-UA", {
       month: "long",
       year: "numeric",
+      timeZone: KYIV_TIMEZONE,
     });
   }, [selectedDate]);
 
   // 1. Усі календарні витрати обраного місяця (для журналу та MoM-порівняння)
   const monthTransactions = useMemo(() => {
     return transactions.filter((t) => {
-      const d = new Date(t.created_at);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const key = getKyivMonthKey(new Date(t.created_at));
       return (
         key === selectedMonthKey &&
         !t.exclude_from_budget &&
@@ -200,7 +201,7 @@ export function useBudgetMetrics({
       now,
     });
 
-    const isTodayWeekend = isWeekendOrLeisureDay(now.getDay());
+    const isTodayWeekend = isWeekendOrLeisureDay(getKyivDayOfWeek(now));
     const safeWeekdaySpend = pacing.pacing.safeWeekdaySpend || flatDailySpend;
     const safeWeekendSpend = pacing.pacing.safeWeekendSpend || flatDailySpend;
     const todaySafeSpend = isTodayWeekend ? safeWeekendSpend : safeWeekdaySpend;
