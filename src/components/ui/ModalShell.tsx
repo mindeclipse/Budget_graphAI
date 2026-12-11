@@ -33,6 +33,50 @@ export function getFocusableElements(container: HTMLElement): HTMLElement[] {
   });
 }
 
+export function splitContainerAndScrimClasses(containerClassName: string): {
+  layoutClassName: string;
+  scrimClassName: string;
+} {
+  const tokens = containerClassName.split(/\s+/).filter(Boolean);
+  const layoutTokens: string[] = [];
+  const scrimTokens: string[] = [];
+
+  for (const token of tokens) {
+    // Виносимо затемнення фону на окремий sibling GPU-шар, щоб уникнути
+    // дорогого compositing-злиття з панеллю на iOS WebKit.
+    // Повноекранний backdrop-blur на мобільному (<640px) прибираємо,
+    // залишаючи легкий blur лише для десктопу.
+    if (/^(?:[a-z0-9-]+:)*bg-/.test(token)) {
+      scrimTokens.push(token);
+    } else if (/^(?:[a-z0-9-]+:)*backdrop-blur/.test(token)) {
+      if (
+        token.startsWith("sm:") ||
+        token.startsWith("md:") ||
+        token.startsWith("lg:") ||
+        token.startsWith("xl:")
+      ) {
+        scrimTokens.push(token);
+      }
+    } else if (token === "transition-opacity") {
+      // Керується через .modal-scrim-layer
+      continue;
+    } else {
+      layoutTokens.push(token);
+    }
+  }
+
+  const baseScrim =
+    scrimTokens.length > 0 ? scrimTokens.join(" ") : "bg-black/75";
+  const hasDesktopBlur = scrimTokens.some((t) => t.includes("backdrop-blur"));
+
+  return {
+    layoutClassName: layoutTokens.join(" "),
+    scrimClassName: hasDesktopBlur
+      ? baseScrim
+      : `${baseScrim} sm:backdrop-blur-[2px]`,
+  };
+}
+
 interface ModalShellProps {
   isOpen: boolean;
   onClose: () => void;
@@ -61,7 +105,7 @@ export function ModalShell({
   panelClassName = "relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl",
   panelStyle,
   usePortal = true,
-  transitionPreset = "none",
+  transitionPreset = "sheet",
 }: ModalShellProps) {
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -87,7 +131,7 @@ export function ModalShell({
     if (!isClosing) return;
     const timer = window.setTimeout(() => {
       setIsClosing(false);
-    }, 220);
+    }, 200);
     return () => window.clearTimeout(timer);
   }, [isClosing]);
 
@@ -172,17 +216,36 @@ export function ModalShell({
   }
 
   const isSheetAnimated = transitionPreset === "sheet";
+  const { layoutClassName, scrimClassName } =
+    splitContainerAndScrimClasses(containerClassName);
+
+  const scrimClasses = [
+    "fixed inset-0",
+    scrimClassName,
+    isSheetAnimated && "modal-scrim-layer",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const panelClasses = [
+    panelClassName,
+    isSheetAnimated && "modal-sheet-panel",
+    "focus:outline-none",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const content = (
     <div
-      className={`${containerClassName}${isSheetAnimated ? "modal-sheet-backdrop" : ""}`}
-      data-closing={isClosing ? "true" : undefined}
+      className={layoutClassName}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
     >
+      {/* Окремий sibling GPU-шар затемнення (без full-screen blur на мобільному) */}
       <div
-        className="fixed inset-0"
+        className={scrimClasses}
+        data-closing={isClosing ? "true" : undefined}
         aria-hidden="true"
         onClick={isClosing ? undefined : onClose}
       />
@@ -191,7 +254,7 @@ export function ModalShell({
         tabIndex={-1}
         style={panelStyle}
         data-closing={isClosing ? "true" : undefined}
-        className={`${panelClassName}${isSheetAnimated ? "modal-sheet-panel" : ""} focus:outline-none`}
+        className={panelClasses}
       >
         {children}
       </div>

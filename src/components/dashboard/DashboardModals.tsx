@@ -1,7 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { CategoryDetailModal } from "@/components/CategoryDetailModal";
 import { DayDetailModal } from "@/components/DayDetailModal";
+import { RecurringModal } from "@/components/RecurringModal";
+import { TransactionActionSheet } from "@/components/TransactionActionSheet";
 import {
   Transaction,
   BudgetCycle,
@@ -15,29 +18,11 @@ import {
   AIChatFinancialContext,
 } from "@/types/ai";
 
-// Dynamic Code Splitting для важких модальних вікон
-const CategoryDetailModal = dynamic(
-  () =>
-    import("@/components/CategoryDetailModal").then(
-      (m) => m.CategoryDetailModal
-    ),
-  { ssr: false }
-);
+// Dynamic Code Splitting лише для важких рідкісних модальних вікон
 const CreateTransactionDrawer = dynamic(
   () =>
     import("@/components/CreateTransactionDrawer").then(
       (m) => m.CreateTransactionDrawer
-    ),
-  { ssr: false }
-);
-const RecurringModal = dynamic(
-  () => import("@/components/RecurringModal").then((m) => m.RecurringModal),
-  { ssr: false }
-);
-const TransactionActionSheet = dynamic(
-  () =>
-    import("@/components/TransactionActionSheet").then(
-      (m) => m.TransactionActionSheet
     ),
   { ssr: false }
 );
@@ -278,14 +263,12 @@ export function DashboardModals({
 }: DashboardModalsProps) {
   return (
     <>
-      {selectedCategory && (
-        <CategoryDetailModal
-          categoryName={selectedCategory}
-          transactions={filteredTransactions}
-          onClose={onCloseCategory}
-          onSelectTransaction={onSelectTransaction}
-        />
-      )}
+      <CategoryDetailModal
+        categoryName={selectedCategory}
+        transactions={filteredTransactions}
+        onClose={onCloseCategory}
+        onSelectTransaction={onSelectTransaction}
+      />
 
       <DayDetailModal
         dateKey={selectedDay}
@@ -312,31 +295,27 @@ export function DashboardModals({
         />
       )}
 
-      {isAddingRecurring && (
-        <RecurringModal
-          isOpen={isAddingRecurring}
-          item={editingRecurring}
-          onClose={onCloseRecurring}
-          onSave={onSaveRecurring}
-          onDelete={onDeleteRecurring}
-        />
-      )}
+      <RecurringModal
+        isOpen={isAddingRecurring}
+        item={editingRecurring}
+        onClose={onCloseRecurring}
+        onSave={onSaveRecurring}
+        onDelete={onDeleteRecurring}
+      />
 
-      {selectedTx && (
-        <TransactionActionSheet
-          transaction={selectedTx}
-          onClose={onCloseSelectedTx}
-          onUpdateCategory={onUpdateCategory}
-          onDelete={onDeleteTransaction}
-          onOpenSplit={onOpenSplit}
-          onOpenTagProject={onOpenTagProject}
-          onReceiptUpdated={onReceiptUpdated}
-          onUpdateTransaction={(payload) => {
-            onCloseSelectedTx();
-            onUpdateTransaction(payload);
-          }}
-        />
-      )}
+      <TransactionActionSheet
+        transaction={selectedTx}
+        onClose={onCloseSelectedTx}
+        onUpdateCategory={onUpdateCategory}
+        onDelete={onDeleteTransaction}
+        onOpenSplit={onOpenSplit}
+        onOpenTagProject={onOpenTagProject}
+        onReceiptUpdated={onReceiptUpdated}
+        onUpdateTransaction={(payload) => {
+          onCloseSelectedTx();
+          onUpdateTransaction(payload);
+        }}
+      />
 
       {splitTx && (
         <SplitTransactionModal

@@ -286,7 +286,10 @@ export function DailyDynamicsChart({
       </div>
 
       {chartData.length > 0 ? (
-        <div className="h-44 w-full md:h-52">
+        <div
+          className="h-44 w-full md:h-52"
+          data-hide-touch-tooltip={onSelectDay ? "true" : undefined}
+        >
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
               data={chartData}

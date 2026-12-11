@@ -44,7 +44,7 @@ export interface TransactionActionSheetProps {
 }
 
 export function TransactionActionSheet({
-  transaction,
+  transaction: incomingTransaction,
   onClose,
   onUpdateCategory,
   onDelete,
@@ -53,6 +53,8 @@ export function TransactionActionSheet({
   onReceiptUpdated,
   onUpdateTransaction,
 }: TransactionActionSheetProps) {
+  const [displayedTransaction, setDisplayedTransaction] =
+    useState<Transaction | null>(incomingTransaction);
   const [cleanTitleInput, setCleanTitleInput] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [saveAsRule, setSaveAsRule] = useState(true);
@@ -76,42 +78,48 @@ export function TransactionActionSheet({
     null
   );
 
-  if (transaction !== prevTransaction) {
-    setPrevTransaction(transaction);
-    if (transaction) {
-      setCleanTitleInput(transaction.merchant_raw || "");
-      setSelectedCategory(transaction.category_name || "");
-      setCurrentTags(transaction.tags || []);
+  if (incomingTransaction !== prevTransaction) {
+    setPrevTransaction(incomingTransaction);
+    if (incomingTransaction) {
+      setDisplayedTransaction(incomingTransaction);
+      setCleanTitleInput(incomingTransaction.merchant_raw || "");
+      setSelectedCategory(incomingTransaction.category_name || "");
+      setCurrentTags(incomingTransaction.tags || []);
       setSaveAsRule(true);
       setIsConfirmingDelete(false);
       setCurrentReceipt(
-        (transaction.metadata?.receipt as TransactionReceiptMetadata) || null
+        (incomingTransaction.metadata?.receipt as TransactionReceiptMetadata) ||
+          null
       );
 
       const existingComment =
-        transaction.metadata?.comment || transaction.metadata?.note || "";
+        incomingTransaction.metadata?.comment ||
+        incomingTransaction.metadata?.note ||
+        "";
       const formatted = formatInitialCommentAndTags(
         existingComment,
-        transaction.tags
+        incomingTransaction.tags
       );
       setCommentInput(formatted);
       setInitialCommentFormatted(formatted);
 
       const emergencyInit = Boolean(
-        transaction.exclude_from_budget ||
-        transaction.metadata?.is_emergency ||
-        (Array.isArray(transaction.tags) &&
-          transaction.tags.includes("форсмажор"))
+        incomingTransaction.exclude_from_budget ||
+        incomingTransaction.metadata?.is_emergency ||
+        (Array.isArray(incomingTransaction.tags) &&
+          incomingTransaction.tags.includes("форсмажор"))
       );
       setIsEmergency(emergencyInit);
       setInitialIsEmergency(emergencyInit);
 
-      const amortInit = Number(transaction.metadata?.amortization?.months) || 1;
+      const amortInit =
+        Number(incomingTransaction.metadata?.amortization?.months) || 1;
       setAmortizationMonths(amortInit);
       setInitialAmortizationMonths(amortInit);
     }
   }
 
+  const transaction = incomingTransaction ?? displayedTransaction;
   if (!transaction) return null;
 
   const isTitleModified =
@@ -257,7 +265,7 @@ export function TransactionActionSheet({
 
   return (
     <ModalShell
-      isOpen={Boolean(transaction)}
+      isOpen={Boolean(incomingTransaction)}
       onClose={onClose}
       ariaLabel={`Редагування транзакції: ${transaction.merchant_raw}`}
       containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"

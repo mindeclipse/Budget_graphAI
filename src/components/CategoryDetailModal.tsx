@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { X, HelpCircle, Receipt } from "lucide-react";
 import { Transaction } from "@/types/finance";
 import { CATEGORY_ICONS, CATEGORY_COLORS } from "@/constants/categories";
@@ -18,10 +19,19 @@ export function CategoryDetailModal({
   onClose,
   onSelectTransaction,
 }: CategoryDetailModalProps) {
-  if (!categoryName) return null;
+  const [displayedCategory, setDisplayedCategory] = useState<string | null>(
+    categoryName
+  );
+
+  if (categoryName && categoryName !== displayedCategory) {
+    setDisplayedCategory(categoryName);
+  }
+
+  const activeCategory = categoryName ?? displayedCategory;
+  if (!activeCategory) return null;
 
   const categoryTransactions = transactions
-    .filter((t) => t.category_name === categoryName)
+    .filter((t) => t.category_name === activeCategory)
     .sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -32,8 +42,8 @@ export function CategoryDetailModal({
     0
   );
 
-  const IconComponent = CATEGORY_ICONS[categoryName] || HelpCircle;
-  const color = CATEGORY_COLORS[categoryName] || "#71717A";
+  const IconComponent = CATEGORY_ICONS[activeCategory] || HelpCircle;
+  const color = CATEGORY_COLORS[activeCategory] || "#71717A";
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -49,7 +59,7 @@ export function CategoryDetailModal({
     <ModalShell
       isOpen={Boolean(categoryName)}
       onClose={onClose}
-      ariaLabel={`Деталі категорії: ${categoryName}`}
+      ariaLabel={`Деталі категорії: ${activeCategory}`}
       containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       panelClassName="relative z-10 flex max-h-[88vh] min-h-0 w-full max-w-lg flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:rounded-3xl sm:p-6 sm:pb-6"
     >
@@ -69,7 +79,7 @@ export function CategoryDetailModal({
             <IconComponent size={20} />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">{categoryName}</h2>
+            <h2 className="text-base font-bold text-white">{activeCategory}</h2>
             <p className="font-mono text-xs text-zinc-400 tabular-nums">
               Всього:{" "}
               <strong className="font-semibold text-zinc-100">

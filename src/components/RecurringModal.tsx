@@ -61,8 +61,6 @@ export function RecurringModal({
     }
   }
 
-  if (!isOpen) return null;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedAmount = parseFloat(amount.replace(",", "."));

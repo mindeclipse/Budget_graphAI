@@ -116,6 +116,7 @@ export function DayDetailModal({
         dragOffsetY > 0
           ? {
               transform: `translate3d(0, ${dragOffsetY}px, 0)`,
+              animation: "none",
               transition: "none",
             }
           : undefined

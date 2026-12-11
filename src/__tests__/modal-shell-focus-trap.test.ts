@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import fs from "fs";
 import path from "path";
-import { getFocusableElements } from "@/components/ui/ModalShell";
+import {
+  getFocusableElements,
+  splitContainerAndScrimClasses,
+} from "@/components/ui/ModalShell";
 
 describe("ModalShell Focus Trap & Architecture", () => {
   afterEach(() => {
@@ -77,5 +80,19 @@ describe("ModalShell Focus Trap & Architecture", () => {
 
     walk(componentsDir);
     expect(offenders).toEqual([]);
+  });
+
+  it("splitContainerAndScrimClasses виносить scrim на окремий шар і прибирає full-screen blur на мобільному", () => {
+    const { layoutClassName, scrimClassName } = splitContainerAndScrimClasses(
+      "fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+    );
+
+    expect(layoutClassName).toContain("fixed inset-0 z-50");
+    expect(layoutClassName).not.toContain("bg-black");
+    expect(layoutClassName).not.toContain("backdrop-blur");
+
+    expect(scrimClassName).toContain("bg-black/75");
+    expect(scrimClassName).not.toMatch(/(^|\s)backdrop-blur-/);
+    expect(scrimClassName).toContain("sm:backdrop-blur-");
   });
 });
