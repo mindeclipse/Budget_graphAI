@@ -1,20 +1,16 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { verifySessionToken } from "@/lib/session";
+import { checkAuthSession } from "@/lib/api-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   downloadReceiptFromStorage,
   uploadReceiptToStorage,
   MAX_RECEIPT_BYTES,
 } from "@/lib/receipt-storage";
+import {
+  detectReceiptMimeType,
+  normalizeReceiptFileName,
+} from "@/lib/receipt-validation";
 import { TransactionReceiptMetadata } from "@/types/finance";
-
-async function checkAuth(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
 
 function parseTxId(rawId: string): number | null {
   const num = Number(rawId);
@@ -31,7 +27,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!(await checkAuth())) {
+    if (!(await checkAuthSession())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -118,7 +114,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!(await checkAuth())) {
+    if (!(await checkAuthSession())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -133,7 +129,8 @@ export async function POST(
 
     const formData = await req.formData();
     const file = formData.get("file");
-    if (!(file instanceof File)) {
+    if (!(file instanceof Blob)) {
+      console.warn("[API receipt POST] Missing file in formData for tx:", txId);
       return NextResponse.json(
         { error: "Файл квитанції не передано" },
         { status: 400 }
@@ -141,6 +138,7 @@ export async function POST(
     }
 
     if (file.size === 0 || file.size > MAX_RECEIPT_BYTES) {
+      console.warn("[API receipt POST] Invalid file size:", file.size);
       return NextResponse.json(
         { error: "Розмір файлу має бути від 1 байта до 5 МБ" },
         { status: 400 }
@@ -149,49 +147,54 @@ export async function POST(
 
     const arrayBuffer = await file.arrayBuffer();
     const bytes = new Uint8Array(arrayBuffer);
+    const mimeType = detectReceiptMimeType(bytes);
 
-    const isPdf =
-      bytes.length >= 4 &&
-      bytes[0] === 0x25 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x44 &&
-      bytes[3] === 0x46;
-    const isJpeg =
-      bytes.length >= 3 &&
-      bytes[0] === 0xff &&
-      bytes[1] === 0xd8 &&
-      bytes[2] === 0xff;
-    const isPng =
-      bytes.length >= 4 &&
-      bytes[0] === 0x89 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x4e &&
-      bytes[3] === 0x47;
-
-    if (!isPdf && !isJpeg && !isPng) {
+    if (!mimeType) {
+      console.warn(
+        "[API receipt POST] Unsupported file magic bytes for tx:",
+        txId
+      );
       return NextResponse.json(
-        { error: "Дозволені лише дійсні PDF, JPEG або PNG файли" },
+        { error: "Дозволені лише дійсні PDF, JPEG, PNG або WEBP файли" },
         { status: 400 }
       );
     }
 
-    const mimeType = isPdf
-      ? "application/pdf"
-      : isPng
-        ? "image/png"
-        : "image/jpeg";
-    const buffer = Buffer.from(arrayBuffer);
     const supabase = getSupabaseAdmin();
+    const { data: currentTx, error: txFetchErr } = await supabase
+      .from("transactions")
+      .select("id, metadata")
+      .eq("id", txId)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (txFetchErr) {
+      console.error("[API receipt POST] TX fetch error:", txFetchErr);
+      return NextResponse.json(
+        { error: "Не вдалося перевірити транзакцію" },
+        { status: 500 }
+      );
+    }
+    if (!currentTx) {
+      return NextResponse.json(
+        { error: "Транзакцію не знайдено" },
+        { status: 404 }
+      );
+    }
+
+    const rawFileName = file instanceof File ? file.name : "receipt";
+    const normalizedFileName = normalizeReceiptFileName(rawFileName, mimeType);
+    const buffer = Buffer.from(arrayBuffer);
 
     const storagePath = await uploadReceiptToStorage(
       supabase,
       buffer,
-      file.name,
+      normalizedFileName,
       mimeType
     );
 
     const receiptPayload: TransactionReceiptMetadata = {
-      fileName: file.name.slice(0, 200),
+      fileName: normalizedFileName,
       fileSize: file.size,
       mimeType,
       ...(storagePath
@@ -200,14 +203,8 @@ export async function POST(
       attachedAt: new Date().toISOString(),
     };
 
-    const { data: currentTx } = await supabase
-      .from("transactions")
-      .select("metadata")
-      .eq("id", txId)
-      .maybeSingle();
-
     const existingMeta =
-      currentTx?.metadata && typeof currentTx.metadata === "object"
+      currentTx.metadata && typeof currentTx.metadata === "object"
         ? currentTx.metadata
         : {};
 

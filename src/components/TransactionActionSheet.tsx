@@ -146,6 +146,8 @@ export function TransactionActionSheet({
 
       const existingMetadata = transaction.metadata || {};
       const newMetadata: Record<string, any> = { ...existingMetadata };
+      // Не перезаписуємо серверну квитанцію клієнтською версією без base64
+      delete newMetadata.receipt;
 
       if (isEmergency) {
         newMetadata.is_emergency = true;

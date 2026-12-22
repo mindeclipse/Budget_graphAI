@@ -1,0 +1,284 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import {
+  detectReceiptMimeType,
+  normalizeReceiptFileName,
+} from "@/lib/receipt-validation";
+
+const mockCheckAuthSession = vi.fn();
+const mockUploadReceiptToStorage = vi.fn();
+const mockTransactionsFrom = vi.fn();
+
+vi.mock("@/lib/api-auth", () => ({
+  checkAuthSession: () => mockCheckAuthSession(),
+}));
+
+vi.mock("@/lib/receipt-storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/receipt-storage")>();
+  return {
+    ...actual,
+    uploadReceiptToStorage: (...args: any[]) =>
+      mockUploadReceiptToStorage(...args),
+  };
+});
+
+vi.mock("@/lib/supabase-admin", () => ({
+  getSupabaseAdmin: () => ({
+    from: (...args: any[]) => mockTransactionsFrom(...args),
+  }),
+}));
+
+describe("Receipt Attachment Validation, API & Metadata Preservation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCheckAuthSession.mockResolvedValue(true);
+    mockUploadReceiptToStorage.mockResolvedValue("2026/12/test-uuid.pdf");
+  });
+
+  describe("detectReceiptMimeType & normalizeReceiptFileName", () => {
+    it("розпізнає PDF на зміщенні 0 та з провідними байтами / BOM", () => {
+      const stdPdf = new TextEncoder().encode("%PDF-1.7\n1 0 obj");
+      expect(detectReceiptMimeType(stdPdf)).toBe("application/pdf");
+
+      const bomPdf = new Uint8Array([
+        0xef,
+        0xbb,
+        0xbf,
+        0x20,
+        0x0a,
+        ...new TextEncoder().encode("%PDF-1.4\n"),
+      ]);
+      expect(detectReceiptMimeType(bomPdf)).toBe("application/pdf");
+    });
+
+    it("розпізнає JPEG, PNG, WEBP та відхиляє невалідний вміст", () => {
+      expect(
+        detectReceiptMimeType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))
+      ).toBe("image/jpeg");
+      expect(
+        detectReceiptMimeType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))
+      ).toBe("image/png");
+      expect(
+        detectReceiptMimeType(
+          new Uint8Array([
+            0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42,
+            0x50,
+          ])
+        )
+      ).toBe("image/webp");
+      expect(
+        detectReceiptMimeType(new TextEncoder().encode("<html>not pdf</html>"))
+      ).toBeNull();
+    });
+
+    it("додає розширення до файлів без суфікса (напр. iOS Share Sheet)", () => {
+      expect(
+        normalizeReceiptFileName("Квитанція Monobank", "application/pdf")
+      ).toBe("Квитанція Monobank.pdf");
+      expect(normalizeReceiptFileName("receipt.PDF", "application/pdf")).toBe(
+        "receipt.PDF"
+      );
+      expect(normalizeReceiptFileName("", "image/jpeg")).toBe("Квитанція.jpg");
+    });
+  });
+
+  describe("POST /api/transactions/[id]/receipt", () => {
+    it("відхиляє 401 без авторизованої сесії", async () => {
+      mockCheckAuthSession.mockResolvedValueOnce(false);
+      const { POST } =
+        await import("@/app/api/transactions/[id]/receipt/route");
+
+      const fd = new FormData();
+      fd.append(
+        "file",
+        new Blob(["%PDF-1.4 test"], { type: "application/pdf" }),
+        "receipt.pdf"
+      );
+
+      const res = await POST(
+        new Request("http://localhost/api/transactions/3085/receipt", {
+          method: "POST",
+          body: fd,
+        }),
+        { params: Promise.resolve({ id: "3085" }) }
+      );
+      expect(res.status).toBe(401);
+    });
+
+    it("повертає 404, якщо транзакція не існує або видалена", async () => {
+      mockTransactionsFrom.mockReturnValueOnce({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        is: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+      });
+
+      const { POST } =
+        await import("@/app/api/transactions/[id]/receipt/route");
+      const fd = new FormData();
+      fd.append(
+        "file",
+        new Blob(["%PDF-1.4 test"], { type: "application/pdf" }),
+        "receipt.pdf"
+      );
+
+      const res = await POST(
+        new Request("http://localhost/api/transactions/99999/receipt", {
+          method: "POST",
+          body: fd,
+        }),
+        { params: Promise.resolve({ id: "99999" }) }
+      );
+      expect(res.status).toBe(404);
+      expect(mockUploadReceiptToStorage).not.toHaveBeenCalled();
+    });
+
+    it("прикріплює PDF без розширення та з BOM, зберігаючи існуючі метадані (comment/note)", async () => {
+      const updateEqMock = vi.fn().mockResolvedValue({ error: null });
+      const updateMock = vi.fn().mockReturnValue({ eq: updateEqMock });
+
+      mockTransactionsFrom
+        .mockReturnValueOnce({
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          is: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: {
+              id: 3085,
+              metadata: {
+                comment: "Дряпка murmur 85см #переїзд_киці",
+                note: "Дряпка murmur 85см #переїзд_киці",
+              },
+            },
+            error: null,
+          }),
+        })
+        .mockReturnValueOnce({
+          update: updateMock,
+        });
+
+      const { POST } =
+        await import("@/app/api/transactions/[id]/receipt/route");
+      const pdfBytes = new Uint8Array([
+        0xef,
+        0xbb,
+        0xbf,
+        ...new TextEncoder().encode("%PDF-1.4\nMonobank"),
+      ]);
+      const fd = new FormData();
+      fd.append(
+        "file",
+        new Blob([pdfBytes], { type: "application/pdf" }),
+        "Квитанція № 1MC0"
+      );
+
+      const res = await POST(
+        new Request("http://localhost/api/transactions/3085/receipt", {
+          method: "POST",
+          body: fd,
+        }),
+        { params: Promise.resolve({ id: "3085" }) }
+      );
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.success).toBe(true);
+      expect(json.storedInBucket).toBe(true);
+      expect(json.receipt.fileName).toBe("Квитанція № 1MC0.pdf");
+      expect(json.receipt.storagePath).toBe("2026/12/test-uuid.pdf");
+
+      expect(updateMock).toHaveBeenCalledWith({
+        metadata: expect.objectContaining({
+          comment: "Дряпка murmur 85см #переїзд_киці",
+          note: "Дряпка murmur 85см #переїзд_киці",
+          receipt: expect.objectContaining({
+            fileName: "Квитанція № 1MC0.pdf",
+            mimeType: "application/pdf",
+            storagePath: "2026/12/test-uuid.pdf",
+            hasContent: true,
+          }),
+        }),
+      });
+    });
+
+    it("відхиляє 400 при некоректних magic bytes", async () => {
+      const { POST } =
+        await import("@/app/api/transactions/[id]/receipt/route");
+      const fd = new FormData();
+      fd.append(
+        "file",
+        new Blob(["not a valid pdf"], { type: "application/pdf" }),
+        "fake.pdf"
+      );
+
+      const res = await POST(
+        new Request("http://localhost/api/transactions/3085/receipt", {
+          method: "POST",
+          body: fd,
+        }),
+        { params: Promise.resolve({ id: "3085" }) }
+      );
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe("updateTransactionRecord metadata.receipt protection", () => {
+    it("не затирає існуючий base64 квитанції при збереженні з клієнтською копією без base64", async () => {
+      const { updateTransactionRecord } =
+        await import("@/app/api/transactions/mutations");
+
+      const updateEqSelectMock = vi.fn().mockResolvedValue({
+        data: [{ id: 3101 }],
+        error: null,
+      });
+      const updateEqMock = vi
+        .fn()
+        .mockReturnValue({ select: updateEqSelectMock });
+      const updateMock = vi.fn().mockReturnValue({ eq: updateEqMock });
+
+      const fakeSupabase: any = {
+        from: vi
+          .fn()
+          .mockReturnValueOnce({
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({
+              data: {
+                metadata: {
+                  receipt: {
+                    fileName: "file_4.jpg",
+                    fileSize: 33105,
+                    mimeType: "image/jpeg",
+                    base64: "REAL_BASE64_CONTENT",
+                  },
+                },
+              },
+            }),
+          })
+          .mockReturnValueOnce({
+            update: updateMock,
+          }),
+      };
+
+      await updateTransactionRecord(fakeSupabase, {
+        id: 3101,
+        metadata: {
+          comment: "Коментар",
+          receipt: {
+            fileName: "file_4.jpg",
+            fileSize: 33105,
+            mimeType: "image/jpeg",
+            hasContent: true,
+          },
+        },
+      });
+
+      expect(updateMock).toHaveBeenCalledWith({
+        metadata: expect.objectContaining({
+          comment: "Коментар",
+          receipt: expect.objectContaining({
+            base64: "REAL_BASE64_CONTENT",
+          }),
+        }),
+      });
+    });
+  });
+});

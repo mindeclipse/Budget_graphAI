@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   FileText,
   FileCheck,
@@ -12,6 +12,11 @@ import {
 import { TransactionReceiptMetadata } from "@/types/finance";
 import { triggerHaptic } from "@/lib/haptics";
 import { formatFileSize } from "@/lib/transaction-helpers";
+import {
+  detectReceiptMimeType,
+  MAX_RECEIPT_FILE_BYTES,
+  normalizeReceiptFileName,
+} from "@/lib/receipt-validation";
 import { toast } from "sonner";
 
 interface ActionSheetReceiptSectionProps {
@@ -29,6 +34,7 @@ export function ActionSheetReceiptSection({
 }: ActionSheetReceiptSectionProps) {
   const [isAttachingReceipt, setIsAttachingReceipt] = useState(false);
   const receiptFileInputRef = useRef<HTMLInputElement>(null);
+  const receiptInputId = useId();
 
   const handleViewReceipt = () => {
     try {
@@ -65,14 +71,16 @@ export function ActionSheetReceiptSection({
     const file = e.target.files?.[0];
     if (!file || !transactionId) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Розмір файлу перевищує 5 МБ");
+    if (file.size === 0) {
+      toast.error(
+        "Файл порожній (0 байтів) — переконайтесь, що він завантажений на пристрій"
+      );
       if (receiptFileInputRef.current) receiptFileInputRef.current.value = "";
       return;
     }
 
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
-      toast.error("Дозволені лише PDF-файли");
+    if (file.size > MAX_RECEIPT_FILE_BYTES) {
+      toast.error("Розмір файлу перевищує 5 МБ");
       if (receiptFileInputRef.current) receiptFileInputRef.current.value = "";
       return;
     }
@@ -81,20 +89,16 @@ export function ActionSheetReceiptSection({
       setIsAttachingReceipt(true);
       const arrayBuffer = await file.arrayBuffer();
       const uint8 = new Uint8Array(arrayBuffer);
-      const isPdf =
-        uint8.length >= 4 &&
-        uint8[0] === 0x25 &&
-        uint8[1] === 0x50 &&
-        uint8[2] === 0x44 &&
-        uint8[3] === 0x46;
+      const detectedMime = detectReceiptMimeType(uint8);
 
-      if (!isPdf) {
-        toast.error("Вміст файлу не є дійсним PDF");
+      if (!detectedMime) {
+        toast.error("Дозволені лише дійсні файли PDF, JPG, PNG або WEBP");
         return;
       }
 
+      const normalizedName = normalizeReceiptFileName(file.name, detectedMime);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", file, normalizedName);
 
       const res = await fetch(`/api/transactions/${transactionId}/receipt`, {
         method: "POST",
@@ -102,8 +106,16 @@ export function ActionSheetReceiptSection({
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Не вдалося прикріпити квитанцію");
+        let errMsg = `Помилка сервера (${res.status})`;
+        try {
+          const errData = await res.json();
+          if (errData?.error) errMsg = errData.error;
+        } catch {
+          if (res.status === 413) {
+            errMsg = "Файл занадто великий для завантаження";
+          }
+        }
+        throw new Error(errMsg);
       }
 
       const data = await res.json();
@@ -152,9 +164,9 @@ export function ActionSheetReceiptSection({
         <label className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
           <FileText size={12} className="text-zinc-500" /> Квитанція / Чек
         </label>
-        {currentReceipt?.fileSize && (
+        {Boolean(currentReceipt?.fileSize) && (
           <span className="text-[10px] text-zinc-500">
-            {formatFileSize(currentReceipt.fileSize)}
+            {formatFileSize(currentReceipt?.fileSize)}
           </span>
         )}
       </div>
@@ -210,20 +222,22 @@ export function ActionSheetReceiptSection({
           )}
         </div>
       ) : (
-        <div>
+        <div className="relative">
           <input
+            id={receiptInputId}
             ref={receiptFileInputRef}
             type="file"
-            accept=".pdf,application/pdf"
-            className="hidden"
+            accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            className="sr-only"
             onChange={handleFileInputChange}
             disabled={isAttachingReceipt}
           />
-          <button
-            type="button"
-            onClick={() => receiptFileInputRef.current?.click()}
-            disabled={isAttachingReceipt}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 py-2.5 text-xs font-medium text-zinc-300 transition-all hover:border-zinc-700 hover:bg-zinc-900/60 active:scale-[0.99]"
+          <label
+            htmlFor={receiptInputId}
+            aria-disabled={isAttachingReceipt}
+            className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 py-2.5 text-xs font-medium text-zinc-300 transition-all hover:border-zinc-700 hover:bg-zinc-900/60 active:scale-[0.99] ${
+              isAttachingReceipt ? "pointer-events-none opacity-60" : ""
+            }`}
           >
             {isAttachingReceipt ? (
               <>
@@ -233,10 +247,10 @@ export function ActionSheetReceiptSection({
             ) : (
               <>
                 <Paperclip size={14} className="text-zinc-500" />
-                <span>Прикріпити квитанцію (PDF)</span>
+                <span>Прикріпити квитанцію (PDF або фото)</span>
               </>
             )}
-          </button>
+          </label>
         </div>
       )}
     </div>

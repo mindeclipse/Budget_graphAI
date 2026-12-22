@@ -83,6 +83,18 @@ export async function updateTransactionRecord(
         ...existingMeta,
         ...metadata,
       };
+      // Захист від затирання повної квитанції (base64/storagePath) полегшеною клієнтською копією
+      if (
+        metadata.receipt &&
+        typeof metadata.receipt === "object" &&
+        !metadata.receipt.base64 &&
+        !metadata.receipt.storagePath &&
+        existingMeta.receipt &&
+        typeof existingMeta.receipt === "object" &&
+        (existingMeta.receipt.base64 || existingMeta.receipt.storagePath)
+      ) {
+        mergedMeta.receipt = existingMeta.receipt;
+      }
       Object.keys(mergedMeta).forEach((k) => {
         if (mergedMeta[k] === null) {
           delete mergedMeta[k];

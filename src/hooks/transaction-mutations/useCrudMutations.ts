@@ -48,7 +48,21 @@ export function useCrudMutations() {
                       : item.exclude_from_budget,
                   metadata:
                     newTxData.metadata !== undefined
-                      ? (newTxData.metadata as any)
+                      ? (() => {
+                          if (newTxData.metadata === null) return null;
+                          const merged = {
+                            ...newTxData.metadata,
+                          } as Record<string, any>;
+                          if (merged.receipt === null) {
+                            delete merged.receipt;
+                          } else if (
+                            merged.receipt === undefined &&
+                            item.metadata?.receipt
+                          ) {
+                            merged.receipt = item.metadata.receipt;
+                          }
+                          return merged;
+                        })()
                       : item.metadata,
                 }
               : item
