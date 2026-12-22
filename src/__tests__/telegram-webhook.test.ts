@@ -221,6 +221,19 @@ describe("Telegram Bot Utilities & Logic", () => {
       expect(normalizeCategory("книги")).toBe("Освіта та книги");
       expect(normalizeCategory("таксі")).toBe("Транспорт");
       expect(normalizeCategory("пальне")).toBe("Авто");
+      expect(normalizeCategory("зоотовари")).toBe("Улюбленці");
+      expect(normalizeCategory("тварини")).toBe("Улюбленці");
+      expect(normalizeCategory("улюбленці")).toBe("Улюбленці");
+      expect(normalizeCategory("киця")).toBe("Улюбленці");
+      expect(normalizeCategory("корм")).toBe("Улюбленці");
+      expect(normalizeCategory("ветеринар")).toBe("Улюбленці");
+      expect(normalizeCategory("ветаптека")).toBe("Улюбленці");
+    });
+
+    it("не матчить 1-2 символьні фрагменти як категорію (prefix guard)", () => {
+      expect(normalizeCategory("у")).toBe("Інше");
+      expect(normalizeCategory("зо")).toBe("Інше");
+      expect(normalizeCategory("пр")).toBe("Інше");
     });
   });
 
@@ -238,16 +251,33 @@ describe("Telegram Bot Utilities & Logic", () => {
   });
 
   describe("buildCategoryKeyboard", () => {
-    it("будує 2-колонкову клавіатуру з усіма 15 категоріями", () => {
+    it("будує 2-колонкову клавіатуру з усіма категоріями CATEGORIES та стабільними слагами", () => {
       const keyboard = buildCategoryKeyboard(42, "Продукти");
       expect(keyboard.inline_keyboard).toBeDefined();
 
       // Має містити рядки з категоріями + 1 рядок з кнопкою "Назад"
       const totalRows = keyboard.inline_keyboard!.length;
-      expect(totalRows).toBeGreaterThanOrEqual(8);
+      expect(totalRows).toBeGreaterThanOrEqual(9);
+
+      // Перевіряємо наявність усіх категорій та ліміт Telegram callback_data <= 64 байти
+      const flattened = keyboard.inline_keyboard!.flat();
+      const catButtons = flattened.filter((b) =>
+        b.callback_data?.startsWith("tg_setcat:42:")
+      );
+      expect(catButtons).toHaveLength(CATEGORIES.length);
+      for (const btn of catButtons) {
+        expect(
+          Buffer.byteLength(btn.callback_data!, "utf8")
+        ).toBeLessThanOrEqual(64);
+      }
+
+      const petsButton = catButtons.find(
+        (b) => b.callback_data === "tg_setcat:42:pets"
+      );
+      expect(petsButton).toBeDefined();
+      expect(petsButton?.text).toContain("Улюбленці");
 
       // Перевіряємо наявність кнопки з позначкою поточної категорії
-      const flattened = keyboard.inline_keyboard!.flat();
       const currentCatButton = flattened.find((b) => b.text.startsWith("✓"));
       expect(currentCatButton).toBeDefined();
       expect(currentCatButton?.text).toContain("Продукти");
@@ -379,9 +409,10 @@ describe("Telegram Bot Utilities & Logic", () => {
       expect(answerTelegramCallbackQuery).toHaveBeenCalledWith("query_123");
     });
 
-    it("обробляє tg_setcat:<txId>:<idx> та оновлює категорію в БД", async () => {
+    it("обробляє tg_setcat:<txId>:<idx> (legacy індекс) та оновлює категорію в БД", async () => {
       const updateMock = vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnThis(),
+        is: vi.fn().mockReturnThis(),
         select: vi.fn().mockReturnThis(),
         maybeSingle: vi.fn().mockResolvedValue({
           data: {
@@ -404,7 +435,7 @@ describe("Telegram Bot Utilities & Logic", () => {
       const { editTelegramMessageText, answerTelegramCallbackQuery } =
         await import("@/lib/telegram");
 
-      // Індекс 3 у CATEGORIES = "Транспорт"
+      // Індекс 3 у LEGACY_CATEGORIES_V1 = "Транспорт"
       const catIndex = CATEGORIES.indexOf("Транспорт");
       const success = await handleTelegramCallbackQuery(
         {
@@ -427,6 +458,100 @@ describe("Telegram Bot Utilities & Logic", () => {
         "query_124",
         "Категорію змінено: Транспорт"
       );
+    });
+
+    it("обробляє tg_setcat:<txId>:<slug> (зокрема pets -> Улюбленці) та зберігає точні legacy-індекси 13..15", async () => {
+      const makeSupabaseForExpected = (expectedCategory: string) => {
+        const updateMock = vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnThis(),
+          is: vi.fn().mockReturnThis(),
+          select: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: {
+              id: 10,
+              merchant_raw: "MasterZoo",
+              amount: 550,
+              category_name: expectedCategory,
+              created_at: "2026-12-21T10:00:00Z",
+            },
+            error: null,
+          }),
+        });
+        return {
+          mockSupabase: {
+            from: vi.fn().mockReturnValue({ update: updateMock }),
+          },
+          updateMock,
+        };
+      };
+
+      // Новий slug-формат
+      const slugRun = makeSupabaseForExpected("Улюбленці");
+      expect(
+        await handleTelegramCallbackQuery(
+          {
+            id: "q_pets",
+            data: "tg_setcat:10:pets",
+            message: { chat: { id: 999 }, message_id: 888 },
+          },
+          slugRun.mockSupabase
+        )
+      ).toBe(true);
+      expect(slugRun.updateMock).toHaveBeenCalledWith({
+        category_name: "Улюбленці",
+      });
+
+      // Legacy-індекси 13, 14, 15 НЕ зміщуються після вставки 'Улюбленці'
+      for (const [idx, expected] of [
+        [13, "Інвестиції"],
+        [14, "Зарплата/ФОП"],
+        [15, "Інше"],
+      ] as const) {
+        const run = makeSupabaseForExpected(expected);
+        expect(
+          await handleTelegramCallbackQuery(
+            {
+              id: `q_leg_${idx}`,
+              data: `tg_setcat:10:${idx}`,
+              message: { chat: { id: 999 }, message_id: 888 },
+            },
+            run.mockSupabase
+          )
+        ).toBe(true);
+        expect(run.updateMock).toHaveBeenCalledWith({
+          category_name: expected,
+        });
+      }
+    });
+
+    it("відхиляє невалідні або небезпечні tg_setcat callback_data (prototype keys, зайві сегменти, межі)", async () => {
+      const updateMock = vi.fn();
+      const mockSupabase = {
+        from: vi.fn().mockReturnValue({ update: updateMock }),
+      };
+
+      for (const badData of [
+        "tg_setcat:10:constructor",
+        "tg_setcat:10:__proto__",
+        "tg_setcat:10:toString",
+        "tg_setcat:10:",
+        "tg_setcat:10:3abc",
+        "tg_setcat:10:16",
+        "tg_setcat:10:pets:extra",
+        "tg_setcat:abc:pets",
+      ]) {
+        const res = await handleTelegramCallbackQuery(
+          {
+            id: "q_bad",
+            data: badData,
+            message: { chat: { id: 999 }, message_id: 888 },
+          },
+          mockSupabase
+        );
+        expect(res).toBe(false);
+      }
+
+      expect(updateMock).not.toHaveBeenCalled();
     });
 
     it("обробляє tg_cancel:<txId> і здійснює м'яке видалення", async () => {
@@ -809,6 +934,98 @@ describe("Telegram Bot Utilities & Logic", () => {
       expect(result?.category).toBe("Здоров'я та догляд");
       expect(result?.note).toBe("вітаміни");
       expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    });
+
+    it("зберігає #теги (напр. #переїзд_киці) у текстових повідомленнях витрат", async () => {
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          amount: 850,
+          merchant: "MasterZoo",
+          category: "Улюбленці",
+          type: "expense",
+          note: "лоток",
+        }),
+      });
+
+      const result = await parseNaturalLanguageExpense(
+        "MasterZoo 850 лоток #переїзд_киці"
+      );
+      expect(result).toBeDefined();
+      expect(result?.category).toBe("Улюбленці");
+      expect(result?.tags).toContain("переїзд_киці");
+    });
+
+    it("не перекидає екстрену ветеринарну витрату в 'Здоров'я та догляд' і піднімає fallback з 'Інше' в 'Улюбленці'", async () => {
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          amount: 850,
+          merchant: "Ветаптека",
+          category: "Улюбленці",
+          type: "expense",
+          is_emergency: true,
+        }),
+      });
+
+      const emergencyVet = await parseNaturalLanguageExpense(
+        "терміново ветаптека 850"
+      );
+      expect(emergencyVet?.category).toBe("Улюбленці");
+      expect(emergencyVet?.is_emergency).toBe(true);
+      expect(emergencyVet?.tags).toContain("форсмажор");
+
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          amount: 800,
+          merchant: "Ветклініка",
+          category: "Інше",
+          type: "expense",
+          is_emergency: true,
+        }),
+      });
+
+      const fallbackVet = await parseNaturalLanguageExpense(
+        "ліки для киці 800 з подушки"
+      );
+      expect(fallbackVet?.category).toBe("Улюбленці");
+      expect(fallbackVet?.is_emergency).toBe(true);
+    });
+
+    it("не дає хибних спрацювань на кириличні підрядки ('москітна', 'котлета', 'зоопарк')", async () => {
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          amount: 300,
+          merchant: "Епіцентр",
+          category: "Покупки",
+          type: "expense",
+          is_emergency: true,
+        }),
+      });
+      const mosquitoNet = await parseNaturalLanguageExpense(
+        "москітна сітка 300 з подушки"
+      );
+      expect(mosquitoNet?.category).toBe("Покупки");
+
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          amount: 150,
+          merchant: "Їдальня",
+          category: "Кафе та ресторани",
+          type: "expense",
+        }),
+      });
+      const cutlet = await parseNaturalLanguageExpense("котлета 150");
+      expect(cutlet?.category).toBe("Кафе та ресторани");
+
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          amount: 400,
+          merchant: "Зоопарк",
+          category: "Розваги та хобі",
+          type: "expense",
+        }),
+      });
+      const zoo = await parseNaturalLanguageExpense("зоопарк квитки 400");
+      expect(zoo?.category).toBe("Розваги та хобі");
     });
   });
 

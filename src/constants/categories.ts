@@ -22,10 +22,12 @@ import {
   PiggyBank,
   Gift,
   Coins,
+  PawPrint,
   LucideIcon,
 } from "lucide-react";
 
-export const CATEGORIES = [
+/** Заморожений порядок категорій v1 для зворотної сумісності індексних callback-ів Telegram. */
+export const LEGACY_CATEGORIES_V1 = [
   "Продукти",
   "Кафе та ресторани",
   "Куріння",
@@ -44,7 +46,55 @@ export const CATEGORIES = [
   "Інше",
 ] as const;
 
+export const CATEGORIES = [
+  "Продукти",
+  "Кафе та ресторани",
+  "Куріння",
+  "Транспорт",
+  "Авто",
+  "Одяг та взуття",
+  "Здоров'я та догляд",
+  "Доставка",
+  "Оренда та комуналка",
+  "Підписки та сервіси",
+  "Освіта та книги",
+  "Розваги та хобі",
+  "Покупки",
+  "Улюбленці",
+  "Інвестиції",
+  "Зарплата/ФОП",
+  "Інше",
+] as const;
+
 export type CategoryType = (typeof CATEGORIES)[number];
+
+/** Стабільні короткі ASCII-слаги категорій (<= 16 символів) для Telegram callback_data. */
+export const CATEGORY_SLUGS: Record<CategoryType, string> = {
+  Продукти: "groceries",
+  "Кафе та ресторани": "cafes",
+  Куріння: "smoking",
+  Транспорт: "transport",
+  Авто: "auto",
+  "Одяг та взуття": "clothing",
+  "Здоров'я та догляд": "health",
+  Доставка: "delivery",
+  "Оренда та комуналка": "housing",
+  "Підписки та сервіси": "subscriptions",
+  "Освіта та книги": "education",
+  "Розваги та хобі": "leisure",
+  Покупки: "shopping",
+  Улюбленці: "pets",
+  Інвестиції: "investments",
+  "Зарплата/ФОП": "salary",
+  Інше: "other",
+};
+
+/** Безпечна Map-таблиця пошуку категорії за слагом (захист від prototype lookup). */
+export const CATEGORY_BY_SLUG: ReadonlyMap<string, CategoryType> = new Map(
+  (Object.entries(CATEGORY_SLUGS) as Array<[CategoryType, string]>).map(
+    ([category, slug]) => [slug, category]
+  )
+);
 
 export const INCOME_CATEGORIES = [
   "Інвестиції",
@@ -72,6 +122,7 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "Освіта та книги": GraduationCap,
   "Розваги та хобі": Sparkles,
   Покупки: Package,
+  Улюбленці: PawPrint,
   Інвестиції: TrendingUp,
   "Зарплата/ФОП": Briefcase,
   Заощадження: PiggyBank,
@@ -80,6 +131,8 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Інше: HelpCircle,
 
   // Архівні / сумісні категорії з минулих місяців / виписок Привату
+  Зоотовари: PawPrint,
+  Тварини: PawPrint,
   "Здоров'я": HeartPulse,
   "Платежі за реквізитами": Landmark,
   АЗС: Fuel,
@@ -107,6 +160,7 @@ export const CATEGORY_COLORS: Record<string, string> = {
   "Освіта та книги": "#A855F7", // Пурпурний
   "Розваги та хобі": "#F43F5E", // Рожево-червоний
   Покупки: "#06B6D4", // Циан
+  Улюбленці: "#84CC16", // Лаймовий
   Інвестиції: "#22C55E", // Зелений
   "Зарплата/ФОП": "#34D399", // М'ятний
   Заощадження: "#10B981", // Смарагдовий
@@ -115,6 +169,8 @@ export const CATEGORY_COLORS: Record<string, string> = {
   Інше: "#71717A", // Сірий
 
   // Архівні / сумісні категорії
+  Зоотовари: "#84CC16", // Лаймовий
+  Тварини: "#84CC16", // Лаймовий
   "Здоров'я": "#14B8A6", // Бірюзовий
   "Платежі за реквізитами": "#818CF8", // Світлий індиго
   АЗС: "#F97316", // Помаранчевий

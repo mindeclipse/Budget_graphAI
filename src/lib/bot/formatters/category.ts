@@ -1,4 +1,8 @@
-import { CATEGORIES, CategoryType } from "@/constants/categories";
+import {
+  CATEGORIES,
+  CATEGORY_SLUGS,
+  CategoryType,
+} from "@/constants/categories";
 import {
   TelegramReplyMarkup,
   TelegramInlineKeyboardButton,
@@ -120,6 +124,33 @@ export function normalizeCategory(categoryInput?: string): CategoryType {
     return "Покупки";
   }
   if (
+    trimmed === "улюбленці" ||
+    trimmed === "улюбленець" ||
+    trimmed === "зоотовари" ||
+    trimmed === "зоомагазин" ||
+    trimmed === "зоо" ||
+    trimmed === "тварини" ||
+    trimmed === "тварина" ||
+    trimmed === "домашні тварини" ||
+    trimmed === "киця" ||
+    trimmed === "кіт" ||
+    trimmed === "кішка" ||
+    trimmed === "котик" ||
+    trimmed === "собака" ||
+    trimmed === "пес" ||
+    trimmed === "корм" ||
+    trimmed === "наповнювач" ||
+    trimmed === "ветеринар" ||
+    trimmed === "ветклініка" ||
+    trimmed === "ветаптека" ||
+    trimmed === "грумінг" ||
+    trimmed === "pets" ||
+    trimmed === "pet" ||
+    trimmed === "vet"
+  ) {
+    return "Улюбленці";
+  }
+  if (
     trimmed === "інвестиції" ||
     trimmed === "овдп" ||
     trimmed === "інжур" ||
@@ -137,12 +168,16 @@ export function normalizeCategory(categoryInput?: string): CategoryType {
     return "Зарплата/ФОП";
   }
 
-  // Частковий збіг
-  const partial = CATEGORIES.find(
-    (c) =>
-      c.toLowerCase().startsWith(trimmed) || trimmed.startsWith(c.toLowerCase())
-  );
-  return partial || "Інше";
+  // Частковий збіг (мін. 3 символи, щоб однолітерні підписи не матчились випадково)
+  if (trimmed.length >= 3) {
+    const partial = CATEGORIES.find(
+      (c) =>
+        c.toLowerCase().startsWith(trimmed) ||
+        trimmed.startsWith(c.toLowerCase())
+    );
+    if (partial) return partial;
+  }
+  return "Інше";
 }
 
 /**
@@ -157,11 +192,11 @@ export function buildCategoryKeyboard(
 
   for (let i = 0; i < CATEGORIES.length; i += chunkSize) {
     const row = CATEGORIES.slice(i, i + chunkSize).map((cat) => {
-      const idx = CATEGORIES.indexOf(cat);
+      const slug = CATEGORY_SLUGS[cat];
       const isCurrent = cat === currentCategory;
       return {
         text: `${isCurrent ? "✓ " : ""}${getCategoryEmoji(cat)} ${cat}`,
-        callback_data: `tg_setcat:${txId}:${idx}`,
+        callback_data: `tg_setcat:${txId}:${slug}`,
       };
     });
     keyboard.push(row);

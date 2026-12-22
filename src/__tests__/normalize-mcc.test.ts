@@ -52,6 +52,11 @@ describe("Merchant Normalization & MCC Mapping", () => {
       expect(getCategoryByMcc(7997)).toBe("Розваги та хобі");
     });
 
+    it("коректно мапить зоомагазини та ветеринарію (5995, 742)", () => {
+      expect(getCategoryByMcc(5995)).toBe("Улюбленці");
+      expect(getCategoryByMcc(742)).toBe("Улюбленці");
+    });
+
     it("повертає 'Інше' для невідомих MCC кодів", () => {
       expect(getCategoryByMcc(9999)).toBe("Інше");
       expect(getCategoryByMcc(0)).toBe("Інше");

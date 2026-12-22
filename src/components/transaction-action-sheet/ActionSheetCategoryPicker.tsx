@@ -31,7 +31,7 @@ export function ActionSheetCategoryPicker({
         )}
       </div>
 
-      <div className="grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+      <div className="grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
         {CATEGORIES.map((catName) => {
           const Icon = CATEGORY_ICONS[catName];
           const color = CATEGORY_COLORS[catName] || "#71717a";

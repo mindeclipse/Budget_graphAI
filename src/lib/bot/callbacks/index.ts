@@ -35,7 +35,7 @@ export async function handleTelegramCallbackQuery(
     );
   }
 
-  // 2. Зміна категорії: tg_setcat:<txId>:<categoryIndex>
+  // 2. Зміна категорії: tg_setcat:<txId>:<categorySlug|legacyIndex>
   if (data.startsWith("tg_setcat:")) {
     return handleSetCategoryCallback(
       queryId,

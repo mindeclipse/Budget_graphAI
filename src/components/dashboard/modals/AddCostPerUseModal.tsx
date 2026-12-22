@@ -190,6 +190,7 @@ export function AddCostPerUseModal({
                 <option value="Дім">Дім та кухня</option>
                 <option value="Спорт">Спорт та здоров'я</option>
                 <option value="Робота">Робочі інструменти</option>
+                <option value="Улюбленці">Улюбленці та зоотовари</option>
                 <option value="Інше">Інше</option>
               </select>
             </div>

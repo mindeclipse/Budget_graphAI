@@ -1,4 +1,8 @@
-import { CATEGORIES } from "@/constants/categories";
+import {
+  CATEGORY_BY_SLUG,
+  LEGACY_CATEGORIES_V1,
+  CategoryType,
+} from "@/constants/categories";
 import { escapeHtml } from "@/lib/security";
 import {
   editTelegramMessageText,
@@ -55,21 +59,33 @@ export async function handleSetCategoryCallback(
   supabaseAdmin: any
 ): Promise<boolean> {
   const parts = data.split(":");
-  const txId = parseInt(parts[1], 10);
-  const catIdx = parseInt(parts[2], 10);
-
-  if (!txId || isNaN(catIdx) || catIdx < 0 || catIdx >= CATEGORIES.length) {
+  if (parts.length !== 3 || !/^\d+$/.test(parts[1])) {
     await answerTelegramCallbackQuery(queryId, "Некоректна категорія", true);
     return false;
   }
 
-  const newCategory = CATEGORIES[catIdx];
+  const txId = Number(parts[1]);
+  const rawKey = parts[2];
 
-  // Оновлюємо транзакцію в Supabase
+  let newCategory: CategoryType | undefined = CATEGORY_BY_SLUG.get(rawKey);
+  if (!newCategory && /^\d+$/.test(rawKey)) {
+    const legacyIdx = Number(rawKey);
+    if (legacyIdx >= 0 && legacyIdx < LEGACY_CATEGORIES_V1.length) {
+      newCategory = LEGACY_CATEGORIES_V1[legacyIdx];
+    }
+  }
+
+  if (!Number.isSafeInteger(txId) || txId <= 0 || !newCategory) {
+    await answerTelegramCallbackQuery(queryId, "Некоректна категорія", true);
+    return false;
+  }
+
+  // Оновлюємо транзакцію в Supabase (лише активну, не видалену в кошик)
   const { data: updatedTx, error: updateErr } = await supabaseAdmin
     .from("transactions")
     .update({ category_name: newCategory })
     .eq("id", txId)
+    .is("deleted_at", null)
     .select()
     .maybeSingle();
 

@@ -26,6 +26,46 @@ export function getFastMerchantMatch(
     return { cleanTitle: "Meest Пошта", categoryName: "Доставка" };
   }
 
+  // 1б. Улюбленці та ветеринарія (обов'язково ДО блоку здоров'я, щоб ветаптеки не матчились як людські)
+  if (/petslike|петслайк/i.test(text)) {
+    return { cleanTitle: "Petslike", categoryName: "Улюбленці" };
+  }
+  if (/master.?zoo|мастер.?зоо/i.test(text)) {
+    return { cleanTitle: "MasterZoo", categoryName: "Улюбленці" };
+  }
+  if (/zoo.?complex|зоо.?комплекс/i.test(text)) {
+    return { cleanTitle: "ZooComplex", categoryName: "Улюбленці" };
+  }
+  if (/(?:^|[^\p{L}\p{N}])(?:e-?zoo|е-?зоо)(?=[^\p{L}\p{N}]|$)/iu.test(text)) {
+    return { cleanTitle: "E-ZOO", categoryName: "Улюбленці" };
+  }
+  if (/pet.?house|пет.?хаус/i.test(text)) {
+    return { cleanTitle: "PetHouse", categoryName: "Улюбленці" };
+  }
+  if (/zoo.?bonus|зоо.?бонус/i.test(text)) {
+    return { cleanTitle: "ZooBonus", categoryName: "Улюбленці" };
+  }
+  if (/чотири.?лапи|4.?лапи/i.test(text)) {
+    return { cleanTitle: "4 Лапи", categoryName: "Улюбленці" };
+  }
+  if (/ветаптек|vet.?aptek|ветфарм|vet.?farm|зоофарм|zoo.?farm/i.test(text)) {
+    return { cleanTitle: cleaned || "Ветаптека", categoryName: "Улюбленці" };
+  }
+  if (
+    /ветклінік|ветклиник|ветлікар|ветврач|ветеринар|vet.?clinic|veterinar/i.test(
+      text
+    )
+  ) {
+    return { cleanTitle: cleaned || "Ветклініка", categoryName: "Улюбленці" };
+  }
+  if (
+    /зоомагазин|zoo.?magazin|zoo.?mag|зоомаг|зоомаркет|zoo.?market|зоотовар|zoo.?tovar|зоодім|зоодом|зоосвіт|zoo.?svit|зооаптек|zoo.?shop|зоошоп|pet[\s-]?shop|pet[\s-]?market|pet[\s-]?store/i.test(
+      text
+    )
+  ) {
+    return { cleanTitle: cleaned || "Зоомагазин", categoryName: "Улюбленці" };
+  }
+
   // 2. Здоров'я та догляд (аптеки, косметика, клініки)
   if (/подорожник|podorozhnyk/i.test(text)) {
     return {

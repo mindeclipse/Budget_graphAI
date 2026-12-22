@@ -136,6 +136,9 @@ export function parseBankAmount(val: any): {
 
 export const parsePrivatAmount = parseBankAmount;
 
+const PET_MERCHANT_BANK_REGEX =
+  /petslike|петслайк|master.?zoo|мастер.?зоо|zoo.?complex|зоо.?комплекс|pet.?house|пет.?хаус|zoo.?bonus|зоо.?бонус|зоодім|зоодом|зоомагазин|зоомаркет|зоотовар|зоосвіт|зооаптек|зоофарм|zoo.?farm|ветаптек|ветклінік|ветклиник|ветфарм|vet.?farm|ветеринар|чотири.?лапи|4.?лапи|(?:^|[^\p{L}\p{N}])(?:e-?zoo|е-?зоо)(?=[^\p{L}\p{N}]|$)/iu;
+
 export function normalizeBankCategory(raw: string, rawDesc?: string): string {
   const combined = `${raw || ""} ${rawDesc || ""}`.toLowerCase().trim();
   if (
@@ -168,6 +171,17 @@ export function normalizeBankCategory(raw: string, rawDesc?: string): string {
     combined.includes("meest")
   )
     return "Доставка";
+  if (
+    cat.includes("тварин") ||
+    cat.includes("улюблен") ||
+    cat.includes("ветеринар") ||
+    cat.includes("ветаптек") ||
+    cat.includes("ветклінік") ||
+    cat.includes("ветклиник") ||
+    (cat.includes("зоо") && !cat.includes("зоопарк")) ||
+    PET_MERCHANT_BANK_REGEX.test(combined)
+  )
+    return "Улюбленці";
   if (cat.includes("здоров") || cat.includes("аптек") || cat.includes("догляд"))
     return "Здоров'я та догляд";
   if (

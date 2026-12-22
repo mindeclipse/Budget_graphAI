@@ -160,6 +160,28 @@ describe("normalizePrivatCategory", () => {
     );
   });
 
+  it("нормалізує категорії та мерчанти улюбленців без конфлікту зі здоров'ям чи зоопарком", () => {
+    expect(normalizePrivatCategory("Тварини")).toBe("Улюбленці");
+    expect(normalizePrivatCategory("Зоотовари")).toBe("Улюбленці");
+    expect(normalizePrivatCategory("Ветаптека")).toBe("Улюбленці");
+    expect(normalizePrivatCategory("Інше", "MASTERZOO LVIV")).toBe("Улюбленці");
+    expect(normalizePrivatCategory("Інше", "PETSLIKE.UA")).toBe("Улюбленці");
+    expect(normalizePrivatCategory("Інше", "PETHOUSE")).toBe("Улюбленці");
+    expect(normalizePrivatCategory("Інше", "ZOOCOMPLEX")).toBe("Улюбленці");
+    expect(normalizePrivatCategory("Інше", "E-ZOO")).toBe("Улюбленці");
+
+    // Регресії (не мають перехоплюватися як Улюбленці)
+    expect(normalizePrivatCategory("Розваги", "Зоопарк Лімпопо")).toBe(
+      "Розваги та хобі"
+    );
+    expect(
+      normalizePrivatCategory("Доставка", "Нова Пошта (посилка MasterZoo)")
+    ).toBe("Доставка");
+    expect(normalizePrivatCategory("Аптеки", "Аптека АНЦ")).toBe(
+      "Здоров'я та догляд"
+    );
+  });
+
   it("повертає оригінал для невідомої категорії", () => {
     expect(normalizePrivatCategory("Нова категорія")).toBe("Нова категорія");
   });

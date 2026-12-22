@@ -254,6 +254,7 @@ export function AddWishlistModal({
               <option value="Розваги">Розваги та хобі</option>
               <option value="Спорт">Спорт та активність</option>
               <option value="Краса">Догляд та краса</option>
+              <option value="Улюбленці">Улюбленці та зоотовари</option>
               <option value="Інше">Інше</option>
             </select>
           </div>

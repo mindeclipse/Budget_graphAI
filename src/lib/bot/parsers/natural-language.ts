@@ -2,7 +2,11 @@ import { CATEGORIES } from "@/constants/categories";
 import { SupportedGeminiModel } from "@/types/ai";
 import { ParsedTelegramExpense } from "@/lib/bot/types";
 import { normalizeCategory, cleanJsonOutput } from "@/lib/bot/formatters";
+import { extractTagsAndComment } from "@/lib/tag-utils";
 import { tryFastNaturalLanguageParse } from "./fast-heuristics";
+
+const PET_RELATED_REGEX =
+  /(?:^|[^\p{L}\p{N}])(?:вет(?:аптек|клінік|клиник|лікар|врач|еринар|препарат|фарм|послуг)\p{L}*|зоо(?:магазин|маркет|товар|аптек|дім|дом|бонус|світ|комплекс|фарм|шоп)\p{L}*|petslike\p{L}*|masterzoo|pethouse|ezoo|e-zoo|улюблен\p{L}*|тварин\p{L}*|киц\p{L}*|кіт|кота|коту|котом|котові|коті|котів|котик\p{L}*|кішк\p{L}*|кошен\p{L}*|собак\p{L}*|пес|пса|псу|песик\p{L}*|цуцен\p{L}*|корм\p{L}*|наповнювач\p{L}*|кігтеточ\p{L}*|лоток|лотка)(?=[^\p{L}\p{N}]|$)/iu;
 
 /**
  * Парсить текстовий запит природною мовою (наприклад, "таксі 240", "вчора аптека 480 вітаміни")
@@ -127,24 +131,37 @@ ${CATEGORIES.map((c) => `  - "${c}"`).join("\n")}
     }
 
     let category = normalizeCategory(parsed.category);
-    // Якщо форс-мажор зі здоров'ям і категорія не визначилась точніше, встановлюємо Здоров'я
-    if (
-      isEmergency &&
-      (category === "Інше" ||
+    const isPetRelated =
+      category === "Улюбленці" ||
+      PET_RELATED_REGEX.test(text) ||
+      PET_RELATED_REGEX.test(parsed.merchant || "");
+
+    // Якщо форс-мажор: ветеринарію/улюбленців не перекидаємо в людське "Здоров'я та догляд"
+    if (isEmergency) {
+      if (isPetRelated) {
+        if (category === "Інше") {
+          category = "Улюбленці";
+        }
+      } else if (
+        category === "Інше" ||
         /хвороб|ліки|аптек|лікар/i.test(text) ||
-        /хвороб|ліки|аптек|лікар/i.test(parsed.merchant || ""))
-    ) {
-      category = "Здоров'я та догляд";
+        /хвороб|ліки|аптек|лікар/i.test(parsed.merchant || "")
+      ) {
+        category = "Здоров'я та догляд";
+      }
     }
 
     const txDate = parsed.date || isoNow;
-    const tags: string[] = [];
+    const { tags: extractedTags } = extractTagsAndComment(text);
+    const tagsSet = new Set<string>(extractedTags);
     const metadata: Record<string, any> = {};
 
     if (isEmergency) {
-      tags.push("форсмажор");
+      tagsSet.add("форсмажор");
       metadata.is_emergency = true;
     }
+
+    const tags = Array.from(tagsSet);
 
     if (amortizationMonths) {
       const monthlyAmount = Math.round(amount / amortizationMonths);

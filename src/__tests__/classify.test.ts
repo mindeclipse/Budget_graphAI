@@ -4,6 +4,7 @@ import {
   getKyivDateString,
   DailyBudgetInfo,
 } from "@/lib/classify-formatter";
+import { getFastMerchantMatch } from "@/app/api/classify/heuristics";
 
 describe("Classify API & QuickSummary Formatting", () => {
   it("формує коректний quickSummary з позитивним залишком на день", () => {
@@ -298,6 +299,78 @@ describe("Classify API & QuickSummary Formatting", () => {
       // todaySpent має містити виключно дискреційну витрату 85 грн, БЕЗ підписки 199 грн!
       expect(result?.todaySpent).toBe(85);
       expect(result?.todayRemaining).toBe(result!.todayTarget - 85);
+    });
+  });
+
+  describe("getFastMerchantMatch (Ешелон 0: Улюбленці та захист від колізій)", () => {
+    it("розпізнає популярні зоомагазини, ветаптеки та ветклініки в категорію 'Улюбленці'", () => {
+      expect(getFastMerchantMatch("PETSLIKE.UA LVIV", "PETSLIKE.UA")).toEqual({
+        cleanTitle: "Petslike",
+        categoryName: "Улюбленці",
+      });
+      expect(getFastMerchantMatch("MASTERZOO #12", "MASTERZOO")).toEqual({
+        cleanTitle: "MasterZoo",
+        categoryName: "Улюбленці",
+      });
+      expect(getFastMerchantMatch("ZOOCOMPLEX", "ZOOCOMPLEX")).toEqual({
+        cleanTitle: "ZooComplex",
+        categoryName: "Улюбленці",
+      });
+      expect(getFastMerchantMatch("E-ZOO KYIV", "E-ZOO")).toEqual({
+        cleanTitle: "E-ZOO",
+        categoryName: "Улюбленці",
+      });
+      expect(getFastMerchantMatch("PETHOUSE.UA", "PETHOUSE.UA")).toEqual({
+        cleanTitle: "PetHouse",
+        categoryName: "Улюбленці",
+      });
+      expect(getFastMerchantMatch("ZOOBONUS", "ZOOBONUS")).toEqual({
+        cleanTitle: "ZooBonus",
+        categoryName: "Улюбленці",
+      });
+      expect(getFastMerchantMatch("4 ЛАПИ", "4 ЛАПИ")).toEqual({
+        cleanTitle: "4 Лапи",
+        categoryName: "Улюбленці",
+      });
+      expect(
+        getFastMerchantMatch("ВЕТАПТЕКА АЙБОЛИТЬ", "Ветаптека Айболить")
+      ).toEqual({
+        cleanTitle: "Ветаптека Айболить",
+        categoryName: "Улюбленці",
+      });
+      expect(getFastMerchantMatch("ВЕТФАРМ ПЛЮС", "Ветфарм Плюс")).toEqual({
+        cleanTitle: "Ветфарм Плюс",
+        categoryName: "Улюбленці",
+      });
+      expect(
+        getFastMerchantMatch("ВЕТКЛІНІКА ДОБРОДІЙ", "Ветклініка Добродій")
+      ).toEqual({
+        cleanTitle: "Ветклініка Добродій",
+        categoryName: "Улюбленці",
+      });
+      expect(
+        getFastMerchantMatch("ЗООМАГАЗИН ЛАПКА", "Зоомагазин Лапка")
+      ).toEqual({
+        cleanTitle: "Зоомагазин Лапка",
+        categoryName: "Улюбленці",
+      });
+    });
+
+    it("не дає хибних спрацювань на ZOOM, Veterano Pizza, Petryk та людські аптеки чи доставку", () => {
+      expect(getFastMerchantMatch("ZOOM.US", "ZOOM.US")).toBeNull();
+      expect(getFastMerchantMatch("SUSHI ZOOM, LVIV", "SUSHI ZOOM")).toBeNull();
+      expect(
+        getFastMerchantMatch("VETERANO PIZZA", "VETERANO PIZZA")
+      ).toBeNull();
+      expect(getFastMerchantMatch("PETRYK", "PETRYK")).toBeNull();
+      expect(getFastMerchantMatch("АПТЕКА ПОДОРОЖНИК", "Подорожник")).toEqual({
+        cleanTitle: "Аптека Подорожник",
+        categoryName: "Здоров'я та догляд",
+      });
+      expect(getFastMerchantMatch("НОВА ПОШТА", "Нова Пошта")).toEqual({
+        cleanTitle: "Нова Пошта",
+        categoryName: "Доставка",
+      });
     });
   });
 });

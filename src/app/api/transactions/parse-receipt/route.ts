@@ -10,6 +10,8 @@ import {
 import { getSafeErrorMessage } from "@/lib/api-auth";
 import { getClientIp } from "@/lib/security";
 import { checkAiRateLimit } from "@/lib/rate-limiter";
+import { CATEGORIES } from "@/constants/categories";
+import { normalizeCategory } from "@/lib/bot/formatters/category";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -167,7 +169,7 @@ export async function POST(req: Request) {
 - purpose: рядок (призначення платежу або опис)
 - date: рядок ISO 8601 (дата і точний час виконання або валютування, наприклад 2026-09-10T13:57:00)
 - type: 'expense' або 'investment' (якщо платіж пов'язаний з інвестиціями, купівлею цінних паперів, ОВДП, фондів, брокерським рахунком, Inzhur, криптовалютою тощо — ОБОВ'ЯЗКОВО вкажи 'investment', інакше 'expense')
-- suggested_category: рядок українською (категорія, наприклад 'Інвестиції', 'Комуналка', 'Послуги', 'Оренда', 'Зв'язок' тощо)
+- suggested_category: рядок українською, суворо одна з наступних категорій: ${CATEGORIES.join(", ")}
 - payer: рядок (ім'я або код платника, якщо вказано)
 - bank_name: рядок (банк платника/надавач послуг, наприклад ПриватБанк, Monobank тощо)`;
 
@@ -260,17 +262,33 @@ export async function POST(req: Request) {
     }
 
     const receipt = validated.data;
+
+    // Нормалізація категорії від AI по allowlist (захист від prompt injection)
+    receipt.suggested_category = normalizeCategory(receipt.suggested_category);
+    if (
+      receipt.type === "investment" &&
+      receipt.suggested_category === "Інше"
+    ) {
+      receipt.suggested_category = "Інвестиції";
+    }
+
     const supabase = getSupabaseAdmin();
 
-    // 5. Застосування правил мерчантів користувача
-    const { data: rules } = await supabase
+    // 5. Застосування правил мерчантів користувача (після allowlist-нормалізації AI, щоб правила користувача мали пріоритет)
+    const { data: rules, error: rulesError } = await supabase
       .from("merchant_rules")
-      .select("id, pattern, clean_merchant, normalized_name, category_name");
+      .select("id, pattern, clean_merchant, category_name");
+    if (rulesError) {
+      console.warn("[parse-receipt] Merchant rules fetch error:", rulesError);
+    }
     if (rules && rules.length > 0) {
       const lowerRecipient = receipt.recipient.toLowerCase();
       const lowerPurpose = receipt.purpose.toLowerCase();
+      const sortedRules = [...rules].sort(
+        (a, b) => (b.pattern?.length || 0) - (a.pattern?.length || 0)
+      );
 
-      for (const rule of rules) {
+      for (const rule of sortedRules) {
         const pattern = String(rule.pattern || "")
           .trim()
           .toLowerCase();
