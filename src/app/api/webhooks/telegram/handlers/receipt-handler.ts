@@ -12,7 +12,28 @@ import {
 } from "@/lib/telegram-bot";
 import { CategoryType } from "@/constants/categories";
 import { extractTagsAndComment } from "@/lib/tag-utils";
+import {
+  detectReceiptMimeType,
+  normalizeReceiptFileName,
+} from "@/lib/receipt-validation";
 import { TransactionReceiptMetadata } from "@/types/finance";
+import { SupabaseClient } from "@supabase/supabase-js";
+
+interface TelegramPhotoItem {
+  file_id: string;
+}
+
+interface TelegramDocumentItem {
+  file_id: string;
+  file_name?: string;
+  mime_type?: string;
+}
+
+export interface TelegramReceiptMessage {
+  caption?: string;
+  photo?: TelegramPhotoItem[];
+  document?: TelegramDocumentItem;
+}
 
 function parseCaption(captionText?: string): {
   tags: string[];
@@ -33,9 +54,10 @@ function parseCaption(captionText?: string): {
 }
 
 export async function handlePhotoReceipt(
-  message: any,
-  supabaseAdmin: any
+  message: TelegramReceiptMessage,
+  supabaseAdmin: SupabaseClient
 ): Promise<void> {
+  if (!message.photo || message.photo.length === 0) return;
   await sendTelegramChatAction("upload_photo");
   const bestPhoto = message.photo[message.photo.length - 1];
   const downloaded = await getTelegramFile(bestPhoto.file_id);
@@ -43,6 +65,19 @@ export async function handlePhotoReceipt(
   if (!downloaded) {
     await sendTelegramMessage(
       "⚠️ Не вдалося завантажити зображення з серверів Telegram. Спробуйте ще раз."
+    );
+    return;
+  }
+
+  const verifiedMime = detectReceiptMimeType(new Uint8Array(downloaded.buffer));
+  if (
+    !verifiedMime ||
+    (verifiedMime !== "image/jpeg" &&
+      verifiedMime !== "image/png" &&
+      verifiedMime !== "image/webp")
+  ) {
+    await sendTelegramMessage(
+      "⚠️ Отримано файл непідтримуваного формату. Надішліть фото у форматі JPEG, PNG або WEBP."
     );
     return;
   }
@@ -56,7 +91,7 @@ export async function handlePhotoReceipt(
 
   const receipt = await parseMultimodalReceipt(
     downloaded.buffer,
-    "image/jpeg",
+    verifiedMime,
     new Date(),
     caption
   );
@@ -77,10 +112,15 @@ export async function handlePhotoReceipt(
   const finalCategory =
     captionCategory || category || receipt.suggested_category;
 
+  const safeFileName = normalizeReceiptFileName(
+    downloaded.fileName || "Чек",
+    verifiedMime
+  );
+
   const receiptPayload: TransactionReceiptMetadata = {
-    fileName: downloaded.fileName || "Чек.jpg",
+    fileName: safeFileName,
     fileSize: downloaded.buffer.length,
-    mimeType: "image/jpeg",
+    mimeType: verifiedMime,
     base64: downloaded.buffer.toString("base64"),
     attachedAt: new Date().toISOString(),
     bankName: receipt.bankName,
@@ -98,7 +138,7 @@ export async function handlePhotoReceipt(
       tags: captionTags.length > 0 ? captionTags : undefined,
       metadata: {
         source_type: "photo_receipt",
-        file_name: downloaded.fileName,
+        file_name: safeFileName,
         receipt_items: receipt.items || [],
         comment: captionComment,
         note: captionComment,
@@ -117,19 +157,24 @@ export async function handlePhotoReceipt(
 }
 
 export async function handleDocumentReceipt(
-  message: any,
-  supabaseAdmin: any
+  message: TelegramReceiptMessage,
+  supabaseAdmin: SupabaseClient
 ): Promise<void> {
+  if (!message.document) return;
   await sendTelegramChatAction("upload_document");
   const doc = message.document;
   const mimeType = (doc.mime_type || "").toLowerCase();
   const fileName = (doc.file_name || "").toLowerCase();
 
-  const isPdf = mimeType.includes("pdf") || fileName.endsWith(".pdf");
-  const isImage =
-    mimeType.startsWith("image/") || fileName.match(/\.(png|jpe?g|webp)$/i);
+  // Суворий allowlist без image/svg+xml та HTML
+  const isPdf = mimeType === "application/pdf" || fileName.endsWith(".pdf");
+  const isRasterImage =
+    mimeType === "image/jpeg" ||
+    mimeType === "image/png" ||
+    mimeType === "image/webp" ||
+    /\.(png|jpe?g|webp)$/i.test(fileName);
 
-  if (!isPdf && !isImage) {
+  if (!isPdf && !isRasterImage) {
     await sendTelegramMessage(
       "⚠️ Підтримуються лише PDF-квитанції або зображення чеків (PNG, JPEG, WEBP)."
     );
@@ -144,6 +189,14 @@ export async function handleDocumentReceipt(
     return;
   }
 
+  const verifiedMime = detectReceiptMimeType(new Uint8Array(downloaded.buffer));
+  if (!verifiedMime) {
+    await sendTelegramMessage(
+      "⚠️ Вміст документа не є дійсним PDF або зображенням (PNG, JPEG, WEBP)."
+    );
+    return;
+  }
+
   const caption = (message.caption || "").trim();
   const {
     tags: captionTags,
@@ -151,10 +204,9 @@ export async function handleDocumentReceipt(
     category: captionCategory,
   } = parseCaption(caption);
 
-  const actualMime = isPdf ? "application/pdf" : mimeType || "image/jpeg";
   const receipt = await parseMultimodalReceipt(
     downloaded.buffer,
-    actualMime,
+    verifiedMime,
     new Date(),
     caption
   );
@@ -174,10 +226,15 @@ export async function handleDocumentReceipt(
   const finalCategory =
     captionCategory || category || receipt.suggested_category;
 
+  const safeFileName = normalizeReceiptFileName(
+    doc.file_name || (verifiedMime === "application/pdf" ? "Квитанція" : "Чек"),
+    verifiedMime
+  );
+
   const receiptPayload: TransactionReceiptMetadata = {
-    fileName: doc.file_name || (isPdf ? "Квитанція.pdf" : "Чек.jpg"),
+    fileName: safeFileName,
     fileSize: downloaded.buffer.length,
-    mimeType: actualMime,
+    mimeType: verifiedMime,
     base64: downloaded.buffer.toString("base64"),
     attachedAt: new Date().toISOString(),
     bankName: receipt.bankName,
@@ -195,7 +252,7 @@ export async function handleDocumentReceipt(
       tags: captionTags.length > 0 ? captionTags : undefined,
       metadata: {
         source_type: "document_receipt",
-        file_name: doc.file_name,
+        file_name: safeFileName,
         receipt_items: receipt.items || [],
         comment: captionComment,
         note: captionComment,

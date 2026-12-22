@@ -13,6 +13,21 @@ const subscribeOnline = (callback: () => void) => {
   };
 };
 
+const AUTO_LOCKED_SESSION_KEY = "budget_auto_locked";
+const PERSISTENT_LOCK_STORAGE_KEY = "budget_session_locked";
+
+function isClientSessionMarkedLocked(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      sessionStorage.getItem(AUTO_LOCKED_SESSION_KEY) === "true" ||
+      localStorage.getItem(PERSISTENT_LOCK_STORAGE_KEY) === "true"
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function purgeSensitiveClientCaches(): Promise<void> {
   if (typeof window === "undefined") return;
   try {
@@ -24,9 +39,16 @@ async function purgeSensitiveClientCaches(): Promise<void> {
     if ("caches" in window) {
       const names = await caches.keys();
       await Promise.all(
-        names
-          .filter((name) => name.startsWith("budget-data-"))
-          .map((name) => caches.delete(name))
+        names.map(async (name) => {
+          if (name.startsWith("budget-data-")) {
+            await caches.delete(name);
+            return;
+          }
+          if (name.startsWith("budget-static-")) {
+            const cache = await caches.open(name);
+            await cache.delete("/");
+          }
+        })
       );
     }
   } catch {
@@ -47,7 +69,12 @@ export function useAuthSession(initialAuthenticated?: boolean | null) {
 
   const handleAuthSuccess = useCallback(() => {
     if (typeof window !== "undefined") {
-      sessionStorage.removeItem("budget_auto_locked");
+      try {
+        sessionStorage.removeItem(AUTO_LOCKED_SESSION_KEY);
+        localStorage.removeItem(PERSISTENT_LOCK_STORAGE_KEY);
+      } catch {
+        // ignore storage access errors
+      }
     }
     setIsAuthenticated(true);
   }, []);
@@ -73,13 +100,17 @@ export function useAuthSession(initialAuthenticated?: boolean | null) {
     onVerificationChange: setIsVerifyingPin,
   });
 
-  // Перевірка активної сесії при першому завантаженні (пропускаємо fetch, якщо сервер уже підтвердив сесію)
+  // Перевірка активної сесії при першому завантаженні (ніколи не довіряємо SSR initialAuthenticated в офлайні або після lock/logout)
   useEffect(() => {
     let cancelled = false;
-    if (
-      typeof window !== "undefined" &&
-      sessionStorage.getItem("budget_auto_locked") === "true"
-    ) {
+    const locked = isClientSessionMarkedLocked();
+    const offlineColdStart =
+      typeof navigator !== "undefined" && !navigator.onLine;
+
+    if (locked || offlineColdStart) {
+      if (locked && !offlineColdStart) {
+        fetch("/api/auth", { method: "DELETE" }).catch(() => null);
+      }
       queueMicrotask(() => {
         if (!cancelled) {
           setIsAuthenticated(false);
@@ -103,22 +134,34 @@ export function useAuthSession(initialAuthenticated?: boolean | null) {
         const res = await fetch("/api/auth");
         const data = await res.json();
         const authed = Boolean(data.authenticated);
-        setIsAuthenticated(authed);
-        if (!authed) {
-          prewarmBiometrics();
+        if (!cancelled) {
+          setIsAuthenticated(authed);
+          if (!authed) {
+            prewarmBiometrics();
+          }
         }
       } catch {
-        setIsAuthenticated(false);
-        prewarmBiometrics();
+        if (!cancelled) {
+          setIsAuthenticated(false);
+          prewarmBiometrics();
+        }
       }
     };
     checkAuth();
+    return () => {
+      cancelled = true;
+    };
   }, [initialAuthenticated, prewarmBiometrics]);
 
-  // Вихід із системи (повне очищення онлайн, офлайн, React Query та SW DATA_CACHE)
+  // Вихід із системи (повне очищення онлайн, офлайн, React Query та SW кешів)
   const handleLogout = useCallback(async () => {
     if (typeof window !== "undefined") {
-      sessionStorage.removeItem("budget_auto_locked");
+      try {
+        sessionStorage.removeItem(AUTO_LOCKED_SESSION_KEY);
+        localStorage.setItem(PERSISTENT_LOCK_STORAGE_KEY, "true");
+      } catch {
+        // ignore storage access errors
+      }
     }
     clearOfflinePinVerifier();
     queryClient.clear();
@@ -133,7 +176,12 @@ export function useAuthSession(initialAuthenticated?: boolean | null) {
   // Автоматичне блокування при неактивності або переході у фон
   const handleAutoLock = useCallback(async () => {
     if (typeof window !== "undefined") {
-      sessionStorage.setItem("budget_auto_locked", "true");
+      try {
+        sessionStorage.setItem(AUTO_LOCKED_SESSION_KEY, "true");
+        localStorage.setItem(PERSISTENT_LOCK_STORAGE_KEY, "true");
+      } catch {
+        // ignore storage access errors
+      }
     }
     queryClient.clear();
     await purgeSensitiveClientCaches();

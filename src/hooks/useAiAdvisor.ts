@@ -11,7 +11,7 @@ import {
   AIAnalysisRequest,
   AIChatFinancialContext,
 } from "@/types/ai";
-import { GEMINI_MODELS } from "@/lib/gemini";
+import { GEMINI_MODELS } from "@/constants/gemini-models";
 import {
   SubscriptionRadarResult,
   UpcomingScheduleItem,

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { NextRequest } from "next/server";
 import {
   normalizeCategory,
   cleanJsonOutput,
@@ -8,7 +9,6 @@ import {
   applyMerchantRules,
   parseNaturalLanguageExpense,
   parseMultimodalReceipt,
-  validateTelegramWebhookSecret,
   isPaceInquiry,
   isCycleSummaryInquiry,
   isEmergencyFundInquiry,
@@ -26,6 +26,7 @@ import {
   isChartInquiry,
   handleTelegramChartCommand,
 } from "@/lib/telegram-bot";
+import { validateTelegramSecret } from "@/app/api/webhooks/telegram/auth";
 import { getPersistentReplyKeyboard } from "@/lib/telegram";
 import { generateBudgetDashboardImage } from "@/lib/dashboard-image";
 import { CATEGORIES } from "@/constants/categories";
@@ -37,10 +38,19 @@ vi.mock("@/lib/telegram", () => ({
   sendTelegramChatAction: vi.fn().mockResolvedValue(true),
   editTelegramMessageText: vi.fn().mockResolvedValue(true),
   answerTelegramCallbackQuery: vi.fn().mockResolvedValue(true),
-  getTelegramFile: vi.fn().mockResolvedValue({
-    buffer: Buffer.from("fake-file-data"),
-    filePath: "photos/file_1.jpg",
-    fileName: "file_1.jpg",
+  getTelegramFile: vi.fn().mockImplementation(async (fileId: string) => {
+    if (String(fileId).startsWith("doc")) {
+      return {
+        buffer: Buffer.from("%PDF-1.4\nfake-pdf-receipt"),
+        filePath: "documents/privat24_receipt.pdf",
+        fileName: "privat24_receipt.pdf",
+      };
+    }
+    return {
+      buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
+      filePath: "photos/file_1.jpg",
+      fileName: "file_1.jpg",
+    };
   }),
   escapeHtml: (str: string) =>
     str
@@ -1242,19 +1252,60 @@ describe("Telegram Bot Utilities & Logic", () => {
     });
   });
 
-  describe("validateTelegramWebhookSecret", () => {
-    it("пропускає запит, якщо секрет не налаштовано в оточенні", () => {
-      expect(validateTelegramWebhookSecret("any-header", undefined)).toBe(true);
-      expect(validateTelegramWebhookSecret(null, undefined)).toBe(true);
+  describe("validateTelegramSecret (fail-closed)", () => {
+    it("відхиляє запит (fail-closed), якщо TELEGRAM_WEBHOOK_SECRET не налаштовано в оточенні", () => {
+      const prev = process.env.TELEGRAM_WEBHOOK_SECRET;
+      delete process.env.TELEGRAM_WEBHOOK_SECRET;
+      try {
+        const reqWithHeader = new NextRequest(
+          "http://localhost/api/webhooks/telegram",
+          {
+            method: "POST",
+            headers: { "x-telegram-bot-api-secret-token": "any-header" },
+          }
+        );
+        const reqWithoutHeader = new NextRequest(
+          "http://localhost/api/webhooks/telegram",
+          { method: "POST" }
+        );
+        expect(validateTelegramSecret(reqWithHeader)).toBe(false);
+        expect(validateTelegramSecret(reqWithoutHeader)).toBe(false);
+      } finally {
+        if (prev !== undefined) process.env.TELEGRAM_WEBHOOK_SECRET = prev;
+      }
     });
 
     it("валідує точний збіг секрету через timingSafeEqual", () => {
-      const secret = "correct-secret-123456";
-      expect(
-        validateTelegramWebhookSecret("correct-secret-123456", secret)
-      ).toBe(true);
-      expect(validateTelegramWebhookSecret("wrong-secret", secret)).toBe(false);
-      expect(validateTelegramWebhookSecret(null, secret)).toBe(false);
+      const prev = process.env.TELEGRAM_WEBHOOK_SECRET;
+      process.env.TELEGRAM_WEBHOOK_SECRET = "correct-secret-123456";
+      try {
+        const validReq = new NextRequest(
+          "http://localhost/api/webhooks/telegram",
+          {
+            method: "POST",
+            headers: {
+              "x-telegram-bot-api-secret-token": "correct-secret-123456",
+            },
+          }
+        );
+        const wrongReq = new NextRequest(
+          "http://localhost/api/webhooks/telegram",
+          {
+            method: "POST",
+            headers: { "x-telegram-bot-api-secret-token": "wrong-secret" },
+          }
+        );
+        const emptyReq = new NextRequest(
+          "http://localhost/api/webhooks/telegram",
+          { method: "POST" }
+        );
+        expect(validateTelegramSecret(validReq)).toBe(true);
+        expect(validateTelegramSecret(wrongReq)).toBe(false);
+        expect(validateTelegramSecret(emptyReq)).toBe(false);
+      } finally {
+        if (prev !== undefined) process.env.TELEGRAM_WEBHOOK_SECRET = prev;
+        else delete process.env.TELEGRAM_WEBHOOK_SECRET;
+      }
     });
   });
 

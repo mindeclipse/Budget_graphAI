@@ -11,7 +11,7 @@ import {
   Send,
 } from "lucide-react";
 import { AIAnalysisResponse, SupportedGeminiModel } from "@/types/ai";
-import { GEMINI_MODELS, GEMINI_MODEL_OPTIONS } from "@/lib/gemini";
+import { GEMINI_MODELS, GEMINI_MODEL_OPTIONS } from "@/constants/gemini-models";
 import {
   generateProactiveAlerts,
   generateDynamicQuickPrompts,

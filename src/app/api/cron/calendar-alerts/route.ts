@@ -195,8 +195,13 @@ export async function GET(req: NextRequest) {
 
       // 3.2. Купонні виплати ОВДП (30, 7, 3, 1, 0)
       if (inv.asset_type === "bonds" && Array.isArray(inv.coupons)) {
-        inv.coupons.forEach((coupon: any) => {
-          if (coupon.date && Number(coupon.amount) > 0) {
+        inv.coupons.forEach((rawCoupon: unknown) => {
+          if (!rawCoupon || typeof rawCoupon !== "object") return;
+          const coupon = rawCoupon as {
+            date?: unknown;
+            amount?: unknown;
+          };
+          if (typeof coupon.date === "string" && Number(coupon.amount) > 0) {
             const couponIso = coupon.date.slice(0, 10);
             targetDays.forEach((days) => {
               if (dateMap.get(days) === couponIso) {
@@ -238,13 +243,17 @@ export async function GET(req: NextRequest) {
           }
 
           if (matches) {
+            const safeEventType: AlertItem["type"] =
+              ev.event_type === "expense" || ev.event_type === "income"
+                ? ev.event_type
+                : "reminder";
             foundAlerts.push({
               daysRemaining: days,
               category: "custom",
               title: ev.title,
               amount: ev.amount ? Number(ev.amount) : null,
               currency: ev.currency || "UAH",
-              type: ev.event_type as any,
+              type: safeEventType,
             });
             notifiedCustomEventIds.push(ev.id);
           }
@@ -302,7 +311,8 @@ export async function GET(req: NextRequest) {
                 : alert.type === "income"
                   ? "+"
                   : "";
-            amountStr = ` (${prefix}${formatUah(alert.amount)} ${alert.currency || "₴"})`;
+            const safeCurrency = escapeHtml(String(alert.currency || "₴"));
+            amountStr = ` (${prefix}${formatUah(alert.amount)} ${safeCurrency})`;
           }
 
           messageLines.push(`${icon} ${escapeHtml(alert.title)}${amountStr}`);
@@ -327,14 +337,18 @@ export async function GET(req: NextRequest) {
       alertsCount: foundAlerts.length,
       alerts: foundAlerts,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API cron/calendar-alerts error]:", error);
+    const devMessage =
+      error instanceof Error && error.message
+        ? error.message
+        : "Помилка формування сповіщень";
     return NextResponse.json(
       {
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка формування сповіщень"
-            : error?.message || "Помилка формування сповіщень",
+            : devMessage,
       },
       { status: 500 }
     );

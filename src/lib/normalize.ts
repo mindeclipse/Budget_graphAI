@@ -62,3 +62,98 @@ export function parseFlexibleNumber(val?: string | number | null): number {
   const num = parseFloat(clean);
   return Number.isFinite(num) ? num : 0;
 }
+
+/**
+ * Згортає латинські діакритичні знаки та лігатури (наприклад, "Döner" -> "Doner",
+ * "Kebapçı" -> "Kebapci", "København" -> "Kobenhavn", "Cœur" -> "Coeur"),
+ * зберігаючи кириличні літери з діакритикою ("й", "ї", "ё") незмінними.
+ */
+export function foldLatinDiacritics(value: string): string {
+  if (!value) return "";
+  return value
+    .replace(/ß/g, "ss")
+    .replace(/ẞ/g, "SS")
+    .replace(/ł/g, "l")
+    .replace(/Ł/g, "L")
+    .replace(/ı/g, "i")
+    .replace(/ø/g, "o")
+    .replace(/Ø/g, "O")
+    .replace(/[đð]/g, "d")
+    .replace(/[ĐÐ]/g, "D")
+    .replace(/æ/g, "ae")
+    .replace(/Æ/g, "AE")
+    .replace(/œ/g, "oe")
+    .replace(/Œ/g, "OE")
+    .normalize("NFD")
+    .replace(/(\p{Script=Latin})\p{Mn}+/gu, "$1")
+    .normalize("NFC");
+}
+
+export interface MerchantRuleCandidate {
+  pattern?: string | null;
+  clean_merchant?: string | null;
+  normalized_name?: string | null;
+  category_name?: string | null;
+}
+
+function collapseSpaces(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+/**
+ * Шукає найкраще правило з merchant_rules з урахуванням латинської діакритики,
+ * нормалізованих пробілів і детермінованого сортування (довжина -> точний збіг -> алфавіт).
+ */
+export function matchMerchantRule<T extends MerchantRuleCandidate>(
+  rules: T[] | null | undefined,
+  rawMerchant: string,
+  cleanedMerchant?: string
+): T | undefined {
+  if (!rules || rules.length === 0) return undefined;
+
+  const lowerRaw = collapseSpaces(rawMerchant || "").toLowerCase();
+  const lowerCleaned = collapseSpaces(cleanedMerchant || "").toLowerCase();
+  if (!lowerRaw && !lowerCleaned) return undefined;
+
+  const foldedRaw = foldLatinDiacritics(lowerRaw);
+  const foldedCleaned = foldLatinDiacritics(lowerCleaned);
+
+  const matchedEntries: Array<{
+    rule: T;
+    normPattern: string;
+    isExact: boolean;
+  }> = [];
+
+  for (const rule of rules) {
+    const normPattern = collapseSpaces(rule.pattern || "").toLowerCase();
+    if (!normPattern) continue;
+    const foldedPattern = foldLatinDiacritics(normPattern);
+
+    const matches =
+      lowerRaw.includes(normPattern) ||
+      (lowerCleaned.length > 0 && lowerCleaned.includes(normPattern)) ||
+      foldedRaw.includes(foldedPattern) ||
+      (foldedCleaned.length > 0 && foldedCleaned.includes(foldedPattern));
+
+    if (!matches) continue;
+
+    const isExact =
+      lowerRaw === normPattern ||
+      (lowerCleaned.length > 0 && lowerCleaned === normPattern) ||
+      foldedRaw === foldedPattern ||
+      (foldedCleaned.length > 0 && foldedCleaned === foldedPattern);
+
+    matchedEntries.push({ rule, normPattern, isExact });
+  }
+
+  if (matchedEntries.length === 0) return undefined;
+
+  matchedEntries.sort((a, b) => {
+    const lenDiff = b.normPattern.length - a.normPattern.length;
+    if (lenDiff !== 0) return lenDiff;
+    if (a.isExact !== b.isExact) return a.isExact ? -1 : 1;
+    return a.normPattern.localeCompare(b.normPattern);
+  });
+
+  return matchedEntries[0].rule;
+}

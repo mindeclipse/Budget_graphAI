@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getClientIp, timingSafeEqual } from "@/lib/security";
 import { checkAiRateLimit } from "@/lib/rate-limiter";
+import { parseFlexibleNumber } from "@/lib/normalize";
 import { inputSchema } from "./schemas";
 import { classifyMerchant } from "./service";
 import {
@@ -10,6 +11,11 @@ import {
 } from "@/lib/classify-formatter";
 import { checkDailyBudgetThreshold } from "@/lib/budget-alerts";
 import { processExpenseRoundup } from "@/lib/roundup-utils";
+import {
+  reconcileApplePayWithMonobank,
+  reconcilePostInsertRaceWithMonobank,
+  SyncCandidateRow,
+} from "@/lib/monobank-apple-pay-sync";
 
 export async function POST(req: NextRequest) {
   try {
@@ -47,16 +53,12 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
 
-    // Підтримуємо обидва формати назви поля
-    const rawMerchant = body.merchant_raw || body.rawMerchant;
-    const rawAmount = body.amount;
-    const parsedAmount =
-      typeof rawAmount === "number"
-        ? rawAmount
-        : parseFloat(String(rawAmount || "0").replace(",", "."));
+    // Підтримуємо обидва формати назви поля та гнучкий числовий парсер ("1 200,50" -> 1200.5)
+    const rawMerchantInput = body.merchant_raw ?? body.rawMerchant;
+    const parsedAmount = parseFlexibleNumber(body.amount);
 
     const validationResult = inputSchema.safeParse({
-      rawMerchant,
+      rawMerchant: rawMerchantInput,
       amount: parsedAmount,
       currency: body.currency || "UAH",
       source: body.source || "apple_pay",
@@ -83,43 +85,104 @@ export async function POST(req: NextRequest) {
 
     const supabaseAdmin = getSupabaseAdmin();
 
-    // Багатоешелонна класифікація: Евристики ➔ Правила в БД ➔ Gemini AI
+    // Багатоешелонна класифікація: Правила в БД ➔ Евристики ➔ Gemini AI
     const { cleanTitle, categoryName, classificationSource, cleaned } =
       await classifyMerchant(supabaseAdmin, validMerchant, amount);
 
-    // Фіксація транзакції в таблиці transactions
-    const { data: insertedTx, error: insertError } = await supabaseAdmin
-      .from("transactions")
-      .insert({
-        amount,
-        currency,
-        merchant_raw: cleanTitle || cleaned || rawMerchant,
-        category_name: categoryName,
-        source,
-        type,
-        created_at: new Date().toISOString(),
-        exclude_from_budget: false,
-        metadata: {
-          raw_merchant: rawMerchant,
-          classification_source: classificationSource,
-        },
-      })
-      .select()
-      .single();
+    const reconcileParams = {
+      rawMerchant: validMerchant,
+      cleanTitle,
+      cleaned,
+      categoryName,
+      classificationSource,
+      amount,
+      currency,
+      type,
+    };
 
-    if (insertError) {
-      console.error("Supabase insert error:", insertError);
-      throw new Error(`Помилка запису транзакції`);
+    const shouldSyncWithMonobank =
+      source === "apple_pay" || source === "shortcut";
+    const dbSource = source === "shortcut" ? "apple_pay" : source;
+
+    // Дедуплікація: якщо Monobank webhook вже записав цю карткову покупку кілька секунд тому —
+    // зливаємо збагачені дані замість створення дублікату
+    let activeTx: SyncCandidateRow | null = null;
+    let deduplicated = false;
+    let skipRoundup = false;
+
+    if (shouldSyncWithMonobank) {
+      const preSync = await reconcileApplePayWithMonobank(
+        supabaseAdmin,
+        reconcileParams
+      );
+      if (preSync.matched && preSync.transaction) {
+        activeTx = preSync.transaction;
+        deduplicated = true;
+        skipRoundup = Boolean(preSync.alreadyHasRoundup);
+      }
     }
+
+    if (!activeTx) {
+      const { data: insertedTx, error: insertError } = await supabaseAdmin
+        .from("transactions")
+        .insert({
+          amount,
+          currency,
+          merchant_raw: cleanTitle || cleaned || validMerchant,
+          category_name: categoryName,
+          source: dbSource,
+          type,
+          created_at: new Date().toISOString(),
+          exclude_from_budget: false,
+          metadata: {
+            raw_merchant: validMerchant,
+            classification_source: classificationSource,
+          },
+        })
+        .select()
+        .single();
+
+      if (insertError || !insertedTx) {
+        console.error("Supabase insert error:", insertError);
+        throw new Error(`Помилка запису транзакції`);
+      }
+
+      activeTx = insertedTx as SyncCandidateRow;
+
+      // Пост-перевірка на одночасний race з Monobank webhook
+      if (shouldSyncWithMonobank) {
+        const raceSync = await reconcilePostInsertRaceWithMonobank(
+          supabaseAdmin,
+          activeTx,
+          reconcileParams
+        );
+        if (raceSync.matched && raceSync.transaction) {
+          activeTx = raceSync.transaction;
+          deduplicated = true;
+          skipRoundup = Boolean(raceSync.alreadyHasRoundup);
+        }
+      }
+    }
+
+    const effectiveAmount = Number(activeTx.amount ?? amount);
+    const effectiveCurrency = String(activeTx.currency || currency);
+    const activeMeta =
+      activeTx.metadata && typeof activeTx.metadata === "object"
+        ? (activeTx.metadata as Record<string, unknown>)
+        : {};
+    const effectiveClassificationSource =
+      typeof activeMeta.classification_source === "string"
+        ? activeMeta.classification_source
+        : classificationSource;
 
     // Паралельний розрахунок автоокруглення та щоденного ліміту
     const [roundupResult, dailyBudget] = await Promise.all([
-      type === "expense" && currency === "UAH"
+      type === "expense" && effectiveCurrency === "UAH" && !skipRoundup
         ? processExpenseRoundup(supabaseAdmin, {
-            parentTxId: insertedTx.id,
-            amount,
-            currency,
-            source,
+            parentTxId: activeTx.id,
+            amount: effectiveAmount,
+            currency: effectiveCurrency,
+            source: dbSource,
           }).catch((roundupErr) => {
             console.error("Auto-roundup failed gracefully:", roundupErr);
             return null;
@@ -131,12 +194,16 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
+    const finalTitle = activeTx.merchant_raw || cleanTitle;
+    const finalCategory = activeTx.category_name || categoryName;
+
     const quickSummary = formatQuickSummary(
-      cleanTitle,
-      amount,
-      categoryName,
+      finalTitle,
+      effectiveAmount,
+      finalCategory,
       dailyBudget,
-      roundupResult?.roundupAmount
+      roundupResult?.roundupAmount,
+      effectiveCurrency
     );
 
     // Перевірка денного ліміту для Telegram з надійним await
@@ -151,12 +218,13 @@ export async function POST(req: NextRequest) {
     // Повертаємо розширену відповідь для Apple Shortcuts
     return NextResponse.json({
       success: true,
-      id: insertedTx.id,
-      cleanTitle,
-      categoryName,
-      amount,
-      currency,
-      source: classificationSource,
+      id: activeTx.id,
+      deduplicated,
+      cleanTitle: finalTitle,
+      categoryName: finalCategory,
+      amount: effectiveAmount,
+      currency: effectiveCurrency,
+      source: effectiveClassificationSource,
       safeDailyRemaining: dailyBudget?.todayRemaining ?? null,
       todayRemaining: dailyBudget?.todayRemaining ?? null,
       todayTarget: dailyBudget?.todayTarget ?? null,
@@ -174,15 +242,17 @@ export async function POST(req: NextRequest) {
           }
         : null,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Classify & Ingest API error:", error);
+    const errMessage =
+      error instanceof Error ? error.message : "Помилка обробки транзакції";
     return NextResponse.json(
       {
         success: false,
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка обробки транзакції"
-            : error.message || "Помилка обробки транзакції",
+            : errMessage || "Помилка обробки транзакції",
       },
       { status: 500 }
     );

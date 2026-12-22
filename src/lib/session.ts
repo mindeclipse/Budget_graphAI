@@ -35,7 +35,9 @@ async function syncRevokedSessionsIfStale(nowSec: number): Promise<void> {
         const { data, error } = await supabase
           .from("revoked_sessions")
           .select("jti, expires_at")
-          .gt("expires_at", new Date(nowSec * 1000).toISOString());
+          .gt("expires_at", new Date(nowSec * 1000).toISOString())
+          .order("revoked_at", { ascending: false })
+          .limit(1000);
 
         if (!error && Array.isArray(data)) {
           for (const row of data) {
@@ -204,19 +206,44 @@ export async function revokeSessionToken(token?: string | null): Promise<void> {
   const parts = token.split(".");
   if (parts.length !== 2) return;
 
+  const [encodedPayload, signature] = parts;
+
   let jti: string | undefined;
   let exp: number | undefined;
   try {
-    const payload = JSON.parse(
-      base64UrlDecode(parts[0])
-    ) as Partial<SessionPayload>;
-    if (payload.jti && typeof payload.exp === "number") {
-      jti = payload.jti;
-      exp = payload.exp;
-      const now = Math.floor(Date.now() / 1000);
-      cleanupRevokedJtis(now);
-      revokedJtiMap.set(jti, exp);
+    // 1. Сувора перевірка HMAC-підпису та домену ДО будь-якого запису в пам'ять або БД
+    // (захищає таблицю revoked_sessions від неавтентифікованого флуду фейковими jti)
+    const expectedSig = await signWithDomain("session", encodedPayload);
+    if (!timingSafeEqual(signature, expectedSig)) {
+      return;
     }
+
+    const payload = JSON.parse(
+      base64UrlDecode(encodedPayload)
+    ) as Partial<SessionPayload>;
+
+    if (
+      payload.typ !== "session" ||
+      typeof payload.jti !== "string" ||
+      payload.jti.length === 0 ||
+      payload.jti.length > 128 ||
+      typeof payload.exp !== "number" ||
+      !Number.isFinite(payload.exp)
+    ) {
+      return;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp < now) {
+      return;
+    }
+
+    // Обмежуємо максимальний термін зберігання відкликаного токена стандартним TTL сесії
+    jti = payload.jti;
+    exp = Math.min(payload.exp, now + SESSION_TTL_SECONDS + 300);
+
+    cleanupRevokedJtis(now);
+    revokedJtiMap.set(jti, exp);
   } catch {
     // ignore malformed tokens
     return;
@@ -294,6 +321,23 @@ export async function verifySessionToken(
       if (revokedJtiMap.has(payload.jti)) {
         return { valid: false };
       }
+      // Якщо in-memory кеш насичений (>= 1000 записів), робимо точкову перевірку в БД
+      if (revokedJtiMap.size >= 1000 && canUseSupabaseRevocation()) {
+        try {
+          const { getSupabaseAdmin } = await import("./supabase-admin");
+          const { data: revokedRow } = await getSupabaseAdmin()
+            .from("revoked_sessions")
+            .select("jti, expires_at")
+            .eq("jti", payload.jti)
+            .maybeSingle();
+          if (revokedRow?.jti) {
+            revokedJtiMap.set(payload.jti, payload.exp);
+            return { valid: false };
+          }
+        } catch {
+          // ignore if table absent
+        }
+      }
     }
 
     return { valid: true, userId: payload.uid };
@@ -306,7 +350,7 @@ export interface WebAuthnChallengeCredential {
   id: string;
   public_key: string;
   counter: number;
-  transports?: any;
+  transports?: unknown;
 }
 
 export interface WebAuthnChallengePayload {

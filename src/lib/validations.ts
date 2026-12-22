@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validateReceiptMetadataObject } from "@/lib/receipt-validation";
 
 const isoDateOptionalSchema = z
   .string()
@@ -7,27 +8,31 @@ const isoDateOptionalSchema = z
   .optional()
   .or(z.literal("").transform(() => null));
 
-const boundedMetadataSchema = z
-  .record(z.string(), z.any())
+export const boundedMetadataSchema = z
+  .record(z.string(), z.unknown())
   .refine(
     (obj) => {
       try {
-        // Дозволяємо вкладений receipt до завершення міграції в Storage, але обмежуємо довільні ключі
         const { receipt, ...rest } = obj;
         const restSize = JSON.stringify(rest).length;
         if (restSize > 16_384) return false;
-        if (
-          receipt !== undefined &&
-          JSON.stringify(receipt).length > 7_500_000
-        ) {
-          return false;
+        if (receipt !== undefined) {
+          if (JSON.stringify(receipt).length > 7_500_000) {
+            return false;
+          }
+          if (!validateReceiptMetadataObject(receipt)) {
+            return false;
+          }
         }
         return true;
       } catch {
         return false;
       }
     },
-    { message: "Розмір metadata перевищує допустимий ліміт" }
+    {
+      message:
+        "Некоректні або завеликі метадані транзакції (дозволені лише PDF/JPEG/PNG/WEBP квитанції)",
+    }
   )
   .optional()
   .nullable();

@@ -49,12 +49,14 @@ describe("Phase 1: Storage Offload, Rolling Baseline & SW Hardening", () => {
     );
   });
 
-  it("public/sw.js enforces same-origin, eviction, CLEAR_DATA_CACHE, and removes dead icon-512.svg", () => {
+  it("public/sw.js enforces same-origin, eviction, unauthenticated root shell, share-target receipt filter, and CLEAR_DATA_CACHE", () => {
     const swPath = path.resolve(import.meta.dirname, "../../public/sw.js");
     const swCode = fs.readFileSync(swPath, "utf-8");
-    expect(swCode).toContain('CACHE_VERSION = "v7"');
+    expect(swCode).toContain('CACHE_VERSION = "v8"');
     expect(swCode).toContain("url.origin !== self.location.origin");
     expect(swCode).toContain("CLEAR_DATA_CACHE");
+    expect(swCode).toContain("cacheUnauthenticatedRootShell");
+    expect(swCode).toContain("isAllowedSharedReceiptFile");
     expect(swCode).toContain("trimCache");
     expect(swCode).not.toContain("/icons/icon-512.svg");
   });

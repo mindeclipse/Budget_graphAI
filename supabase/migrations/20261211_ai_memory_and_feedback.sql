@@ -38,18 +38,5 @@ ALTER TABLE public.ai_digest_history ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS idx_ai_digest_history_type_created
   ON public.ai_digest_history (digest_type, created_at DESC);
 
--- 3. Стартові персональні правила користувача (додаються один раз, якщо таблиця порожня)
-INSERT INTO public.ai_memories (category, content, source, is_active)
-SELECT v.category, v.content, 'seed', TRUE
-FROM (
-  VALUES
-    (
-      'lifestyle',
-      'Зараз я тимчасово безробітній (у перехідному періоді / живу з накопичень та резерву). Побутові покупки в будь-який час доби — це нормальне забезпечення життя, а у фінансових порадах головний пріоритет — збереження ліквідності, контроль Runway та обережне витрачання без зайвих ризиків.'
-    ),
-    (
-      'investment',
-      'Інвестиції в закордонні Акції / ETF (зокрема через іноземних брокерів на кшталт IBKR) не в пріоритеті через українську податкову специфіку (18% ПДФО + 5% ВЗ, декларування курсової різниці) і складність/комісії поповнення брокера. Є лише одна невелика позиція в ETF (VEA на IBKR ~$117), щодо якої розглядається продаж. Пріоритетні напрями: ОВДП, нерухомість (Inzhur REIT), валютна подушка безпеки (кеш/скарбнички) та помірна частка криптовалюти.'
-    )
-) AS v(category, content)
-WHERE NOT EXISTS (SELECT 1 FROM public.ai_memories LIMIT 1);
+-- Примітка: Персональні правила користувача керуються через UI / API (/api/ai/memories)
+-- і не зберігаються у відкритих SQL-міграціях репозиторію.

@@ -184,7 +184,9 @@ export async function consumeSharedReceipt(): Promise<ConsumedSharedReceipt | nu
           );
         } catch {
           // Fallback для середовищ, де new File недоступний
-          file = latest.blob as any;
+          if (latest.blob instanceof File) {
+            file = latest.blob;
+          }
         }
       }
 

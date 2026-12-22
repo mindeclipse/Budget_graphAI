@@ -16,14 +16,14 @@ vi.mock("@/lib/receipt-storage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/receipt-storage")>();
   return {
     ...actual,
-    uploadReceiptToStorage: (...args: any[]) =>
+    uploadReceiptToStorage: (...args: unknown[]) =>
       mockUploadReceiptToStorage(...args),
   };
 });
 
 vi.mock("@/lib/supabase-admin", () => ({
   getSupabaseAdmin: () => ({
-    from: (...args: any[]) => mockTransactionsFrom(...args),
+    from: (...args: unknown[]) => mockTransactionsFrom(...args),
   }),
 }));
 
@@ -234,7 +234,7 @@ describe("Receipt Attachment Validation, API & Metadata Preservation", () => {
         .mockReturnValue({ select: updateEqSelectMock });
       const updateMock = vi.fn().mockReturnValue({ eq: updateEqMock });
 
-      const fakeSupabase: any = {
+      const fakeSupabase = {
         from: vi
           .fn()
           .mockReturnValueOnce({
@@ -256,7 +256,7 @@ describe("Receipt Attachment Validation, API & Metadata Preservation", () => {
           .mockReturnValueOnce({
             update: updateMock,
           }),
-      };
+      } as unknown as import("@supabase/supabase-js").SupabaseClient;
 
       await updateTransactionRecord(fakeSupabase, {
         id: 3101,
@@ -279,6 +279,128 @@ describe("Receipt Attachment Validation, API & Metadata Preservation", () => {
           }),
         }),
       });
+    });
+  });
+
+  describe("Stored XSS & Path Traversal Defenses (P0.2)", () => {
+    it("GET /api/transactions/[id]/receipt блокує SVG/HTML XSS-пейлоади зі статусом 415", async () => {
+      const xssHtmlB64 = Buffer.from(
+        "<script>alert(document.cookie)</script>"
+      ).toString("base64");
+
+      mockTransactionsFrom.mockReturnValueOnce({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            metadata: {
+              receipt: {
+                fileName: "evil.html",
+                mimeType: "text/html",
+                base64: xssHtmlB64,
+              },
+            },
+          },
+          error: null,
+        }),
+      });
+
+      const { GET } = await import("@/app/api/transactions/[id]/receipt/route");
+      const res = await GET(
+        new Request("http://localhost/api/transactions/3085/receipt"),
+        { params: Promise.resolve({ id: "3085" }) }
+      );
+      expect(res.status).toBe(415);
+    });
+
+    it("GET /api/transactions/[id]/receipt ігнорує підроблений mimeType='text/html' і віддає верифікований application/pdf із суворим CSP", async () => {
+      const validPdfB64 = Buffer.from("%PDF-1.7\n1 0 obj").toString("base64");
+
+      mockTransactionsFrom.mockReturnValueOnce({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            metadata: {
+              receipt: {
+                fileName: "spoofed.html",
+                mimeType: "text/html",
+                base64: validPdfB64,
+              },
+            },
+          },
+          error: null,
+        }),
+      });
+
+      const { GET } = await import("@/app/api/transactions/[id]/receipt/route");
+      const res = await GET(
+        new Request("http://localhost/api/transactions/3085/receipt"),
+        { params: Promise.resolve({ id: "3085" }) }
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toBe("application/pdf");
+      expect(res.headers.get("Content-Security-Policy")).toContain(
+        "default-src 'none'"
+      );
+    });
+
+    it("boundedMetadataSchema та isValidReceiptStoragePath блокують SVG, HTML, фейковий base64 і path traversal", async () => {
+      const { transactionCreateSchema } = await import("@/lib/validations");
+      const { isValidReceiptStoragePath } =
+        await import("@/lib/receipt-validation");
+
+      expect(isValidReceiptStoragePath("2026/12/test-uuid.pdf")).toBe(true);
+      expect(isValidReceiptStoragePath("../2026/12/test-uuid.pdf")).toBe(false);
+      expect(isValidReceiptStoragePath("2026/12/../../secret.pdf")).toBe(false);
+      expect(isValidReceiptStoragePath("2026/12/evil.svg")).toBe(false);
+
+      // SVG mimeType -> rejected
+      expect(
+        transactionCreateSchema.safeParse({
+          amount: 100,
+          merchant_raw: "Test",
+          metadata: {
+            receipt: {
+              fileName: "xss.svg",
+              mimeType: "image/svg+xml",
+              base64: Buffer.from("<svg onload=alert(1)>").toString("base64"),
+            },
+          },
+        }).success
+      ).toBe(false);
+
+      // HTML base64 claiming application/pdf -> rejected
+      expect(
+        transactionCreateSchema.safeParse({
+          amount: 100,
+          merchant_raw: "Test",
+          metadata: {
+            receipt: {
+              fileName: "xss.pdf",
+              mimeType: "application/pdf",
+              base64: Buffer.from(
+                "<html><script>alert(1)</script></html>"
+              ).toString("base64"),
+            },
+          },
+        }).success
+      ).toBe(false);
+
+      // Справжній PDF base64 -> accepted
+      expect(
+        transactionCreateSchema.safeParse({
+          amount: 100,
+          merchant_raw: "Test",
+          metadata: {
+            receipt: {
+              fileName: "real.pdf",
+              mimeType: "application/pdf",
+              base64: Buffer.from("%PDF-1.5\nreal receipt").toString("base64"),
+            },
+          },
+        }).success
+      ).toBe(true);
     });
   });
 });

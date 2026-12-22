@@ -22,6 +22,38 @@ export interface BankStatementModalProps {
   onInvestmentsChange?: () => void;
 }
 
+const ALLOWED_RASTER_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+]);
+
+interface ParseReceiptApiResponse {
+  error?: string;
+  receipt?: {
+    amount: number;
+    currency?: string;
+    recipient: string;
+    purpose: string;
+    date: string;
+    type?: "expense" | "investment";
+    category?: string;
+    payer?: string;
+    bankName?: string;
+    isPotentialDuplicate?: boolean;
+    duplicateTxId?: number;
+  };
+  fileMeta?: ParsedReceiptData["fileMeta"];
+}
+
+interface ImportStatementApiResponse {
+  error?: string;
+  imported_count?: number;
+  count?: number;
+  total_rows?: number;
+  total?: number;
+}
+
 export function BankStatementModal({
   isOpen,
   onClose,
@@ -42,13 +74,31 @@ export function BankStatementModal({
   const [parsedReceipt, setParsedReceipt] = useState<ParsedReceiptData | null>(
     null
   );
+  // Явне підтвердження користувачем для файлів із Share Target (захист від cross-site auto-import)
+  const [dismissedSharedFile, setDismissedSharedFile] = useState<File | null>(
+    null
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCloseModal = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     setParsedReceipt(null);
     setStatus(null);
     setIsLoading(false);
+    setDismissedSharedFile(null);
     onClose();
   }, [onClose]);
 
@@ -64,13 +114,16 @@ export function BankStatementModal({
       }
 
       const lowerName = file.name.toLowerCase();
-      const isPdf = lowerName.endsWith(".pdf");
+      const lowerType = file.type.toLowerCase();
+      const isPdf =
+        lowerName.endsWith(".pdf") || lowerType === "application/pdf";
       const isImage =
-        lowerName.endsWith(".png") ||
-        lowerName.endsWith(".jpg") ||
-        lowerName.endsWith(".jpeg") ||
-        lowerName.endsWith(".webp") ||
-        file.type.startsWith("image/");
+        !lowerName.endsWith(".svg") &&
+        (lowerName.endsWith(".png") ||
+          lowerName.endsWith(".jpg") ||
+          lowerName.endsWith(".jpeg") ||
+          lowerName.endsWith(".webp") ||
+          ALLOWED_RASTER_IMAGE_MIMES.has(lowerType));
       const isExcelOrCsv =
         lowerName.endsWith(".xlsx") ||
         lowerName.endsWith(".xls") ||
@@ -101,8 +154,10 @@ export function BankStatementModal({
             body: formData,
           });
 
-          const data = await res.json();
-          if (!res.ok) {
+          const data = (await res
+            .json()
+            .catch(() => ({}))) as ParseReceiptApiResponse;
+          if (!res.ok || !data.receipt || !data.fileMeta) {
             throw new Error(data.error || "Не вдалося розпізнати квитанцію");
           }
 
@@ -126,8 +181,14 @@ export function BankStatementModal({
 
           setParsedReceipt(receiptData);
           triggerHaptic("success");
-        } catch (err: any) {
-          setStatus({ type: "error", text: err.message });
+        } catch (err: unknown) {
+          setStatus({
+            type: "error",
+            text:
+              err instanceof Error
+                ? err.message
+                : "Не вдалося розпізнати квитанцію",
+          });
         } finally {
           setIsLoading(false);
           if (fileInputRef.current) fileInputRef.current.value = "";
@@ -153,7 +214,9 @@ export function BankStatementModal({
           body: formData,
         });
 
-        let data = await res.json();
+        let data = (await res
+          .json()
+          .catch(() => ({}))) as ImportStatementApiResponse;
 
         // Якщо звіт Inzhur не підійшов, автоматичний fallback на стандартну банківську виписку
         if (
@@ -167,7 +230,9 @@ export function BankStatementModal({
           });
           if (fallbackRes.ok) {
             res = fallbackRes;
-            data = await fallbackRes.json();
+            data = (await fallbackRes
+              .json()
+              .catch(() => ({}))) as ImportStatementApiResponse;
           }
         }
 
@@ -181,13 +246,21 @@ export function BankStatementModal({
           text: `Успішно імпортовано нових операцій: ${data.imported_count ?? data.count ?? 0} (із ${data.total_rows ?? data.total ?? "?"})`,
         });
 
-        setTimeout(() => {
+        if (closeTimerRef.current) {
+          clearTimeout(closeTimerRef.current);
+        }
+        closeTimerRef.current = setTimeout(() => {
+          closeTimerRef.current = null;
           setStatus(null);
           handleCloseModal();
           onSuccess?.();
         }, 1500);
-      } catch (err: any) {
-        setStatus({ type: "error", text: err.message });
+      } catch (err: unknown) {
+        setStatus({
+          type: "error",
+          text:
+            err instanceof Error ? err.message : "Помилка завантаження виписки",
+        });
       } finally {
         setIsLoading(false);
         if (fileInputRef.current) fileInputRef.current.value = "";
@@ -196,23 +269,26 @@ export function BankStatementModal({
     [initialType, handleCloseModal, onSuccess]
   );
 
-  useEffect(() => {
-    if (!isOpen || !initialFile) return;
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (!cancelled) {
-        void processFile(initialFile);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, initialFile, processFile]);
+  const pendingSharedFile =
+    isOpen && initialFile && initialFile !== dismissedSharedFile
+      ? initialFile
+      : null;
+
+  const handleConfirmPendingFile = useCallback(() => {
+    if (!pendingSharedFile) return;
+    setDismissedSharedFile(pendingSharedFile);
+    void processFile(pendingSharedFile);
+  }, [pendingSharedFile, processFile]);
+
+  const handleCancelPendingFile = useCallback(() => {
+    if (!pendingSharedFile) return;
+    setDismissedSharedFile(pendingSharedFile);
+  }, [pendingSharedFile]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      processFile(file);
+      void processFile(file);
     }
   };
 
@@ -260,6 +336,7 @@ export function BankStatementModal({
         <button
           type="button"
           onClick={handleCloseModal}
+          aria-label="Закрити"
           className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
         >
           <X size={16} />
@@ -284,6 +361,9 @@ export function BankStatementModal({
           status={status}
           fileInputRef={fileInputRef}
           onFileSelected={handleFileUpload}
+          pendingFile={pendingSharedFile}
+          onConfirmPendingFile={handleConfirmPendingFile}
+          onCancelPendingFile={handleCancelPendingFile}
         />
       )}
     </ModalShell>

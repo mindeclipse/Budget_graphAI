@@ -22,7 +22,7 @@ export function exportFinancialDataToExcel({
   const txRows = transactions.map((t) => {
     const d = new Date(t.created_at);
     const dateFormatted = isNaN(d.getTime())
-      ? t.created_at
+      ? sanitizeFormulaInjection(String(t.created_at || ""))
       : d.toLocaleString("uk-UA", {
           year: "numeric",
           month: "2-digit",
@@ -137,13 +137,13 @@ export function exportFinancialDataToExcel({
 
       return {
         Актив: sanitizeFormulaInjection(inv.asset_name),
-        Тип: typeLabel,
+        Тип: sanitizeFormulaInjection(typeLabel),
         "Вкладено (Cost)": invested,
         "Поточна вартість (Тіло)": current,
         "Отримано купонів": receivedCoupons > 0 ? receivedCoupons : "",
         "Прибуток / Збиток (P&L)": pnl,
         "Дохідність (%)": pnlPercent,
-        Валюта: inv.currency,
+        Валюта: sanitizeFormulaInjection(inv.currency || "UAH"),
         "Очікувана річна ставка (%)": inv.yield_percent || "",
         "Дата погашення": inv.maturity_date
           ? sanitizeFormulaInjection(inv.maturity_date)
@@ -184,7 +184,7 @@ export function exportFinancialDataToExcel({
         Накопичено: current,
         Ціль: target,
         "Прогрес (%)": progress,
-        Валюта: g.currency,
+        Валюта: sanitizeFormulaInjection(g.currency || "UAH"),
         "Дедлайн цілі": g.target_date
           ? sanitizeFormulaInjection(g.target_date)
           : "",

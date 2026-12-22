@@ -82,18 +82,33 @@ export async function GET(
       );
     }
 
-    const safeFileName = (receipt.fileName || "receipt.pdf").replace(
-      /["\r\n]/g,
-      "_"
+    // Повторна перевірка magic bytes перед віддачею (захист від Stored XSS через підроблений mimeType/SVG/HTML)
+    const verifiedMime = detectReceiptMimeType(new Uint8Array(binary));
+    if (!verifiedMime) {
+      console.warn(
+        "[API receipt GET] Blocked unverified receipt binary for tx:",
+        txId
+      );
+      return NextResponse.json(
+        { error: "Непідтримуваний або пошкоджений формат квитанції" },
+        { status: 415 }
+      );
+    }
+
+    const safeFileName = normalizeReceiptFileName(
+      (receipt.fileName || "receipt").replace(/["\r\n]/g, "_"),
+      verifiedMime
     );
 
     return new Response(new Uint8Array(binary), {
       status: 200,
       headers: {
-        "Content-Type": receipt.mimeType || "application/pdf",
+        "Content-Type": verifiedMime,
         "Content-Disposition": `inline; filename="${encodeURIComponent(safeFileName)}"`,
         "Cache-Control": "private, no-store, no-cache, must-revalidate",
         "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy":
+          "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'",
       },
     });
   } catch (err) {

@@ -11,6 +11,13 @@ export function getFastMerchantMatch(
   rawMerchant: string,
   cleaned: string
 ): FastMatchResult | null {
+  const trimmedRaw = (rawMerchant || "").trim();
+  if (
+    /^(?:від:|на картку(?=[:.\s]|$)|переказ(?=[:.\s]|$))/iu.test(trimmedRaw)
+  ) {
+    return null;
+  }
+
   const text = `${rawMerchant} ${cleaned}`.toLowerCase();
 
   // 1. Доставка та пошта
@@ -73,11 +80,21 @@ export function getFastMerchantMatch(
       categoryName: "Здоров'я та догляд",
     };
   }
-  if (/аптек|apteka|знахар|бажаємо здоров|анц|anc|farm|фарм/i.test(text)) {
+  if (
+    /(?:аптек|apteka|знахар|бажаємо здоров)|(?:^|[^\p{L}\p{N}])(?:анц|anc)(?=[^\p{L}\p{N}]|$)|(?:^|[^\p{L}\p{N}])(?:фармац|фармак|farmak|pharma)/iu.test(
+      text
+    )
+  ) {
     return { cleanTitle: "Аптека", categoryName: "Здоров'я та догляд" };
   }
-  if (/eva|єва|watsons|ватсонс|prostor|простор/i.test(text)) {
+  if (/(?:^|[^\p{L}])(?:eva|єва)(?=[^\p{L}]|$)/iu.test(text)) {
     return { cleanTitle: "EVA", categoryName: "Здоров'я та догляд" };
+  }
+  if (/watsons|ватсонс/i.test(text)) {
+    return { cleanTitle: "Watsons", categoryName: "Здоров'я та догляд" };
+  }
+  if (/prostor|простор/i.test(text)) {
+    return { cleanTitle: "Prostor", categoryName: "Здоров'я та догляд" };
   }
 
   // 3. Супермаркети та їжа

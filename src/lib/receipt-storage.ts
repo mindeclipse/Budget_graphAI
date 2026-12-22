@@ -1,5 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { Transaction } from "@/types/finance";
+import { isValidReceiptStoragePath } from "@/lib/receipt-validation";
 
 export const RECEIPTS_BUCKET = "receipts";
 export const MAX_RECEIPT_BYTES = 5 * 1024 * 1024; // 5 МБ
@@ -68,8 +69,9 @@ export async function uploadReceiptToStorage(
     }
 
     return storagePath;
-  } catch (err: any) {
-    console.warn("[ReceiptStorage] Upload exception:", err?.message);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn("[ReceiptStorage] Upload exception:", message);
     return null;
   }
 }
@@ -81,6 +83,14 @@ export async function downloadReceiptFromStorage(
   supabase: SupabaseClient,
   storagePath: string
 ): Promise<Buffer | null> {
+  if (!isValidReceiptStoragePath(storagePath)) {
+    console.warn(
+      "[ReceiptStorage] Rejected invalid receipt storagePath:",
+      storagePath
+    );
+    return null;
+  }
+
   try {
     const { data, error } = await supabase.storage
       .from(RECEIPTS_BUCKET)

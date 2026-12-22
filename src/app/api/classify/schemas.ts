@@ -17,6 +17,12 @@ export const classifySchema: Schema = {
   required: ["cleanTitle", "categoryName"],
 };
 
+export const ALLOWED_CLASSIFY_SOURCES = [
+  "apple_pay",
+  "shortcut",
+  "manual",
+] as const;
+
 export const inputSchema = z.object({
   rawMerchant: z.string().trim().min(1, "Назва мерчанта обов'язкова").max(255),
   amount: z
@@ -24,7 +30,7 @@ export const inputSchema = z.object({
     .positive("Сума повинна бути більшою за нуль")
     .max(10_000_000, "Сума перевищує допустимий ліміт"),
   currency: z.enum(["UAH", "USD", "EUR"]).default("UAH"),
-  source: z.string().trim().max(50).default("apple_pay"),
+  source: z.enum(ALLOWED_CLASSIFY_SOURCES).default("apple_pay"),
   type: z.enum(["expense", "income"]).default("expense"),
 });
 

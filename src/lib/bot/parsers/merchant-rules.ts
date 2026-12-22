@@ -1,40 +1,52 @@
 import { CategoryType } from "@/constants/categories";
 import { normalizeCategory } from "@/lib/bot/formatters";
+import {
+  cleanMerchantRaw,
+  matchMerchantRule,
+  MerchantRuleCandidate,
+} from "@/lib/normalize";
+
+interface MerchantRulesTableClient {
+  from: (table: string) => {
+    select: (columns: string) =>
+      | PromiseLike<{
+          data?: MerchantRuleCandidate[] | null;
+        }>
+      | { data?: MerchantRuleCandidate[] | null };
+  };
+}
 
 /**
  * Застосовує правила користувача з таблиці merchant_rules
  */
 export async function applyMerchantRules(
   merchantRaw: string,
-  supabaseAdmin: any
-): Promise<{ merchant: string; category?: CategoryType }> {
+  supabaseAdmin: MerchantRulesTableClient
+): Promise<{
+  merchant: string;
+  category?: CategoryType;
+  ruleMatched: boolean;
+}> {
   try {
+    const cleaned = cleanMerchantRaw(merchantRaw);
     const { data: rules } = await supabaseAdmin
       .from("merchant_rules")
       .select("pattern, clean_merchant, category_name");
 
-    if (rules && rules.length > 0) {
-      const lowerRaw = merchantRaw.toLowerCase();
-      // Сортуємо від довших до коротших патернів
-      const sortedRules = [...rules].sort(
-        (a: any, b: any) => (b.pattern?.length || 0) - (a.pattern?.length || 0)
-      );
-
-      const matched = sortedRules.find((r: any) => {
-        const p = (r.pattern || "").trim().toLowerCase();
-        return p && lowerRaw.includes(p);
-      });
-
-      if (matched) {
-        return {
-          merchant: matched.clean_merchant || merchantRaw,
-          category: normalizeCategory(matched.category_name),
-        };
-      }
+    const matched = matchMerchantRule(rules, merchantRaw, cleaned);
+    if (matched) {
+      return {
+        merchant:
+          matched.clean_merchant || matched.normalized_name || merchantRaw,
+        category: matched.category_name
+          ? normalizeCategory(matched.category_name)
+          : undefined,
+        ruleMatched: true,
+      };
     }
   } catch (err) {
     console.error("[Telegram Bot] Merchant rules query error:", err);
   }
 
-  return { merchant: merchantRaw };
+  return { merchant: merchantRaw, ruleMatched: false };
 }

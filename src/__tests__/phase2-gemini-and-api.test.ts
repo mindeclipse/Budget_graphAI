@@ -1,9 +1,12 @@
-import { describe, it, expect } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it, expect, vi } from "vitest";
 import {
   GEMINI_MODELS,
   GEMINI_FALLBACK_CHAIN,
   GEMINI_FAST_CHAIN,
   MODEL_FALLBACK_MAP,
+  USER_INVESTMENT_POLICY_RULE,
   getThinkingConfigForModel,
 } from "@/lib/gemini";
 import { getKyivDateString, getKyivMonthKey } from "@/lib/date-kyiv";
@@ -23,6 +26,35 @@ describe("Phase 2: Gemini Models, ThinkingLevel & Shared API Helpers", () => {
       "gemini-3.5-flash-lite"
     );
     expect(MODEL_FALLBACK_MAP[GEMINI_MODELS.FAST]).not.toBe(GEMINI_MODELS.FAST);
+  });
+
+  it("isolates client Gemini model constants from @google/genai and excludes hardcoded PII", () => {
+    const repoRoot = process.cwd();
+    const constantsSrc = fs.readFileSync(
+      path.join(repoRoot, "src/constants/gemini-models.ts"),
+      "utf8"
+    );
+    expect(constantsSrc).not.toContain("@google/genai");
+
+    for (const relPath of [
+      "src/hooks/useAiAdvisor.ts",
+      "src/components/dashboard/AICard.tsx",
+      "src/components/ai-drawer/ModelSelector.tsx",
+    ]) {
+      const clientSrc = fs.readFileSync(path.join(repoRoot, relPath), "utf8");
+      expect(clientSrc).not.toContain('@/lib/gemini"');
+      expect(clientSrc).toContain('@/constants/gemini-models"');
+    }
+
+    expect(USER_INVESTMENT_POLICY_RULE).not.toContain("~$117");
+    const migrationSrc = fs.readFileSync(
+      path.join(
+        repoRoot,
+        "supabase/migrations/20261211_ai_memory_and_feedback.sql"
+      ),
+      "utf8"
+    );
+    expect(migrationSrc).not.toMatch(/INSERT\s+INTO\s+public\.ai_memories/i);
   });
 
   it("returns valid thinkingLevel config for each model (never legacy thinkingBudget)", () => {
@@ -58,14 +90,13 @@ describe("Phase 2: Gemini Models, ThinkingLevel & Shared API Helpers", () => {
   });
 
   it("getSafeErrorMessage masks raw errors in production", () => {
-    const prev = process.env.NODE_ENV;
+    vi.stubEnv("NODE_ENV", "production");
     try {
-      (process.env as any).NODE_ENV = "production";
       expect(
         getSafeErrorMessage(new Error("relation users does not exist"))
       ).toBe("Помилка обробки запиту");
     } finally {
-      (process.env as any).NODE_ENV = prev;
+      vi.unstubAllEnvs();
     }
   });
 });

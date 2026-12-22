@@ -1,5 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { createSessionToken, verifySessionToken } from "@/lib/session";
+import { describe, it, expect, vi } from "vitest";
+import {
+  createSessionToken,
+  verifySessionToken,
+  revokeSessionToken,
+  sealChallengeToken,
+} from "@/lib/session";
 import { timingSafeEqual, getClientIp, escapeHtml } from "@/lib/security";
 
 describe("Security & Authentication", () => {
@@ -49,13 +54,34 @@ describe("Security & Authentication", () => {
       expect((await verifySessionToken("foo.bar.baz")).valid).toBe(false);
     });
 
+    it("revokeSessionToken відкликає лише криптографічно валідні сесії та ігнорує підроблені jti", async () => {
+      const realToken = await createSessionToken("owner");
+      const [realPayloadB64] = realToken.split(".");
+      const realPayload = JSON.parse(
+        Buffer.from(realPayloadB64, "base64url").toString("utf8")
+      ) as { jti: string };
+
+      // Спроба підробити токен з тим самим jti, але невірним підписом — НЕ повинна відкликати реальну сесію!
+      const forgedToken = `${realPayloadB64}.forged_signature_xyz`;
+      await revokeSessionToken(forgedToken);
+      expect((await verifySessionToken(realToken)).valid).toBe(true);
+      expect(realPayload.jti).toBeTruthy();
+
+      // Токен іншого домену (webauthn_challenge) також ігнорується revokeSessionToken
+      const challengeToken = await sealChallengeToken("chal_123", []);
+      await revokeSessionToken(challengeToken);
+
+      // Справжній підписаний токен сесії коректно відкликається
+      await revokeSessionToken(realToken);
+      expect((await verifySessionToken(realToken)).valid).toBe(false);
+    });
+
     it("викидає виключення у production якщо секретні ключі відсутні (Fail-Closed)", async () => {
-      const origEnv = process.env.NODE_ENV;
       const origSecret = process.env.APP_API_SECRET;
       const origPin = process.env.APP_ACCESS_PIN;
+      vi.stubEnv("NODE_ENV", "production");
 
       try {
-        (process.env as any).NODE_ENV = "production";
         delete process.env.APP_API_SECRET;
         delete process.env.APP_ACCESS_PIN;
 
@@ -63,7 +89,7 @@ describe("Security & Authentication", () => {
           "Critical Security Error"
         );
       } finally {
-        (process.env as any).NODE_ENV = origEnv;
+        vi.unstubAllEnvs();
         if (origSecret) process.env.APP_API_SECRET = origSecret;
         if (origPin) process.env.APP_ACCESS_PIN = origPin;
       }
@@ -82,8 +108,10 @@ describe("Security & Authentication", () => {
     });
 
     it("безпечно обробляє нерядкові аргументи", () => {
-      expect(timingSafeEqual(null as any, "test")).toBe(false);
-      expect(timingSafeEqual("test", undefined as any)).toBe(false);
+      expect(timingSafeEqual(null as unknown as string, "test")).toBe(false);
+      expect(timingSafeEqual("test", undefined as unknown as string)).toBe(
+        false
+      );
     });
   });
 

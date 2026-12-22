@@ -100,12 +100,10 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // 2б. Автентифікація (/api/auth): дозволяємо вхід, але захищаємо мутуючі запити CSRF
+  // 2б. Автентифікація (/api/auth): дозволяємо вхід, але захищаємо ВСІ мутуючі запити (POST/DELETE) від CSRF
   if (pathname.startsWith("/api/auth")) {
-    if (pathname.startsWith("/api/auth/webauthn/register")) {
-      const csrfError = checkCsrfOrigin(req);
-      if (csrfError) return csrfError;
-    }
+    const csrfError = checkCsrfOrigin(req);
+    if (csrfError) return csrfError;
     return withNoStoreApiHeaders(pathname, NextResponse.next());
   }
 
@@ -176,6 +174,8 @@ export async function proxy(req: NextRequest) {
     const session = req.cookies.get("finance_session")?.value;
     const { valid } = await verifySessionToken(session);
     if (valid) {
+      const csrfError = checkCsrfOrigin(req);
+      if (csrfError) return csrfError;
       return withNoStoreApiHeaders(pathname, NextResponse.next());
     }
 

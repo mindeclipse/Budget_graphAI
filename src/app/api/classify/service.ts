@@ -1,5 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import { cleanMerchantRaw } from "@/lib/normalize";
+import { cleanMerchantRaw, matchMerchantRule } from "@/lib/normalize";
 import { getGeminiClient, GEMINI_MODELS } from "@/lib/gemini";
 import { CATEGORIES, INCOME_CATEGORIES } from "@/constants/categories";
 import { getFastMerchantMatch } from "./heuristics";
@@ -29,7 +29,32 @@ export async function classifyMerchant(
   let classificationSource: ClassificationResult["classificationSource"] =
     "fallback";
 
-  // --- ЕШЕЛОН 0: Миттєве евристичне розпізнавання популярних українських мерчантів (0 мс) ---
+  // --- ЕШЕЛОН 0: Користувацькі правила merchant_rules (вищий пріоритет над хардкод-евристиками) ---
+  try {
+    const { data: rules } = await supabaseAdmin
+      .from("merchant_rules")
+      .select("pattern, clean_merchant, category_name");
+
+    if (rules && rules.length > 0) {
+      const matchedRule = matchMerchantRule(rules, rawMerchant, cleaned);
+
+      if (matchedRule) {
+        return {
+          cleanTitle: matchedRule.clean_merchant || cleaned,
+          categoryName: matchedRule.category_name || "Інше",
+          classificationSource: "rule_engine",
+          cleaned,
+        };
+      }
+    }
+  } catch (ruleErr) {
+    console.warn(
+      "[Classify] merchant_rules lookup failed, continuing:",
+      ruleErr
+    );
+  }
+
+  // --- ЕШЕЛОН 1: Миттєве евристичне розпізнавання популярних українських мерчантів (0 мс) ---
   const fastMatched = getFastMerchantMatch(rawMerchant, cleaned);
   if (fastMatched) {
     return {
@@ -38,35 +63,6 @@ export async function classifyMerchant(
       classificationSource: "fast_heuristics",
       cleaned,
     };
-  }
-
-  // --- ЕШЕЛОН 1: Пошук у таблиці правил merchant_rules ---
-  const { data: rules } = await supabaseAdmin
-    .from("merchant_rules")
-    .select("pattern, clean_merchant, category_name");
-
-  if (rules && rules.length > 0) {
-    const lowerCleaned = cleaned.toLowerCase();
-    const lowerRaw = rawMerchant.toLowerCase();
-
-    // Сортуємо правила від довших до коротших патернів
-    const sortedRules = [...rules].sort(
-      (a, b) => (b.pattern?.length || 0) - (a.pattern?.length || 0)
-    );
-
-    const matchedRule = sortedRules.find((r) => {
-      const p = (r.pattern || "").toLowerCase();
-      return lowerCleaned.includes(p) || lowerRaw.includes(p);
-    });
-
-    if (matchedRule) {
-      return {
-        cleanTitle: matchedRule.clean_merchant || cleaned,
-        categoryName: matchedRule.category_name,
-        classificationSource: "rule_engine",
-        cleaned,
-      };
-    }
   }
 
   // --- ЕШЕЛОН 2: Gemini API, якщо правило не спрацювало ---

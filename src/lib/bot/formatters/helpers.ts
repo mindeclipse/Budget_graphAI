@@ -1,19 +1,3 @@
-import { timingSafeEqual } from "@/lib/security";
-
-/**
- * Перевірка валідності секретного токена вебхука Telegram із захистом від Timing Attacks
- */
-export function validateTelegramWebhookSecret(
-  secretHeader: string | null,
-  configuredSecret?: string
-): boolean {
-  if (configuredSecret) {
-    if (!secretHeader) return false;
-    return timingSafeEqual(secretHeader, configuredSecret);
-  }
-  return true;
-}
-
 /**
  * Рендерить текстовий прогрес-бар для повідомлень Telegram
  */

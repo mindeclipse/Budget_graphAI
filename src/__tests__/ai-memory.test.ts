@@ -32,7 +32,8 @@ describe("AI Memory & Digest Feedback Loop (Stage 2)", () => {
       {
         id: 1,
         category: "lifestyle",
-        content: "Зараз тимчасово безробітній, пріоритет — збереження Runway.",
+        content:
+          "Головний пріоритет — збереження ліквідності та контроль Runway на 6 місяців.",
         source: "seed",
         is_active: true,
         created_at: "2026-12-11T00:00:00.000Z",
@@ -51,7 +52,7 @@ describe("AI Memory & Digest Feedback Loop (Stage 2)", () => {
     expect(block).toContain("ПЕРСОНАЛЬНА ПАМ'ЯТЬ ТА ПРАВИЛА КОРИСТУВАЧА");
     expect(block).toContain("[Спосіб життя]");
     expect(block).toContain("[Інвестиції]");
-    expect(block).toContain("безробітній");
+    expect(block).toContain("Runway");
   });
 
   it("formatAiMemoriesForPrompt повертає fallback при порожній пам'яті", () => {

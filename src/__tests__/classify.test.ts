@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   formatQuickSummary,
   getKyivDateString,
@@ -192,7 +193,10 @@ describe("Classify API & QuickSummary Formatting", () => {
 
       // 17 вересня 2026 року — четвер (будній день)
       const testNow = new Date("2026-09-17T12:00:00.000Z");
-      const result = await computeSafeDailyBudget(fakeSupabase, testNow);
+      const result = await computeSafeDailyBudget(
+        fakeSupabase as unknown as SupabaseClient,
+        testNow
+      );
 
       expect(result).not.toBeNull();
       // Вільний залишок = 35 000 - 5 267.09 (витрачено) - 20 275 (неоплачені зобов'язання) = 9 457.91 -> 9 458 ₴
@@ -293,7 +297,10 @@ describe("Classify API & QuickSummary Formatting", () => {
       };
 
       const testNow = new Date("2026-09-18T12:00:00.000Z");
-      const result = await computeSafeDailyBudget(fakeSupabase, testNow);
+      const result = await computeSafeDailyBudget(
+        fakeSupabase as unknown as SupabaseClient,
+        testNow
+      );
 
       expect(result).not.toBeNull();
       // todaySpent має містити виключно дискреційну витрату 85 грн, БЕЗ підписки 199 грн!
@@ -363,6 +370,25 @@ describe("Classify API & QuickSummary Formatting", () => {
         getFastMerchantMatch("VETERANO PIZZA", "VETERANO PIZZA")
       ).toBeNull();
       expect(getFastMerchantMatch("PETRYK", "PETRYK")).toBeNull();
+      expect(
+        getFastMerchantMatch("Доставка з Києва", "Доставка з Києва")
+      ).toBeNull();
+      expect(
+        getFastMerchantMatch("Від: Єва Коваль", "Від: Єва Коваль")
+      ).toBeNull();
+      expect(getFastMerchantMatch("Станція кави", "Станція кави")).toBeNull();
+      expect(getFastMerchantMatch("Канцтовари", "Канцтовари")).toBeNull();
+      expect(getFastMerchantMatch("Finance App", "Finance App")).toBeNull();
+
+      // При цьому реальні EVA та АНЦ коректно розпізнаються
+      expect(getFastMerchantMatch("Eva1542", "Eva1542")).toEqual({
+        cleanTitle: "EVA",
+        categoryName: "Здоров'я та догляд",
+      });
+      expect(getFastMerchantMatch("АНЦ #5", "АНЦ")).toEqual({
+        cleanTitle: "Аптека",
+        categoryName: "Здоров'я та догляд",
+      });
       expect(getFastMerchantMatch("АПТЕКА ПОДОРОЖНИК", "Подорожник")).toEqual({
         cleanTitle: "Аптека Подорожник",
         categoryName: "Здоров'я та догляд",
@@ -371,6 +397,22 @@ describe("Classify API & QuickSummary Formatting", () => {
         cleanTitle: "Нова Пошта",
         categoryName: "Доставка",
       });
+    });
+
+    it("коректно форматує іноземні валюти у formatQuickSummary", () => {
+      expect(
+        formatQuickSummary("Bolt", 10, "Транспорт", 540, null, "EUR")
+      ).toBe("Bolt: 10 € (Транспорт) • На день: 540 ₴");
+      expect(
+        formatQuickSummary(
+          "DigitalOcean",
+          20,
+          "Підписки та сервіси",
+          null,
+          null,
+          "USD"
+        )
+      ).toBe("DigitalOcean: 20 $ (Підписки та сервіси)");
     });
   });
 });

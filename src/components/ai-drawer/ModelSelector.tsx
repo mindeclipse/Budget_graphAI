@@ -3,7 +3,7 @@
 import React from "react";
 import { Zap } from "lucide-react";
 import { SupportedGeminiModel } from "@/types/ai";
-import { GEMINI_MODEL_OPTIONS } from "@/lib/gemini";
+import { GEMINI_MODEL_OPTIONS } from "@/constants/gemini-models";
 
 interface ModelSelectorProps {
   selectedModel: SupportedGeminiModel;

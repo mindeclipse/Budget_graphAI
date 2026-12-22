@@ -76,7 +76,12 @@ async function getRatesFromDb(): Promise<CommercialRates | null> {
       EUR: Number(eur.rate),
       PLN: pln?.rate ? Number(pln.rate) : 10.6,
       updatedAt,
-      source: (usd.source as any) || "monobank",
+      source:
+        usd.source === "monobank" ||
+        usd.source === "nbu_adjusted" ||
+        usd.source === "fallback"
+          ? usd.source
+          : "monobank",
     };
   } catch {
     return null;
@@ -113,7 +118,7 @@ async function saveRatesToDb(rates: CommercialRates): Promise<void> {
     await supabase
       .from("exchange_rates_cache")
       .upsert(rows, { onConflict: "currency" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (process.env.NODE_ENV !== "test") {
       console.warn("[Currency] Failed to save rates to DB cache:", err);
     }
@@ -288,20 +293,38 @@ export async function getUsdRate(): Promise<number> {
   return getCurrencyRate("USD");
 }
 
+const ISO_4217_CURRENCY_MAP: Readonly<Record<number, string>> = {
+  980: "UAH",
+  840: "USD",
+  978: "EUR",
+  985: "PLN",
+  826: "GBP",
+  203: "CZK",
+  756: "CHF",
+  949: "TRY",
+  124: "CAD",
+  36: "AUD",
+  392: "JPY",
+  752: "SEK",
+  578: "NOK",
+  208: "DKK",
+  348: "HUF",
+  946: "RON",
+  975: "BGN",
+  981: "GEL",
+};
+
 /**
- * Перетворює числовий код валюти ISO 4217 у літерний код
+ * Перетворює числовий код валюти ISO 4217 у літерний код або null, якщо код невідомий.
+ */
+export function isoCodeToCurrencyOrNull(code: number): string | null {
+  if (!Number.isInteger(code) || code <= 0) return null;
+  return ISO_4217_CURRENCY_MAP[code] ?? null;
+}
+
+/**
+ * Перетворює числовий код валюти ISO 4217 у літерний код (із безпечним фолбеком на UAH).
  */
 export function isoCodeToCurrency(code: number): string {
-  switch (code) {
-    case 840:
-      return "USD";
-    case 978:
-      return "EUR";
-    case 985:
-      return "PLN";
-    case 980:
-      return "UAH";
-    default:
-      return "UAH";
-  }
+  return isoCodeToCurrencyOrNull(code) ?? "UAH";
 }

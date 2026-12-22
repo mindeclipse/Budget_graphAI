@@ -39,16 +39,30 @@ export function getKyivDateString(date: Date | string): string {
   }).format(new Date(date));
 }
 
+const CURRENCY_SYMBOLS: Readonly<Record<string, string>> = {
+  UAH: "₴",
+  USD: "$",
+  EUR: "€",
+  PLN: "zł",
+};
+
+function formatCurrencySymbol(currency?: string): string {
+  const code = (currency || "UAH").toUpperCase();
+  return CURRENCY_SYMBOLS[code] || code;
+}
+
 export function formatQuickSummary(
   cleanTitle: string,
   amount: number,
   categoryName: string,
   dailyBudget: DailyBudgetInfo | number | null,
-  roundupAmount?: number | null
+  roundupAmount?: number | null,
+  currency = "UAH"
 ): string {
+  const symbol = formatCurrencySymbol(currency);
   const amountFormatted = `${Number(amount)
     .toLocaleString("uk-UA")
-    .replace(/\u00A0/g, " ")} ₴`;
+    .replace(/\u00A0/g, " ")} ${symbol}`;
   let summary = `${cleanTitle}: ${amountFormatted} (${categoryName})`;
 
   if (roundupAmount && roundupAmount > 0) {
@@ -80,7 +94,7 @@ export function formatQuickSummary(
 }
 
 export async function computeSafeDailyBudget(
-  supabaseAdmin: SupabaseClient | any,
+  supabaseAdmin: Pick<SupabaseClient, "from">,
   now: Date = new Date(),
   customBudgetLimit?: number
 ): Promise<DailyBudgetInfo | null> {
@@ -171,7 +185,7 @@ export async function computeSafeDailyBudget(
     const isRecurringTx = (t: Transaction) =>
       t.source === "recurring" ||
       (t.id != null && paidRecurringTxIds.has(t.id)) ||
-      Boolean((t.metadata as any)?.recurring_id);
+      Boolean(t.metadata?.recurring_id);
 
     const todayStr = getKyivDateString(now);
     let spentBeforeToday = 0;

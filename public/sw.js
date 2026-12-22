@@ -1,13 +1,12 @@
 // Service Worker for BudgetGraph PWA
-const CACHE_VERSION = "v7";
+const CACHE_VERSION = "v8";
 const STATIC_CACHE = `budget-static-${CACHE_VERSION}`;
 const DATA_CACHE = `budget-data-${CACHE_VERSION}`;
 const MAX_STATIC_ENTRIES = 80;
 const MAX_DATA_ENTRIES = 40;
 
-// Базові ресурси App Shell для попереднього кешування
+// Базові статичні ресурси App Shell (без авторизованого HTML "/")
 const APP_SHELL_ASSETS = [
-  "/",
   "/manifest.json",
   "/favicon.ico",
   "/apple-touch-icon.png",
@@ -15,6 +14,51 @@ const APP_SHELL_ASSETS = [
   "/icons/icon-192.svg",
   "/icons/icon-512.png",
 ];
+
+// Кешує виключно НЕавторизований App Shell "/" (credentials: "omit" гарантує initialAuthenticated=false)
+async function cacheUnauthenticatedRootShell() {
+  try {
+    const shellResp = await fetch("/", {
+      credentials: "omit",
+      cache: "no-store",
+    });
+    if (shellResp.ok) {
+      const cache = await caches.open(STATIC_CACHE);
+      await cache.put("/", shellResp);
+    }
+  } catch {
+    // ignore offline shell refresh errors
+  }
+}
+
+async function purgeNavigationFromStaticCache() {
+  try {
+    const cache = await caches.open(STATIC_CACHE);
+    const keys = await cache.keys();
+    await Promise.all(
+      keys
+        .filter((req) => {
+          const pathname = new URL(req.url).pathname;
+          return (
+            req.mode === "navigate" ||
+            pathname === "/" ||
+            (!pathname.startsWith("/_next/static/") &&
+              !pathname.startsWith("/icons/") &&
+              pathname !== "/manifest.json" &&
+              pathname !== "/favicon.ico" &&
+              pathname !== "/apple-touch-icon.png" &&
+              !pathname.endsWith(".svg") &&
+              !pathname.endsWith(".png") &&
+              !pathname.endsWith(".ico") &&
+              !pathname.endsWith(".woff2"))
+          );
+        })
+        .map((req) => cache.delete(req))
+    );
+  } catch {
+    // ignore static nav purge errors
+  }
+}
 
 // Обмеження розміру кешу (FIFO eviction) для запобігання необмеженому росту сховища
 async function trimCache(cacheName, maxEntries) {
@@ -36,9 +80,15 @@ self.addEventListener("install", (event) => {
     caches
       .open(STATIC_CACHE)
       .then((cache) =>
-        cache.addAll(APP_SHELL_ASSETS).catch((err) => {
-          console.warn("[SW] Попереднє кешування деяких ресурсів пропущено:", err);
-        })
+        Promise.all([
+          cache.addAll(APP_SHELL_ASSETS).catch((err) => {
+            console.warn(
+              "[SW] Попереднє кешування деяких ресурсів пропущено:",
+              err
+            );
+          }),
+          cacheUnauthenticatedRootShell(),
+        ])
       )
       .then(() => self.skipWaiting())
   );
@@ -68,9 +118,65 @@ self.addEventListener("activate", (event) => {
 // Повідомлення від клієнта (наприклад очищення чутливого кешу при logout / auto-lock)
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "CLEAR_DATA_CACHE") {
-    event.waitUntil(caches.delete(DATA_CACHE));
+    event.waitUntil(
+      Promise.all([
+        caches.delete(DATA_CACHE),
+        purgeNavigationFromStaticCache().then(() =>
+          cacheUnauthenticatedRootShell()
+        ),
+      ])
+    );
   }
 });
+
+const MAX_SHARED_FILE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_SHARED_RECEIPT_MIMES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+const ALLOWED_SHARED_RECEIPT_EXTS = new Set([
+  ".pdf",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+]);
+
+function isAllowedSharedReceiptFile(candidate) {
+  if (
+    !candidate ||
+    typeof candidate !== "object" ||
+    typeof candidate.size !== "number" ||
+    candidate.size <= 0 ||
+    candidate.size > MAX_SHARED_FILE_BYTES
+  ) {
+    return false;
+  }
+
+  const rawType =
+    typeof candidate.type === "string"
+      ? candidate.type.trim().toLowerCase()
+      : "";
+  const rawName =
+    typeof candidate.name === "string"
+      ? candidate.name.trim().toLowerCase()
+      : "";
+  const dotIdx = rawName.lastIndexOf(".");
+  const ext = dotIdx >= 0 ? rawName.slice(dotIdx) : "";
+
+  // Якщо розширення вказано, воно ОБОВ'ЯЗКОВО має бути з білого списку чеків (блокуємо .csv/.xlsx/.svg/.html)
+  if (ext && !ALLOWED_SHARED_RECEIPT_EXTS.has(ext)) {
+    return false;
+  }
+
+  if (rawType && rawType !== "application/octet-stream") {
+    return ALLOWED_SHARED_RECEIPT_MIMES.has(rawType);
+  }
+
+  return ext !== "" && ALLOWED_SHARED_RECEIPT_EXTS.has(ext);
+}
 
 // Обробка мережевих запитів (Fetch)
 self.addEventListener("fetch", (event) => {
@@ -82,23 +188,38 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Ігноруємо Next.js Dev HMR
-  if (url.pathname.includes("/_next/webpack-hmr")) {
+  // Ігноруємо Next.js Dev HMR (Webpack та Turbopack)
+  if (
+    url.pathname.includes("/_next/webpack-hmr") ||
+    url.pathname.startsWith("/_next/hmr")
+  ) {
     return;
   }
 
-  // Перехоплення Web Share Target API (Імпорт квитанцій та чеків в 1 клік)
+  // Перехоплення Web Share Target API (Безпечне збереження лише квитанцій/чеків для підтвердження користувачем)
   if (request.method === "POST" && url.pathname === "/share-target") {
     event.respondWith(
       (async () => {
         try {
           const formData = await request.formData();
-          const file = formData.get("file");
-          const title = formData.get("title");
-          const text = formData.get("text");
-          const sharedUrl = formData.get("url");
+          const rawFile = formData.get("file");
+          const validFile = isAllowedSharedReceiptFile(rawFile)
+            ? rawFile
+            : null;
+          const safeTitle =
+            typeof formData.get("title") === "string"
+              ? String(formData.get("title")).slice(0, 500)
+              : "";
+          const safeText =
+            typeof formData.get("text") === "string"
+              ? String(formData.get("text")).slice(0, 1000)
+              : "";
+          const safeUrl =
+            typeof formData.get("url") === "string"
+              ? String(formData.get("url")).slice(0, 500)
+              : "";
 
-          if (file || text) {
+          if (validFile || safeText) {
             await new Promise((resolve, reject) => {
               const openReq = indexedDB.open("budget_share_target_db", 1);
               openReq.onupgradeneeded = () => {
@@ -115,12 +236,16 @@ self.addEventListener("fetch", (event) => {
                 const tx = db.transaction(["shared_items"], "readwrite");
                 const store = tx.objectStore("shared_items");
                 store.add({
-                  blob: file || null,
-                  fileName: file ? file.name : "shared-receipt.pdf",
-                  fileType: file ? file.type : "application/pdf",
-                  title: typeof title === "string" ? title : "",
-                  text: typeof text === "string" ? text : "",
-                  url: typeof sharedUrl === "string" ? sharedUrl : "",
+                  blob: validFile,
+                  fileName: validFile
+                    ? validFile.name || "shared-receipt.pdf"
+                    : "shared-receipt.pdf",
+                  fileType: validFile
+                    ? validFile.type || "application/pdf"
+                    : "application/pdf",
+                  title: safeTitle,
+                  text: safeText,
+                  url: safeUrl,
                   timestamp: Date.now(),
                 });
                 tx.oncomplete = () => {
@@ -169,23 +294,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 1. Навігаційні запити (HTML): Network-First з fallback на App Shell
+  // 1. Навігаційні запити (HTML): Network-First БЕЗ запису авторизованого SSR HTML у кеш
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response.ok) {
-            const clone = response.clone();
-            caches
-              .open(STATIC_CACHE)
-              .then((cache) => cache.put(request, clone));
+            // Оновлюємо офлайн App Shell окремим неавторизованим запитом (initialAuthenticated=false)
+            event.waitUntil(cacheUnauthenticatedRootShell());
           }
           return response;
         })
         .catch(async () => {
-          const cachedResponse = await caches.match(request);
-          if (cachedResponse) return cachedResponse;
-
           const rootCache = await caches.match("/");
           if (rootCache) return rootCache;
 
