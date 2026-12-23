@@ -9,7 +9,7 @@ export { sanitizeFormulaInjection };
  * - Рядкові дати: DD.MM.YYYY, DD.MM.YY, YYYY-MM-DD, M/D/YY, текстові місяці українською
  * Встановлює 12:00:00 UTC для уникнення зсувів часових поясів через північ
  */
-export function parseInzhurDate(rawVal: any): string {
+export function parseInzhurDate(rawVal: unknown): string {
   if (!rawVal) return new Date().toISOString();
 
   if (rawVal instanceof Date) {
@@ -111,7 +111,7 @@ export function parseInzhurDate(rawVal: any): string {
  * - Європейський формат з крапкою як роздільником тисяч: "9.956,76₴" -> 9956.76
  * - Формат США з комою як роздільником тисяч: "9,956.76" -> 9956.76
  */
-export function parseInzhurAmount(val: any): number {
+export function parseInzhurAmount(val: unknown): number {
   if (val == null) return 0;
   if (typeof val === "number") return isNaN(val) ? 0 : Math.abs(val);
 

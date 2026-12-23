@@ -1,18 +1,19 @@
 "use client";
 
+interface TooltipPointPayload {
+  dateLabel?: string;
+  dropToday?: number;
+}
+
 interface TooltipPayloadItem {
-  dataKey?: string | number;
-  value?: any;
-  payload?: {
-    dateLabel?: string;
-    dropToday?: number;
-    [key: string]: any;
-  };
+  dataKey?: unknown;
+  value?: unknown;
+  payload?: TooltipPointPayload | unknown;
 }
 
 export interface BurnRateTooltipProps {
   active?: boolean;
-  payload?: TooltipPayloadItem[];
+  payload?: readonly TooltipPayloadItem[];
   label?: string | number;
 }
 
@@ -25,9 +26,16 @@ export function BurnRateTooltip({
 
   const actualPoint = payload.find((p) => p.dataKey === "actual");
   const idealPoint = payload.find((p) => p.dataKey === "ideal");
-  const drop = idealPoint?.payload?.dropToday || 0;
-  const dateLabel =
-    actualPoint?.payload?.dateLabel || idealPoint?.payload?.dateLabel;
+  const actualData =
+    actualPoint?.payload && typeof actualPoint.payload === "object"
+      ? (actualPoint.payload as TooltipPointPayload)
+      : undefined;
+  const idealData =
+    idealPoint?.payload && typeof idealPoint.payload === "object"
+      ? (idealPoint.payload as TooltipPointPayload)
+      : undefined;
+  const drop = idealData?.dropToday || 0;
+  const dateLabel = actualData?.dateLabel || idealData?.dateLabel;
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-950/95 p-2.5 shadow-2xl backdrop-blur-md">

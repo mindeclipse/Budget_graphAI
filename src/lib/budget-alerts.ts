@@ -117,14 +117,15 @@ export async function checkDailyBudgetThreshold(
   customBudgetLimit?: number,
   testNow: Date = new Date(),
   precomputedDailyBudget?: DailyBudgetInfo | null,
-  supabaseInstance?: any
+  supabaseInstance?:
+    Pick<SupabaseClient, "from"> | { from: (table: string) => unknown }
 ): Promise<{
   alerted: boolean;
   alertType?: "daily_warning" | "daily_exceeded";
   totalSpentToday?: number;
   safeDailySpend?: number;
   reason?: string;
-  error?: any;
+  error?: unknown;
 }> {
   try {
     const now = testNow;
@@ -134,7 +135,7 @@ export async function checkDailyBudgetThreshold(
       precomputedDailyBudget !== undefined
         ? precomputedDailyBudget
         : await computeSafeDailyBudget(
-            supabaseInstance || getSupabaseAdmin(),
+            (supabaseInstance || getSupabaseAdmin()) as SupabaseClient,
             now,
             customBudgetLimit
           );
@@ -171,7 +172,7 @@ export async function checkDailyBudgetThreshold(
       };
     }
 
-    const supabase = supabaseInstance || getSupabaseAdmin();
+    const supabase = (supabaseInstance || getSupabaseAdmin()) as SupabaseClient;
 
     // Перевірка дедуплікації в базі даних (уникаємо спаму в Telegram)
     const { data: existingAlerts, error: alertFetchErr } = await supabase
@@ -183,7 +184,9 @@ export async function checkDailyBudgetThreshold(
       console.error("[BudgetAlert] Error fetching alerts:", alertFetchErr);
     }
 
-    const recordedTypes = (existingAlerts || []).map((a: any) => a.alert_type);
+    const recordedTypes = (
+      (existingAlerts || []) as Array<{ alert_type: string }>
+    ).map((a) => a.alert_type);
 
     if (targetAlertType === "daily_exceeded") {
       if (recordedTypes.includes("daily_exceeded")) {
@@ -239,7 +242,7 @@ export async function checkDailyBudgetThreshold(
       totalSpentToday,
       safeDailySpend,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[BudgetAlert] Unexpected error:", err);
     return { alerted: false, error: err };
   }

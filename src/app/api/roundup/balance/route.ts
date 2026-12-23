@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
-import { timingSafeEqual, escapeLikePattern } from "@/lib/security";
+import { isApiKeyOrSessionAuthorized } from "@/lib/api-auth";
+import { escapeLikePattern } from "@/lib/security";
 import {
   calculateBalanceRounddown,
   creditSavingsGoal,
@@ -12,25 +11,6 @@ import {
   ROUNDUP_BALANCE_MERCHANT_PREFIX,
 } from "@/lib/roundup-utils";
 import { z } from "zod";
-
-async function isAuthorized(req: NextRequest): Promise<boolean> {
-  // 1. Bearer Token (Shortcuts / Cron)
-  const authHeader = req.headers.get("authorization");
-  const secretKey = process.env.APP_API_SECRET;
-  if (
-    secretKey &&
-    authHeader &&
-    timingSafeEqual(authHeader, `Bearer ${secretKey}`)
-  ) {
-    return true;
-  }
-
-  // 2. Cookie Session (Web UI)
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
 
 const balanceRoundupSchema = z.object({
   cardBalance: z
@@ -44,7 +24,7 @@ const balanceRoundupSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    if (!(await isAuthorized(req))) {
+    if (!(await isApiKeyOrSessionAuthorized(req))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -76,7 +56,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    if (!(await isAuthorized(req))) {
+    if (!(await isApiKeyOrSessionAuthorized(req))) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

@@ -13,7 +13,11 @@ export interface SavingsGoalFormModalProps {
   onClose: () => void;
   onRefresh: () => void | Promise<void>;
   onUpsertOptimistic?: (
-    goal: Partial<SavingsGoal> & { name: string; current_amount: number }
+    goal: Partial<SavingsGoal> & {
+      name: string;
+      current_amount: number;
+      currency: string;
+    }
   ) => void;
 }
 

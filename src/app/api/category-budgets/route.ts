@@ -25,7 +25,7 @@ export async function GET() {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API category-budgets GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, budget: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API category-budgets POST error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -103,7 +103,7 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API category-budgets DELETE error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },

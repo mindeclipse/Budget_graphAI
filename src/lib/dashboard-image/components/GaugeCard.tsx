@@ -1,5 +1,5 @@
 import React from "react";
-import { WeightedPacingResult } from "@/lib/weighted-pacing";
+import { WeightedPacingResult } from "@/lib/pacing";
 import { StatusTheme } from "../types";
 
 interface GaugeCardProps {

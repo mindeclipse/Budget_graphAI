@@ -1,3 +1,4 @@
+import { TransactionMetadata } from "@/types/finance";
 import { escapeHtml } from "@/lib/security";
 import {
   TelegramReplyMarkup,
@@ -8,7 +9,7 @@ import {
   WeightedPacingResult,
   PurchaseSimulationResult,
   isWeekendOrLeisureDay,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 import { getKyivDayOfWeek } from "@/lib/behavioral-metrics";
 import { getCategoryEmoji } from "./emojis";
 import { formatKyivDateTime } from "./date";
@@ -17,9 +18,18 @@ import { formatKyivDateTime } from "./date";
  * Форматує підтвердження створеної транзакції
  */
 export function formatTransactionConfirmation(params: {
-  transaction: any;
+  transaction: {
+    id?: number;
+    amount: number | string;
+    merchant_raw: string;
+    category_name: string;
+    type?: string;
+    created_at: string;
+    tags?: string[] | null;
+    metadata?: TransactionMetadata | null;
+  };
   dailyBudget?: DailyBudgetInfo | null;
-  roundupResult?: any;
+  roundupResult?: { roundupAmount?: number } | null;
   itemsCount?: number;
 }): { text: string; replyMarkup: TelegramReplyMarkup } {
   const { transaction, dailyBudget, roundupResult, itemsCount } = params;

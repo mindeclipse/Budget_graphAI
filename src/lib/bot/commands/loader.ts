@@ -1,10 +1,10 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import {
   calculateWeightedCalendarPacing,
   WeightedPacingResult,
   getEffectiveTransactionExpense,
-  loadPastAmortizationObligations,
   UpcomingObligation,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 import {
   getCycleDateRange,
   FALLBACK_BUDGET_LIMIT,
@@ -29,10 +29,12 @@ export interface CycleContext {
  * Завантажує повний контекст поточного бюджетного циклу, транзакцій та зобов'язань
  */
 export async function loadCycleContext(
-  supabaseAdmin: any,
+  supabaseAdmin:
+    Pick<SupabaseClient, "from"> | { from: (table: string) => unknown },
   now: Date = new Date()
 ): Promise<CycleContext> {
-  const { data: activeCycle } = await supabaseAdmin
+  const client = supabaseAdmin as SupabaseClient;
+  const { data: activeCycle } = await client
     .from("budget_cycles")
     .select("id, name, budget_limit, start_date, end_date, is_active")
     .eq("is_active", true)
@@ -43,7 +45,7 @@ export async function loadCycleContext(
   const cycleConfig =
     activeCycle ||
     (
-      await supabaseAdmin
+      await client
         .from("budget_cycles")
         .select("id, name, budget_limit, start_date, end_date, is_active")
         .order("created_at", { ascending: false })
@@ -60,7 +62,7 @@ export async function loadCycleContext(
 
   const [{ data: txs }, { data: recurring }, usdRate] = await Promise.all([
     applyCreatedAtOrderAndLimit(
-      supabaseAdmin
+      client
         .from("transactions")
         .select(
           "id, amount, currency, merchant_raw, category_name, source, type, created_at, exclude_from_budget, metadata, deleted_at"
@@ -70,7 +72,7 @@ export async function loadCycleContext(
         .lte("created_at", endDate.toISOString()),
       1000
     ),
-    supabaseAdmin
+    client
       .from("recurring_templates")
       .select(
         "id, title, amount, currency, day_of_month, is_active, category_name"
@@ -105,16 +107,6 @@ export async function loadCycleContext(
     })
   );
 
-  // Завантажуємо активні амортизовані витрати з попередніх місяців
-  const pastObligations = await loadPastAmortizationObligations(
-    supabaseAdmin,
-    startDate,
-    now
-  );
-  if (pastObligations.length > 0) {
-    upcomingObligations.push(...pastObligations);
-  }
-
   const currentExpenseTotal = cycleTransactions
     .filter((t) => !t.exclude_from_budget && t.type === "expense")
     .reduce((sum, t) => sum + getEffectiveTransactionExpense(t), 0);
@@ -134,7 +126,8 @@ export async function loadCycleContext(
  * Допоміжна функція завантаження та розрахунку темпу поточного бюджетного циклу
  */
 export async function loadCyclePacing(
-  supabaseAdmin: any,
+  supabaseAdmin:
+    Pick<SupabaseClient, "from"> | { from: (table: string) => unknown },
   now: Date = new Date()
 ): Promise<{
   pacing: WeightedPacingResult;

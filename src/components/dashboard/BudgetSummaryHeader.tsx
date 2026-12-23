@@ -57,10 +57,11 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
             "Перевірте налаштування TELEGRAM_BOT_TOKEN та TELEGRAM_CHAT_ID",
         });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error("Не вдалося надіслати дайджест", {
         id: toastId,
-        description: err.message || "Помилка зв'язку із сервером",
+        description:
+          err instanceof Error ? err.message : "Помилка зв'язку із сервером",
       });
     } finally {
       setIsSendingDigest(false);
@@ -84,11 +85,11 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
         id: toastId,
         description: data.fileName,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       triggerHaptic("error");
       toast.error("Помилка відправки в Telegram", {
         id: toastId,
-        description: err.message,
+        description: err instanceof Error ? err.message : undefined,
       });
     } finally {
       setIsSendingBackupTelegram(false);
@@ -114,10 +115,10 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
         description:
           "JSON включає всі таблиці БД; бінарні файли чеків у Supabase Storage зберігаються окремо.",
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error("Не вдалося завантажити бекап", {
         id: toastId,
-        description: err.message,
+        description: err instanceof Error ? err.message : undefined,
       });
     }
   };
@@ -164,10 +165,10 @@ export const BudgetSummaryHeader = memo(function BudgetSummaryHeader({
       if (onRestoreSuccess) {
         await onRestoreSuccess();
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error("Помилка відновлення даних", {
         id: toastId,
-        description: err.message,
+        description: err instanceof Error ? err.message : undefined,
       });
     } finally {
       setIsRestoring(false);

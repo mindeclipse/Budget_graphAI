@@ -35,7 +35,7 @@ export function calibrateHabitsFromBaseline(
     if (isEmergency) {
       return false;
     }
-    const rawDate = t.created_at || (t as any).date;
+    const rawDate = t.created_at || (t as Transaction & { date?: string }).date;
     if (!rawDate) return false;
     const tMs = new Date(rawDate).getTime();
     if (isNaN(tMs)) return false;
@@ -50,7 +50,8 @@ export function calibrateHabitsFromBaseline(
   let totalCalibratedSpend = 0;
 
   for (const tx of validTx) {
-    const rawDate = tx.created_at || (tx as any).date;
+    const rawDate =
+      tx.created_at || (tx as Transaction & { date?: string }).date || "";
     const kyivDay = getKyivDateString(rawDate);
     const dayOfWeek = getKyivDayOfWeek(rawDate);
     const dateMs = new Date(rawDate).getTime();

@@ -4,6 +4,7 @@ import {
   loadFinancialAssistantContext,
   generateFinancialAssistantResponse,
   formatTelegramAiHtml,
+  FinancialAssistantContext,
 } from "@/lib/financial-ai-assistant";
 
 // Mock @/lib/gemini
@@ -14,7 +15,7 @@ vi.mock("@/lib/gemini", async (importOriginal) => {
     ...actual,
     getGeminiClient: () => ({
       models: {
-        generateContent: (...args: any[]) => mockGenerateContent(...args),
+        generateContent: (...args: unknown[]) => mockGenerateContent(...args),
       },
     }),
   };
@@ -252,7 +253,7 @@ describe("Financial AI Assistant (Step 3)", () => {
         text: "Загалом на транспорт та таксі пішло <b>240 ₴</b> (1 поїздка на Uklon).",
       });
 
-      const fakeContext: any = {
+      const fakeContext = {
         cycle: {
           name: "Поточний",
           startDate: "2026-09-01",
@@ -309,7 +310,7 @@ describe("Financial AI Assistant (Step 3)", () => {
 
       const result = await generateFinancialAssistantResponse(
         "Скільки я витратив на таксі?",
-        fakeContext
+        fakeContext as unknown as FinancialAssistantContext
       );
 
       expect(mockGenerateContent).toHaveBeenCalled();
@@ -326,7 +327,7 @@ describe("Financial AI Assistant (Step 3)", () => {
           text: "Ви витратили **1 200 ₴** на кафе.",
         });
 
-      const fakeContext: any = {
+      const fakeContext = {
         cycle: {
           startDate: "2026-09-01",
           endDate: "2026-09-30",
@@ -363,7 +364,7 @@ describe("Financial AI Assistant (Step 3)", () => {
 
       const result = await generateFinancialAssistantResponse(
         "Скільки на кафе?",
-        fakeContext
+        fakeContext as unknown as FinancialAssistantContext
       );
 
       expect(mockGenerateContent).toHaveBeenCalledTimes(3);
@@ -373,7 +374,7 @@ describe("Financial AI Assistant (Step 3)", () => {
     it("returns polite fallback message if all models fail", async () => {
       mockGenerateContent.mockRejectedValue(new Error("All models down"));
 
-      const fakeContext: any = {
+      const fakeContext = {
         cycle: {
           startDate: "2026-09-01",
           endDate: "2026-09-30",
@@ -410,7 +411,7 @@ describe("Financial AI Assistant (Step 3)", () => {
 
       const result = await generateFinancialAssistantResponse(
         "Яка ситуація?",
-        fakeContext
+        fakeContext as unknown as FinancialAssistantContext
       );
 
       expect(result.replyHtml).toContain(

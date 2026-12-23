@@ -11,7 +11,7 @@
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_RLS_+_Storage-21262d?style=for-the-badge&logo=supabase&logoColor=3ecf8e&labelColor=161b22)](https://supabase.com/)
 [![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.6_%7C_4_Hydrogen_%7C_3.8_%7C_3.5_Lite-21262d?style=for-the-badge&logo=googlegemini&logoColor=a855f7&labelColor=161b22)](https://ai.google.dev/)
 [![WebAuthn](https://img.shields.io/badge/WebAuthn-FIDO2_%7C_Passkeys-21262d?style=for-the-badge&logo=fido&logoColor=60a5fa&labelColor=161b22)](https://fidoalliance.org/)
-[![Vitest](<https://img.shields.io/badge/Vitest-568_Passed_(61_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
+[![Vitest](<https://img.shields.io/badge/Vitest-637_Passed_(67_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
 [![Playwright](<https://img.shields.io/badge/Playwright-42_E2E_Passed_(Desktop_+_Mobile)-21262d?style=for-the-badge&logo=playwright&logoColor=2ead33&labelColor=161b22>)](https://playwright.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Offline--First-21262d?style=for-the-badge&logo=pwa&logoColor=fbbf24&labelColor=161b22)](https://web.dev/progressive-web-apps/)
 
@@ -306,21 +306,21 @@ flowchart LR
 
 ## 🛠️ Technology Stack & Engineering Rationale
 
-| Component                   | Technology                     | Version         | Engineering Rationale                                                                                    |
-| :-------------------------- | :----------------------------- | :-------------- | :------------------------------------------------------------------------------------------------------- |
-| **Framework**               | **Next.js (App Router)**       | `16.5.1`        | Server Actions, Route Handlers, Turbopack build pipeline, zero Express overhead.                         |
-| **UI Library**              | **React**                      | `19.2.8`        | Latest React engine with native concurrent features and high-efficiency rendering.                       |
-| **Language**                | **TypeScript**                 | `5.9.3`         | Strict mode (`strict: true`), zero untyped `any`, end-to-end type safety from schema to UI.              |
-| **Styling**                 | **Tailwind CSS**               | `v4.0`          | High-performance Rust-based engine, zero runtime CSS footprint, and clean design tokens.                 |
-| **Database**                | **Supabase (PostgreSQL)**      | `Latest`        | Row Level Security (RLS), soft-delete triggers, and composite B-Tree indexes for fast queries.           |
-| **Artificial Intelligence** | **Google GenAI SDK**           | `@google/genai` | Native integration with Gemini 3.6 / 4 Hydrogen / 3.8 / 3.5 Lite cascade, structured outputs.            |
-| **Biometrics**              | **SimpleWebAuthn**             | `v14.0`         | Comprehensive FIDO2/WebAuthn Level 3 implementation for passwordless biometric login.                    |
-| **Server State**            | **TanStack React Query**       | `v5.102`        | Optimistic UI updates, `networkMode: "always"` offline mutations, smart cache invalidation.              |
-| **Data Visualization**      | **Recharts**                   | `v3.10`         | Declarative financial charts with smooth animations and responsive interactive tooltips.                 |
-| **Spreadsheet Parsing**     | **SheetJS (`xlsx`)**           | `v0.20.3`       | High-speed client/server parsing of complex banking statements and broker spreadsheets.                  |
-| **Unit & Integration**      | **Vitest**                     | `v5.1.2`        | Ultra-fast ESM test runner with native TypeScript support. **568 tests (61 suites) pass in ~8s**.        |
-| **Browser E2E Testing**     | **Playwright**                 | `v1.66`         | Real Chromium verification on Desktop (`1440×900`) & Mobile PWA (`390×844` touch). **42 tests in ~12s**. |
-| **Code Formatting**         | **Prettier + Tailwind Plugin** | `v3.9`          | Automated code alignment and utility class sorting enforced via pre-push Git hooks.                      |
+| Component                   | Technology                     | Version         | Engineering Rationale                                                                                       |
+| :-------------------------- | :----------------------------- | :-------------- | :---------------------------------------------------------------------------------------------------------- |
+| **Framework**               | **Next.js (App Router)**       | `16.5.1`        | Server Actions, Route Handlers, Turbopack build pipeline, zero Express overhead.                            |
+| **UI Library**              | **React**                      | `19.2.8`        | Latest React engine with native concurrent features and high-efficiency rendering.                          |
+| **Language**                | **TypeScript**                 | `5.9.3`         | Strict mode (`strict: true`), zero untyped `any`, end-to-end type safety from schema to UI.                 |
+| **Styling**                 | **Tailwind CSS**               | `v4.0`          | High-performance Rust-based engine, zero runtime CSS footprint, and clean design tokens.                    |
+| **Database**                | **Supabase (PostgreSQL)**      | `Latest`        | Row Level Security (RLS), soft-delete triggers, and composite B-Tree indexes for fast queries.              |
+| **Artificial Intelligence** | **Google GenAI SDK**           | `@google/genai` | Native integration with Gemini 3.6 / 4 Hydrogen / 3.8 / 3.5 Lite cascade, structured outputs.               |
+| **Biometrics**              | **SimpleWebAuthn**             | `v14.0`         | Comprehensive FIDO2/WebAuthn Level 3 implementation for passwordless biometric login.                       |
+| **Server State**            | **TanStack React Query**       | `v5.102`        | Optimistic UI updates, `networkMode: "always"` offline mutations, smart cache invalidation.                 |
+| **Data Visualization**      | **Recharts**                   | `v3.10`         | Declarative financial charts with smooth animations and responsive interactive tooltips.                    |
+| **Spreadsheet Parsing**     | **SheetJS (`xlsx`)**           | `v0.20.3`       | High-speed client/server parsing of complex banking statements and broker spreadsheets.                     |
+| **Unit & Integration**      | **Vitest**                     | `v5.1.2`        | Ultra-fast ESM test runner with native TypeScript support. **637 tests (67 suites) pass in ~12s**.          |
+| **Browser E2E Testing**     | **Playwright**                 | `v1.66`         | Real Chromium verification on Desktop (`1440×900`) & Mobile PWA (`390×844` touch). **42 tests in ~12s**.    |
+| **Code Formatting**         | **Prettier + Tailwind Plugin** | `v3.9`          | Automated code alignment and utility class sorting enforced via GitHub Actions CI (`npm run format:check`). |
 
 ---
 
@@ -416,7 +416,7 @@ budget-pwa/
 │   ├── proxy.ts                  # Reverse-proxy boundary and security headers
 │   └── types/                    # Domain TypeScript types (Finance, AI, DB, Auth)
 └── supabase/
-    └── migrations/               # 16 production SQL migrations (RLS, indexes, soft-delete, revoked_sessions, net_worth_snapshots, ai_memories, ai_digest_history)
+    └── migrations/               # 18 production SQL migrations (RLS, indexes, soft-delete, revoked_sessions, net_worth_snapshots, ai_memories, ai_digest_history, atomic RPC)
 ```
 
 ---
@@ -441,10 +441,10 @@ budget-pwa/
 
 ## 🧪 Testing & Quality Assurance
 
-BudgetGraph OS enforces a **two-layer automated testing pyramid** combining fast server/math unit & integration tests (**568 Vitest tests across 61 suites**) with full-browser end-to-end verification (**42 Playwright E2E tests across Desktop Chromium & Mobile PWA**):
+BudgetGraph OS enforces a **two-layer automated testing pyramid** combining fast server/math unit & integration tests (**637 Vitest tests across 67 suites**) with full-browser end-to-end verification (**42 Playwright E2E tests across Desktop Chromium & Mobile PWA**):
 
 ```bash
-# Run unit & integration test suite (568 tests / 61 suites)
+# Run unit & integration test suite (637 tests / 67 suites)
 npm test
 
 # Run full browser E2E suite (42 tests: Desktop 1440×900 + Mobile PWA 390×844)
@@ -453,7 +453,7 @@ npm run test:e2e
 # Open interactive Playwright UI Runner for step-by-step trace debugging
 npm run test:e2e:ui
 
-# Verify strict ESLint (including React Compiler rules) & TypeScript typing (0 errors)
+# Verify strict ESLint (--max-warnings=0, React Compiler rules) & TypeScript typing (0 errors)
 npm run lint
 npx tsc --noEmit
 
@@ -464,7 +464,7 @@ npm run format:check
 npm run build
 ```
 
-### 1. Unit & Integration Test Suites (Vitest — 61 Suites / 568 Tests)
+### 1. Unit & Integration Test Suites (Vitest — 67 Suites / 637 Tests)
 
 - **Cryptography & Security:** Validates PBKDF2 offline PIN hashing, brute-force lockout thresholds, WebAuthn assertion verification, HMAC session security, and persistent session revocation (`offline-pin-security.test.ts`, `webauthn-speed-security.test.ts`).
 - **Financial Calculus:** Weighted Burn Rate modeling, Personal CPI inflation indexing, dynamic cycle end-date calculations, penny-accurate transaction splits, and round-up savings rules (`burn-rate-cycle.test.ts`, `weighted-pacing.test.ts`, `personal-cpi.test.ts`, `cycle-utils.test.ts`, `split-cascade-rollback.test.ts`).
@@ -506,8 +506,8 @@ Every E2E spec executes in real Chromium against a production Next.js build (`ne
 
 GitHub Actions runs four gated stages on every push and pull request to `main`:
 
-1. **`code-quality`** — `npm audit --audit-level=high`, Prettier format check, ESLint (strict React Compiler rules), TypeScript `tsc --noEmit`.
-2. **`test`** — Full Vitest unit & integration suite (568 tests).
+1. **`code-quality`** — `npm audit --audit-level=high`, Prettier format check, ESLint (`--max-warnings=0`, React Compiler rules), TypeScript `tsc --noEmit`.
+2. **`test`** — Full Vitest unit & integration suite (637 tests across 67 suites).
 3. **`build`** — Production Next.js Turbopack build verification.
 4. **`e2e`** — Installs Playwright Chromium, builds with `E2E_TEST_ENV`, and executes all 42 Desktop + Mobile E2E tests (uploading HTML report artifacts on failure).
 
@@ -515,32 +515,33 @@ GitHub Actions runs four gated stages on every push and pull request to `main`:
 
 ## 📡 Key API Endpoints
 
-| Route                             |               Method                | Purpose                                          | Security & Architecture                            |
-| :-------------------------------- | :---------------------------------: | :----------------------------------------------- | :------------------------------------------------- |
-| `/api/auth`                       |               `POST`                | Authenticate using PIN code                      | Constant-time comparison, Rate limited             |
-| `/api/auth/webauthn/login`        |           `GET` / `POST`            | WebAuthn challenge generation & verification     | Single-use DB anti-replay challenge, Counter check |
-| `/api/auth/webauthn/register`     |           `GET` / `POST`            | Register a new FIDO2 biometric device            | Session required, WebAuthn registration verify     |
-| `/api/classify`                   |               `POST`                | Sub-second categorizer for Apple Shortcuts       | Bearer secret, AI Rate limiter, Gemini fallback    |
-| `/api/ai/analyze`                 |               `POST`                | Comprehensive cycle & wealth financial audit     | Session token, Unified Context, Cooldown cascade   |
-| `/api/ai/chat`                    |               `POST`                | Conversational financial copilot session         | Session token, Unified Brain + 8 Function Tools    |
-| `/api/ai/memories`                | `GET` / `POST` / `PATCH` / `DELETE` | Persistent AI memory & personal financial rules  | Session required, Zod validation, `no-store`, RLS  |
-| `/api/transactions`               |           `GET` / `POST`            | Ingest and retrieve financial records            | Zod validation, Optimistic cache sync              |
-| `/api/transactions/split`         |               `POST`                | Split a transaction across multiple categories   | Penny balance exact match verification (0.01 ₴)    |
-| `/api/transactions/restore`       |               `POST`                | Restore a transaction from the soft-delete trash | 10-day safety retention window                     |
-| `/api/transactions/import-csv`    |               `POST`                | Ingest and parse bank statements                 | Memory stream, CSV injection sanitizer             |
-| `/api/transactions/import-inzhur` |               `POST`                | Ingest Inzhur REIT investment reports            | Reconciliation engine, Deduplication               |
-| `/api/calendar/events`            | `GET` / `POST` / `PATCH` / `DELETE` | Cross-domain calendar events aggregation & CRUD  | Session required, Zod schema validation, RLS       |
-| `/api/cron/calendar-alerts`       |                `GET`                | Morning Telegram radar for upcoming maturities   | Vercel Cron Secret, Proactive cadence engine       |
-| `/api/webhooks/monobank`          |               `POST`                | Official Monobank webhook integration            | Signature verification, Auto-classification        |
-| `/api/webhooks/telegram`          |               `POST`                | Full-duplex Telegram bot interaction             | Secret token header guard, Canvas generator        |
-| `/api/recurring/radar`            |                `GET`                | Automated subscription leak detection            | Transaction signature pattern engine               |
-| `/api/cron/pacing-alerts`         |                `GET`                | Friday weekend radar & Monday reset alerts       | Vercel Cron Secret, Proactive alert engine         |
-| `/api/cron/digest`                |                `GET`                | Daily evening summary dispatch to Telegram       | Vercel Cron Secret, Canvas graph dispatch          |
-| `/api/wishlist`                   | `GET` / `POST` / `PATCH` / `DELETE` | Cooling-off impulse defense & price tracking     | Session required, Zod schema validation, RLS       |
-| `/api/cost-per-use`               |           `GET` / `POST`            | Cost-Per-Use asset amortization & usage logging  | Session required, Zod schema validation, RLS       |
-| `/api/widget/summary`             |                `GET`                | Glanceable data for native iOS Scriptable widget | Bearer secret or session token, In-memory cache    |
-| `/api/backup`                     |           `GET` / `POST`            | Full-system JSON state export & batch restore    | Session required, Chunked batches (250 items)      |
-| `/api/backup/telegram`            |                `GET`                | Automated backup JSON dispatch to Telegram       | Cron secret or session, Telegram Document API      |
+| Route                             |               Method                | Purpose                                          | Security & Architecture                             |
+| :-------------------------------- | :---------------------------------: | :----------------------------------------------- | :-------------------------------------------------- |
+| `/api/auth`                       |               `POST`                | Authenticate using PIN code                      | Constant-time comparison, Rate limited              |
+| `/api/auth/webauthn/login`        |           `GET` / `POST`            | WebAuthn challenge generation & verification     | Single-use DB anti-replay challenge, Counter check  |
+| `/api/auth/webauthn/register`     |           `GET` / `POST`            | Register a new FIDO2 biometric device            | Session required, WebAuthn registration verify      |
+| `/api/classify`                   |               `POST`                | Sub-second categorizer for Apple Shortcuts       | Bearer secret, AI Rate limiter, Gemini fallback     |
+| `/api/ai/analyze`                 |               `POST`                | Comprehensive cycle & wealth financial audit     | Session token, Unified Context, Cooldown cascade    |
+| `/api/ai/chat`                    |               `POST`                | Conversational financial copilot session         | Session token, Unified Brain + 8 Function Tools     |
+| `/api/ai/memories`                | `GET` / `POST` / `PATCH` / `DELETE` | Persistent AI memory & personal financial rules  | Session required, Zod validation, `no-store`, RLS   |
+| `/api/transactions`               |           `GET` / `POST`            | Ingest and retrieve financial records            | Zod validation, Optimistic cache sync               |
+| `/api/transactions/split`         |               `POST`                | Split a transaction across multiple categories   | Penny balance exact match verification (0.01 ₴)     |
+| `/api/transactions/restore`       |               `POST`                | Restore a transaction from the soft-delete trash | 10-day safety retention window                      |
+| `/api/transactions/import-csv`    |               `POST`                | Ingest and parse bank statements                 | Memory stream, CSV injection sanitizer              |
+| `/api/transactions/import-inzhur` |               `POST`                | Ingest Inzhur REIT investment reports            | Reconciliation engine, Deduplication                |
+| `/api/calendar/events`            | `GET` / `POST` / `PATCH` / `DELETE` | Cross-domain calendar events aggregation & CRUD  | Session required, Zod schema validation, RLS        |
+| `/api/cron/calendar-alerts`       |                `GET`                | Morning Telegram radar for upcoming maturities   | Vercel Cron Secret, Proactive cadence engine        |
+| `/api/webhooks/monobank`          |               `POST`                | Official Monobank webhook integration            | Signature verification, Auto-classification         |
+| `/api/webhooks/telegram`          |               `POST`                | Full-duplex Telegram bot interaction             | Secret token header guard, Canvas generator         |
+| `/api/recurring/radar`            |                `GET`                | Automated subscription leak detection            | Transaction signature pattern engine                |
+| `/api/cron/recurring`             |                `GET`                | Recurring billing execution & 10-day trash purge | Vercel Cron Secret (`Bearer`), Idempotent per-cycle |
+| `/api/cron/pacing-alerts`         |           `GET` / `POST`            | Friday weekend radar & Monday reset alerts       | Cron secret or session, Proactive alert engine      |
+| `/api/cron/digest`                |                `GET`                | Sunday weekly digest & end-of-cycle summary      | Cron secret or session, Canvas graph dispatch       |
+| `/api/wishlist`                   | `GET` / `POST` / `PATCH` / `DELETE` | Cooling-off impulse defense & price tracking     | Session required, Zod schema validation, RLS        |
+| `/api/cost-per-use`               | `GET` / `POST` / `PATCH` / `DELETE` | Cost-Per-Use asset amortization & usage logging  | Session required, Zod schema validation, RLS        |
+| `/api/widget/summary`             |                `GET`                | Glanceable data for native iOS Scriptable widget | Bearer secret or session token, In-memory cache     |
+| `/api/backup`                     |           `GET` / `POST`            | Full-system JSON state export & batch restore    | Session required, Chunked batches (250 items)       |
+| `/api/backup/telegram`            |               `POST`                | Automated backup JSON dispatch to Telegram       | Cron secret or session, 30s cooldown, Document API  |
 
 ---
 
@@ -619,7 +620,7 @@ CRON_SECRET=your-cron-secret-key
 
 #### 2. Database Setup
 
-Apply the 16 SQL migration scripts located in `supabase/migrations/` in chronological order using the Supabase SQL Editor to set up schemas, RLS policies, `revoked_sessions`, `webauthn_challenges`, `net_worth_snapshots`, `ai_memories`, `ai_digest_history`, and performance indexes.
+Apply the 18 SQL migration scripts located in `supabase/migrations/` in chronological order (`YYYYMMDDHHMMSS_*.sql`) using the Supabase SQL Editor or Supabase CLI to set up schemas, RLS policies, `revoked_sessions`, `webauthn_challenges`, `net_worth_snapshots`, `ai_memories`, `ai_digest_history`, atomic balance RPCs, and performance indexes.
 
 #### 3. Launch Development Server
 

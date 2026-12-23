@@ -1,3 +1,5 @@
+import { TransactionMetadata } from "@/types/finance";
+
 export interface UpdateTransactionPayload {
   id: number;
   category_name?: string;
@@ -6,7 +8,7 @@ export interface UpdateTransactionPayload {
   tags?: string[];
   save_as_rule?: boolean;
   exclude_from_budget?: boolean;
-  metadata?: Record<string, any> | null;
+  metadata?: TransactionMetadata | null;
 }
 
 export interface CreateTransactionPayload {
@@ -20,10 +22,12 @@ export interface CreateTransactionPayload {
     | "recurring"
     | "csv"
     | "inzhur_statement"
-    | "bank_receipt_pdf";
-  type?: "expense" | "income" | "investment";
+    | "bank_receipt_pdf"
+    | "privatbank_statement"
+    | "apple_pay";
+  type?: "expense" | "income" | "investment" | "transfer";
   created_at?: string;
   exclude_from_budget?: boolean;
   tags?: string[];
-  metadata?: Record<string, any> | null;
+  metadata?: TransactionMetadata | null;
 }

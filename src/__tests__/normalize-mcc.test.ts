@@ -13,8 +13,8 @@ describe("Merchant Normalization & MCC Mapping", () => {
 
     it("безпечно повертає порожній рядок для null або undefined або порожнього значення", () => {
       expect(cleanMerchantRaw("")).toBe("");
-      expect(cleanMerchantRaw(null as any)).toBe("");
-      expect(cleanMerchantRaw(undefined as any)).toBe("");
+      expect(cleanMerchantRaw(null as unknown as string)).toBe("");
+      expect(cleanMerchantRaw(undefined as unknown as string)).toBe("");
     });
 
     it("схлопує зайві пробіли", () => {

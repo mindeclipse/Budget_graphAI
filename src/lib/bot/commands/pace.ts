@@ -1,3 +1,4 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import { escapeHtml } from "@/lib/security";
 import {
   formatKyivDate,
@@ -10,7 +11,8 @@ import { loadCyclePacing } from "./loader";
  * Обробник команди або запиту про темп бюджету
  */
 export async function handleTelegramPaceCommand(
-  supabaseAdmin: any,
+  supabaseAdmin:
+    Pick<SupabaseClient, "from"> | { from: (table: string) => unknown },
   now: Date = new Date()
 ): Promise<string> {
   const { pacing } = await loadCyclePacing(supabaseAdmin, now);
@@ -21,7 +23,8 @@ export async function handleTelegramPaceCommand(
  * Обробник запиту про розгорнутий залишок та підсумок циклу
  */
 export async function handleTelegramCycleSummaryCommand(
-  supabaseAdmin: any,
+  supabaseAdmin:
+    Pick<SupabaseClient, "from"> | { from: (table: string) => unknown },
   now: Date = new Date()
 ): Promise<string> {
   const { pacing, startDate, endDate, totalBudgetLimit } =

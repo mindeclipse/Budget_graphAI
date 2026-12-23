@@ -27,7 +27,6 @@ export const bankTransactionSchema = z.object({
   exclude_from_budget: z.literal(false),
   created_at: z.string().datetime(),
 });
-export const privatTransactionSchema = bankTransactionSchema;
 
 export interface BankParseResult {
   transactions: ParsedBankTransaction[];

@@ -29,7 +29,7 @@ export async function GET() {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API currency/rate GET error]:", error);
     return NextResponse.json(
       {

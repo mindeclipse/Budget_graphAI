@@ -6,7 +6,16 @@ export interface CostPerUseCardProps {
   onRefresh: () => void | Promise<void>;
   prefillItem?: Partial<CostPerUseItem> | null;
   onClearPrefill?: () => void;
-  onAddOptimistic?: (item: any) => void;
+  onAddOptimistic?: (
+    item: Partial<CostPerUseItem> & {
+      item_name: string;
+      purchase_price: number;
+      currency: string;
+      category_name: string;
+      total_uses?: number;
+      benchmark_cost_per_use?: number | null;
+    }
+  ) => void;
   onIncrementOptimistic?: (id: number) => void;
   onDeleteOptimistic?: (id: number) => void;
 }

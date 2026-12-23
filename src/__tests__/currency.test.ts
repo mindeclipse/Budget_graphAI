@@ -45,7 +45,7 @@ describe("Commercial Currency Service", () => {
     vi.spyOn(global, "fetch").mockResolvedValue({
       ok: true,
       json: async () => mockMonoData,
-    } as any);
+    } as unknown as Response);
 
     const rates = await getCommercialRates();
     expect(rates).toBeDefined();
@@ -61,7 +61,7 @@ describe("Commercial Currency Service", () => {
     vi.spyOn(global, "fetch").mockResolvedValue({
       ok: true,
       json: async () => mockMonoData,
-    } as any);
+    } as unknown as Response);
 
     const usd = await getUsdRate();
     expect(usd).toBe(41.85);
@@ -116,7 +116,9 @@ describe("Commercial Currency Service", () => {
     };
 
     vi.spyOn(supabaseAdminModule, "getSupabaseAdmin").mockReturnValue(
-      mockSupabase as any
+      mockSupabase as unknown as ReturnType<
+        typeof supabaseAdminModule.getSupabaseAdmin
+      >
     );
 
     const rates = await getCommercialRates();
@@ -132,7 +134,7 @@ describe("Commercial Currency Service", () => {
       ok: false,
       status: 429,
       statusText: "Too Many Requests",
-    } as any);
+    } as unknown as Response);
 
     // Курс у базі 45 хв тому (старший за 30 хв)
     const mockDbData = [
@@ -166,7 +168,9 @@ describe("Commercial Currency Service", () => {
     };
 
     vi.spyOn(supabaseAdminModule, "getSupabaseAdmin").mockReturnValue(
-      mockSupabase as any
+      mockSupabase as unknown as ReturnType<
+        typeof supabaseAdminModule.getSupabaseAdmin
+      >
     );
 
     const consoleWarnSpy = vi

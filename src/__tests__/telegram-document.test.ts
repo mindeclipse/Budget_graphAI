@@ -28,7 +28,7 @@ describe("Telegram Document & Backup Service", () => {
       const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce({
         ok: true,
         text: async () => "ok",
-      } as any);
+      } as unknown as Response);
 
       const res = await sendTelegramDocument(
         '{"backup": true}',
@@ -53,7 +53,7 @@ describe("Telegram Document & Backup Service", () => {
       vi.spyOn(global, "fetch").mockResolvedValueOnce({
         ok: false,
         text: async () => "Bad Request",
-      } as any);
+      } as unknown as Response);
 
       const res = await sendTelegramDocument("{}", "test.json");
       expect(res).toBe(false);
@@ -83,7 +83,7 @@ describe("Telegram Document & Backup Service", () => {
       const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce({
         ok: true,
         text: async () => "ok",
-      } as any);
+      } as unknown as Response);
 
       const { sendTelegramPhoto } = await import("@/lib/telegram");
       const res = await sendTelegramPhoto(
@@ -111,7 +111,7 @@ describe("Telegram Document & Backup Service", () => {
       vi.spyOn(global, "fetch").mockResolvedValueOnce({
         ok: false,
         text: async () => "Bad Request",
-      } as any);
+      } as unknown as Response);
 
       const { sendTelegramPhoto } = await import("@/lib/telegram");
       const res = await sendTelegramPhoto(Buffer.from("fake-png"), "Графік");

@@ -10,8 +10,8 @@ We provide security patches, dependency vulnerability remediation, and architect
 
 | Version / Branch | Supported          | Security Status                   |
 | ---------------- | ------------------ | --------------------------------- |
-| `0.7.x` / `main` | :white_check_mark: | Active Security Updates & Patches |
-| `< 0.7.0`        | :x:                | Deprecated / Upgrade Recommended  |
+| `0.9.x` / `main` | :white_check_mark: | Active Security Updates & Patches |
+| `< 0.9.0`        | :x:                | Deprecated / Upgrade Recommended  |
 
 ---
 

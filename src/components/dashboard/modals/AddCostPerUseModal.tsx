@@ -15,6 +15,10 @@ interface AddCostPerUseModalProps {
     item: Partial<CostPerUseItem> & {
       item_name: string;
       purchase_price: number;
+      currency: string;
+      category_name: string;
+      total_uses?: number;
+      benchmark_cost_per_use?: number | null;
     }
   ) => void;
 }

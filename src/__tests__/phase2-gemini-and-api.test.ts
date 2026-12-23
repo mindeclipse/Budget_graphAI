@@ -50,7 +50,7 @@ describe("Phase 2: Gemini Models, ThinkingLevel & Shared API Helpers", () => {
     const migrationSrc = fs.readFileSync(
       path.join(
         repoRoot,
-        "supabase/migrations/20261211_ai_memory_and_feedback.sql"
+        "supabase/migrations/20261211010000_ai_memory_and_feedback.sql"
       ),
       "utf8"
     );

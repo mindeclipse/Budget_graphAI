@@ -18,12 +18,13 @@ export async function generateFridayRadarAlert(
   options?: PacingAlertOptions
 ): Promise<PacingAlertResult> {
   const supabase = options?.supabaseInstance || getSupabaseAdmin();
+  const client = supabase as Parameters<typeof hasRecordedBudgetAlert>[0];
   const now = options?.now || new Date();
   const kyivTodayStr = getKyivDateString(now);
 
   // 1. Дедуплікація: не надсилати повторно у ту саму п'ятницю
   if (!options?.force) {
-    const alreadySent = await hasRecordedBudgetAlert(supabase, {
+    const alreadySent = await hasRecordedBudgetAlert(client, {
       alertDate: kyivTodayStr,
       alertType: "pacing_friday_radar",
     });
@@ -54,7 +55,7 @@ export async function generateFridayRadarAlert(
   const sent = await sendTelegramMessage(messageText, replyMarkup);
 
   if (sent) {
-    await recordBudgetAlert(supabase, kyivTodayStr, "pacing_friday_radar");
+    await recordBudgetAlert(client, kyivTodayStr, "pacing_friday_radar");
   }
 
   return {

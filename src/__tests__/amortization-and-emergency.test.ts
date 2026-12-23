@@ -3,8 +3,7 @@ import {
   getEffectiveTransactionExpense,
   getAmortizedMonthlyExpense,
   calculateActivePastAmortizations,
-  loadPastAmortizationObligations,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 import {
   parseNaturalLanguageExpense,
   formatTransactionConfirmation,
@@ -260,20 +259,6 @@ describe("Intelligent Accounting: Amortization & Emergency Shock Expenses", () =
       );
 
       expect(obligations).toHaveLength(0);
-    });
-  });
-
-  describe("loadPastAmortizationObligations Resiliency", () => {
-    it("безпечно повертає порожній масив, якщо база повертає помилку чи відсутній метод", async () => {
-      const brokenSupabase = {
-        from: vi.fn().mockReturnValue({}),
-      };
-      const result = await loadPastAmortizationObligations(
-        brokenSupabase,
-        new Date("2026-09-01"),
-        new Date("2026-09-14")
-      );
-      expect(result).toEqual([]);
     });
   });
 

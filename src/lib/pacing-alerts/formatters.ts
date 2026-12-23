@@ -1,5 +1,6 @@
 import { TelegramReplyMarkup, escapeHtml } from "@/lib/telegram";
 import { formatAmount } from "@/lib/behavioral-metrics";
+import { WeightedPacingResult } from "@/lib/pacing";
 import { getAppUrl } from "./context-loader";
 
 export function buildPacingAlertKeyboard(): TelegramReplyMarkup {
@@ -15,7 +16,7 @@ export function buildPacingAlertKeyboard(): TelegramReplyMarkup {
 }
 
 export function formatFridayRadarMessage(
-  pacing: any,
+  pacing: WeightedPacingResult,
   weekendDaily: number,
   weekendThreeDayTotal: number
 ): string {
@@ -48,7 +49,7 @@ export function formatFridayRadarMessage(
 }
 
 export function formatMondayResetMessage(
-  pacing: any,
+  pacing: WeightedPacingResult,
   weekendSpent: number,
   pastWeekendTxsCount: number
 ): string {

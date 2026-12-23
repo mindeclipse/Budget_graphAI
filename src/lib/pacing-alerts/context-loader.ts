@@ -5,20 +5,24 @@ import {
   getRollingHabitBaselineIso,
   applyCreatedAtOrderAndLimit,
 } from "@/lib/cycle-utils";
+import { SupabaseClient } from "@supabase/supabase-js";
 import { getUsdRate } from "@/lib/currency";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import {
   calculateWeightedCalendarPacing,
   getEffectiveTransactionExpense,
-  loadPastAmortizationObligations,
   UpcomingObligation,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 
 export { getAppUrl } from "@/lib/app-url";
 
-export async function loadCyclePacingContext(supabase: any, now: Date) {
+export async function loadCyclePacingContext(
+  supabase: Pick<SupabaseClient, "from"> | { from: (table: string) => unknown },
+  now: Date
+) {
+  const client = supabase as SupabaseClient;
   // Отримуємо активний або останній цикл
-  const { data: activeCycle } = await supabase
+  const { data: activeCycle } = await client
     .from("budget_cycles")
     .select("id, name, budget_limit, start_date, end_date, is_active")
     .eq("is_active", true)
@@ -29,7 +33,7 @@ export async function loadCyclePacingContext(supabase: any, now: Date) {
   const cycleConfig =
     activeCycle ||
     (
-      await supabase
+      await client
         .from("budget_cycles")
         .select("id, name, budget_limit, start_date, end_date, is_active")
         .order("created_at", { ascending: false })
@@ -47,7 +51,7 @@ export async function loadCyclePacingContext(supabase: any, now: Date) {
 
   const [{ data: txs }, { data: recurring }, usdRate] = await Promise.all([
     applyCreatedAtOrderAndLimit(
-      supabase
+      client
         .from("transactions")
         .select(
           "id, amount, currency, merchant_raw, category_name, source, type, created_at, exclude_from_budget, metadata, deleted_at"
@@ -57,7 +61,7 @@ export async function loadCyclePacingContext(supabase: any, now: Date) {
         .lte("created_at", endDate.toISOString()),
       1000
     ),
-    supabase
+    client
       .from("recurring_templates")
       .select(
         "id, title, amount, currency, day_of_month, is_active, category_name"
@@ -91,16 +95,6 @@ export async function loadCyclePacingContext(supabase: any, now: Date) {
       is_paid: u.status === "paid",
     })
   );
-
-  // Завантажуємо активні амортизовані витрати з попередніх місяців
-  const pastObligations = await loadPastAmortizationObligations(
-    supabase,
-    startDate,
-    now
-  );
-  if (pastObligations.length > 0) {
-    upcomingObligations.push(...pastObligations);
-  }
 
   const currentExpenseTotal = cycleTransactions
     .filter((t) => !t.exclude_from_budget && t.type === "expense")

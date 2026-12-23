@@ -24,7 +24,9 @@ export function triggerHaptic(type: HapticType = "light"): boolean {
   }
 
   const nav =
-    typeof navigator !== "undefined" ? navigator : (window as any).navigator;
+    typeof navigator !== "undefined"
+      ? navigator
+      : (window as { navigator?: Navigator }).navigator;
 
   if (!nav || typeof nav.vibrate !== "function") {
     return false;

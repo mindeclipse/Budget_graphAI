@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
-import { timingSafeEqual } from "@/lib/security";
+import { isApiKeyOrSessionAuthorized } from "@/lib/api-auth";
 import { getUsdRate } from "@/lib/currency";
 import {
   getCycleDateRange,
@@ -22,34 +20,12 @@ import { WidgetSummaryResponse, Transaction } from "@/types/finance";
 export const dynamic = "force-dynamic";
 
 /**
- * Перевіряє авторизацію через Bearer токен (iOS Scriptable / Shortcuts) або сесійну куку (веб-браузер)
- */
-async function isAuthorized(req: NextRequest): Promise<boolean> {
-  // 1. Bearer Token (Scriptable Widget, iOS Shortcuts)
-  const authHeader = req.headers.get("authorization");
-  const appSecretKey = process.env.APP_API_SECRET;
-  if (
-    appSecretKey &&
-    authHeader &&
-    timingSafeEqual(authHeader, `Bearer ${appSecretKey}`)
-  ) {
-    return true;
-  }
-
-  // 2. Cookie Session (Web UI)
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
-}
-
-/**
  * GET /api/widget/summary
  * Повертає зведений статус бюджету для віджета iOS Scriptable
  */
 export async function GET(req: NextRequest) {
   try {
-    if (!(await isAuthorized(req))) {
+    if (!(await isApiKeyOrSessionAuthorized(req))) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
         { status: 401 }

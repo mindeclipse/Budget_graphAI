@@ -5,5 +5,8 @@ build
 dist
 public
 .vercel
+.vitest
+playwright-report
+test-results
 package-lock.json
 backups

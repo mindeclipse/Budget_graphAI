@@ -12,7 +12,7 @@ import {
 /**
  * Розбирає двовимірний масив комірок Excel (Sheet to JSON)
  */
-export function parseInzhurStatementRows(rows: any[][]): InzhurParseResult {
+export function parseInzhurStatementRows(rows: unknown[][]): InzhurParseResult {
   if (!rows || rows.length < 2) {
     return { transactions: [], totalRows: 0, skippedRows: 0 };
   }

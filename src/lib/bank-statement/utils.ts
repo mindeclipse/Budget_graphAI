@@ -13,7 +13,7 @@ export { sanitizeFormulaInjection };
  *   • "YYYY-MM-DD" / "YYYY-MM-DDTHH:mm:ssZ"
  *   • 2-значний рік: YY < 70 → 20YY, YY >= 70 → 19YY
  */
-export function parseBankDate(rawVal: any): string {
+export function parseBankDate(rawVal: unknown): string {
   if (!rawVal) return new Date().toISOString();
 
   // Date-об'єкт від SheetJS (cellDates: true)
@@ -87,7 +87,7 @@ export const parsePrivatDate = parseBankDate;
  *
  * Повертає { abs: number, isNegative: boolean }.
  */
-export function parseBankAmount(val: any): {
+export function parseBankAmount(val: unknown): {
   abs: number;
   isNegative: boolean;
 } {
@@ -200,7 +200,7 @@ export const normalizePrivatCategory = normalizeBankCategory;
 
 const ALLOWED_CURRENCIES: BankCurrency[] = ["UAH", "USD", "EUR", "PLN"];
 
-export function parseCurrency(raw: any): BankCurrency {
+export function parseCurrency(raw: unknown): BankCurrency {
   const s = String(raw || "")
     .trim()
     .toUpperCase() as BankCurrency;

@@ -37,7 +37,7 @@ export async function GET(req: Request) {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API recurring GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, item: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API recurring POST error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -108,7 +108,7 @@ export async function PATCH(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API recurring PATCH error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -143,7 +143,7 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API recurring DELETE error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },

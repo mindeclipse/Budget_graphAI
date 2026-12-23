@@ -1,40 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { verifySessionToken } from "@/lib/session";
+import { isCronOrSessionAuthorized } from "@/lib/api-auth";
 import {
   generateFridayRadarAlert,
   generateMondayResetAlert,
-  validateCronAuthorization,
 } from "@/lib/pacing-alerts";
 
 export const dynamic = "force-dynamic";
 
-async function isAuthorized(req: NextRequest): Promise<boolean> {
-  const authHeader = req.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  if (validateCronAuthorization(authHeader, cronSecret)) {
-    return true;
-  }
-
-  // 2. Перевірка сесії користувача (для ручного запуску з інтерфейсу)
-  try {
-    const cookieStore = await cookies();
-    const session = cookieStore.get("finance_session")?.value;
-    const { valid } = await verifySessionToken(session);
-    if (valid) {
-      return true;
-    }
-  } catch {
-    // В тестовому середовищі без контексту Next.js cookies() може викидати помилку
-  }
-
-  return false;
-}
-
 export async function GET(req: NextRequest) {
   try {
-    if (!(await isAuthorized(req))) {
+    if (!(await isCronOrSessionAuthorized(req))) {
       return NextResponse.json(
         {
           error:
@@ -90,14 +65,16 @@ export async function GET(req: NextRequest) {
         executedActions.length > 0 ? executedActions : "none_scheduled_for_now",
       kyivDay,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[Cron Pacing Alerts Error]:", error);
     return NextResponse.json(
       {
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка відправки регулярного сповіщення темпу"
-            : error?.message,
+            : error instanceof Error
+              ? error.message
+              : "Помилка відправки регулярного сповіщення темпу",
       },
       { status: 500 }
     );

@@ -152,7 +152,7 @@ describe("Tag Project Accounting (Cross-Period)", () => {
     expect(nonExistent.totalSpent).toBe(0);
     expect(nonExistent.categories).toEqual([]);
 
-    const malformedTxs: any[] = [
+    const malformedTxs = [
       {
         id: 99,
         amount: 100,
@@ -186,7 +186,10 @@ describe("Tag Project Accounting (Cross-Period)", () => {
         merchant_raw: "Тест",
       },
     ];
-    const safeResult = calculateProjectMetrics("тест", malformedTxs);
+    const safeResult = calculateProjectMetrics(
+      "тест",
+      malformedTxs as unknown as Parameters<typeof calculateProjectMetrics>[1]
+    );
     expect(safeResult.txCount).toBe(0);
     expect(safeResult.totalSpent).toBe(0);
   });

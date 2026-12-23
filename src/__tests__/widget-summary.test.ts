@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { timingSafeEqual } from "@/lib/security";
-import { buildUpcomingSchedule } from "@/lib/subscription-radar";
-import { Transaction, RecurringItem } from "@/types/finance";
 
 const mockFrom = vi.fn();
 
@@ -153,83 +151,106 @@ describe("iOS Scriptable Widget Summary (/api/widget/summary)", () => {
     });
   });
 
-  describe("Виключення регулярних підписок з щоденних витрат (todaySpent)", () => {
-    it("виключає транзакції з source='recurring' та зіставлені підписки з todaySpent", () => {
-      const recurringItems: RecurringItem[] = [
-        {
-          id: 42,
-          title: "Spotify",
-          amount: 199,
-          currency: "UAH",
-          day_of_month: 18,
-          is_active: true,
-          category_name: "Підписки та сервіси",
-        },
-      ];
+  describe("Виключення регулярних підписок з щоденних витрат (todaySpent через GET)", () => {
+    it("виключає транзакції з source='recurring' та зіставлені підписки з todaySpent у реальному маршруті", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-09-18T10:00:00.000Z"));
 
-      const now = new Date("2026-09-18T10:00:00Z");
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "budget_cycles") {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: async () => ({
+                      data: {
+                        id: "cycle-sep-2026",
+                        name: "Вересень 2026",
+                        start_date: "2026-09-01T00:00:00.000Z",
+                        end_date: "2026-09-30T20:59:59.999Z",
+                        budget_limit: 30000,
+                        is_active: true,
+                      },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "recurring_templates") {
+          return {
+            select: () => ({
+              eq: async () => ({
+                data: [
+                  {
+                    id: 42,
+                    title: "Spotify",
+                    amount: 199,
+                    currency: "UAH",
+                    day_of_month: 18,
+                    is_active: true,
+                    category_name: "Підписки та сервіси",
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }
+        if (table === "transactions") {
+          const rows = [
+            {
+              id: 1001,
+              amount: 199,
+              currency: "UAH",
+              type: "expense",
+              source: "recurring",
+              merchant_raw: "Spotify AB",
+              category_name: "Підписки та сервіси",
+              exclude_from_budget: false,
+              created_at: "2026-09-18T08:00:00.000Z",
+            },
+            {
+              id: 1002,
+              amount: 85,
+              currency: "UAH",
+              type: "expense",
+              source: "monobank",
+              merchant_raw: "Coffee Spot",
+              category_name: "Кафе",
+              exclude_from_budget: false,
+              created_at: "2026-09-18T09:30:00.000Z",
+            },
+          ];
+          return {
+            select: () => ({
+              is: () => ({
+                gte: () => ({
+                  order: () => ({
+                    limit: async () => ({ data: rows, error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return { select: () => ({}) };
+      });
 
-      const cycleTransactions: Transaction[] = [
-        {
-          id: 1001,
-          amount: 199,
-          currency: "UAH",
-          type: "expense",
-          source: "recurring",
-          merchant_raw: "Spotify AB",
-          category_name: "Підписки та сервіси",
-          exclude_from_budget: false,
-          created_at: "2026-09-18T08:00:00Z",
-        },
-        {
-          id: 1002,
-          amount: 85,
-          currency: "UAH",
-          type: "expense",
-          source: "monobank",
-          merchant_raw: "Coffee Spot",
-          category_name: "Кафе",
-          exclude_from_budget: false,
-          created_at: "2026-09-18T09:30:00Z",
-        },
-      ];
+      const { GET } = await import("@/app/api/widget/summary/route");
+      const req = new NextRequest("http://localhost:3000/api/widget/summary", {
+        headers: { Authorization: "Bearer widget-test-secret-999" },
+      });
 
-      const upcomingSchedule = buildUpcomingSchedule(
-        recurringItems,
-        cycleTransactions,
-        41.5,
-        now
-      );
+      const res = await GET(req);
+      expect(res.status).toBe(200);
+      const body = await res.json();
 
-      const paidRecurringTxIds = new Set(
-        upcomingSchedule.upcoming
-          .filter(
-            (u) => u.status === "paid" && u.matched_transaction_id != null
-          )
-          .map((u) => u.matched_transaction_id!)
-      );
-
-      const isRecurringTx = (t: Transaction) =>
-        t.source === "recurring" ||
-        (t.id != null && paidRecurringTxIds.has(t.id)) ||
-        Boolean(t.metadata?.recurring_id);
-
-      const todayDiscretionaryTx = cycleTransactions.filter(
-        (t) => !isRecurringTx(t)
-      );
-      const todayRecurringTx = cycleTransactions.filter((t) =>
-        isRecurringTx(t)
-      );
-
-      const todaySpent = Math.round(
-        todayDiscretionaryTx.reduce((sum, t) => sum + Number(t.amount || 0), 0)
-      );
-      const todayRecurringSpent = Math.round(
-        todayRecurringTx.reduce((sum, t) => sum + Number(t.amount || 0), 0)
-      );
-
-      expect(todaySpent).toBe(85);
-      expect(todayRecurringSpent).toBe(199);
+      expect(body.todaySpent).toBe(85);
+      expect(body.todayRecurringSpent).toBe(199);
     });
   });
 });

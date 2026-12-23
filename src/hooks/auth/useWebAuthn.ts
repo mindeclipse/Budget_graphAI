@@ -2,6 +2,7 @@ import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   startAuthentication,
   startRegistration,
+  type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { triggerHaptic } from "@/lib/haptics";
 import { toast } from "sonner";
@@ -26,7 +27,8 @@ export function useWebAuthn({
   );
 
   // Кеш попередньо завантажених параметрів виклику WebAuthn (Pre-warming)
-  const prewarmedOptionsRef = useRef<any>(null);
+  const prewarmedOptionsRef =
+    useRef<PublicKeyCredentialRequestOptionsJSON | null>(null);
   const prewarmedTimeRef = useRef<number>(0);
 
   // Фонове завантаження WebAuthn challenge для усунення затримки
@@ -71,10 +73,13 @@ export function useWebAuthn({
       const isFresh =
         options && Date.now() - prewarmedTimeRef.current < 4 * 60 * 1000;
 
-      if (!isFresh) {
+      if (!isFresh || !options) {
         const optsRes = await fetch("/api/auth/webauthn/login");
         if (!optsRes.ok) throw new Error("Біометрія недоступна");
         options = await optsRes.json();
+      }
+      if (!options) {
+        throw new Error("Біометрія недоступна");
       }
 
       // Одноразовий виклик: відразу скидаємо кеш
@@ -97,21 +102,27 @@ export function useWebAuthn({
         onError("Не вдалося розпізнати");
         prewarmBiometrics();
       }
-    } catch (err: any) {
-      if (err.name !== "NotAllowedError") {
+    } catch (err: unknown) {
+      const errorObj =
+        err instanceof Error
+          ? err
+          : typeof err === "object" && err !== null
+            ? (err as { name?: string; message?: string })
+            : {};
+      if (errorObj.name !== "NotAllowedError") {
         triggerHaptic("error");
         const isOfflineError =
           !navigator.onLine ||
-          err.message?.includes("Load failed") ||
-          err.message?.includes("offline") ||
-          err.message?.includes("Network");
+          errorObj.message?.includes("Load failed") ||
+          errorObj.message?.includes("offline") ||
+          errorObj.message?.includes("Network");
 
         if (isOfflineError) {
           onError(
             "Face ID потребує інтернет-з'єднання. Для входу офлайн введіть PIN-код."
           );
         } else {
-          onError(err.message || "Помилка Face ID");
+          onError(errorObj.message || "Помилка Face ID");
         }
         prewarmBiometrics();
       }
@@ -144,10 +155,16 @@ export function useWebAuthn({
         triggerHaptic("error");
         toast.error("Помилка прив'язки пристрою");
       }
-    } catch (err: any) {
-      if (err.name !== "NotAllowedError") {
+    } catch (err: unknown) {
+      const errorObj =
+        err instanceof Error
+          ? err
+          : typeof err === "object" && err !== null
+            ? (err as { name?: string; message?: string })
+            : {};
+      if (errorObj.name !== "NotAllowedError") {
         triggerHaptic("error");
-        toast.error(err.message || "Не вдалося налаштувати біометрію");
+        toast.error(errorObj.message || "Не вдалося налаштувати біометрію");
       }
     }
   }, []);

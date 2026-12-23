@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import React from "react";
-import { WeightedPacingResult } from "@/lib/weighted-pacing";
+import { WeightedPacingResult } from "@/lib/pacing";
 import { BudgetDashboardImageOptions } from "./types";
 import { STATUS_THEMES } from "./constants";
 import { Header } from "./components/Header";

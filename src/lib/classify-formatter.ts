@@ -11,7 +11,7 @@ import {
   calculateWeightedCalendarPacing,
   isWeekendOrLeisureDay,
   UpcomingObligation,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 import { SupabaseClient } from "@supabase/supabase-js";
 import { Transaction } from "@/types/finance";
 

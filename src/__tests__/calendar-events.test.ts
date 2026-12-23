@@ -133,7 +133,12 @@ describe("Calendar Events API (/api/calendar/events)", () => {
       expect(json.month).toBe("2026-09");
 
       // Перевірка агрегованих подій
-      const eventIds = json.events.map((e: any) => e.id);
+      const eventsList = json.events as Array<{
+        id: string;
+        date?: string;
+        title?: string;
+      }>;
+      const eventIds = eventsList.map((e) => e.id);
       expect(eventIds).toContain("cycle-start-cycle-sept-2026");
       expect(eventIds).toContain("cycle-end-cycle-sept-2026");
       expect(eventIds).toContain("recurring-1");
@@ -141,8 +146,8 @@ describe("Calendar Events API (/api/calendar/events)", () => {
       expect(eventIds).toContain("investment-dividend-11");
       expect(eventIds).toContain("custom-101");
 
-      const inzhurEvent = json.events.find(
-        (e: any) => e.id === "investment-dividend-11"
+      const inzhurEvent = eventsList.find(
+        (e) => e.id === "investment-dividend-11"
       );
       expect(inzhurEvent?.date).toBe("2026-09-10");
       expect(inzhurEvent?.title).toContain("Inzhur Supermarket");

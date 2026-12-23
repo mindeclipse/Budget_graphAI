@@ -45,7 +45,7 @@ describe("Telegram Digest & Alerts", () => {
       const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce({
         ok: true,
         text: async () => "ok",
-      } as any);
+      } as unknown as Response);
 
       const result = await sendTelegramMessage("<b>Привіт</b>");
       expect(result).toBe(true);

@@ -13,6 +13,7 @@ CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_blocked_until ON auth_rate_limit
 ALTER TABLE auth_rate_limits ENABLE ROW LEVEL SECURITY;
 
 -- Доступ має лише сервісний ключ (service_role), публічний анонімний доступ заборонено
+DROP POLICY IF EXISTS "Service role full access to auth_rate_limits" ON auth_rate_limits;
 CREATE POLICY "Service role full access to auth_rate_limits"
   ON auth_rate_limits
   FOR ALL

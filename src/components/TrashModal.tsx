@@ -16,6 +16,22 @@ import { toast } from "sonner";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 
+export const TRASH_RETENTION_DAYS = 10;
+
+/**
+ * Розраховує кількість днів до автоматичного видалення транзакції з кошика (1..10).
+ */
+export function calculateTrashDaysRemaining(
+  deletedAtStr?: string | null,
+  nowMs: number = Date.now()
+): number {
+  if (!deletedAtStr) return TRASH_RETENTION_DAYS;
+  const deletedTime = new Date(deletedAtStr).getTime();
+  if (Number.isNaN(deletedTime)) return TRASH_RETENTION_DAYS;
+  const daysPassed = (nowMs - deletedTime) / (1000 * 60 * 60 * 24);
+  return Math.max(1, Math.ceil(TRASH_RETENTION_DAYS - daysPassed));
+}
+
 interface TrashModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -114,13 +130,8 @@ export function TrashModal({ isOpen, onClose }: TrashModalProps) {
   if (!isOpen) return null;
 
   // Розрахунок скільки днів залишилося з 10
-  const getDaysRemaining = (deletedAtStr?: string | null) => {
-    if (!deletedAtStr) return 10;
-    const deletedTime = new Date(deletedAtStr).getTime();
-    const daysPassed = (renderedAtMs - deletedTime) / (1000 * 60 * 60 * 24);
-    const remaining = Math.max(1, Math.ceil(10 - daysPassed));
-    return remaining;
-  };
+  const getDaysRemaining = (deletedAtStr?: string | null) =>
+    calculateTrashDaysRemaining(deletedAtStr, renderedAtMs);
 
   return (
     <ModalShell

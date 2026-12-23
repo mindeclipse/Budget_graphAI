@@ -11,7 +11,7 @@ import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import {
   calculateWeightedCalendarPacing,
   isWeekendOrLeisureDay,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 import {
   KYIV_TIMEZONE,
   getKyivDateString,

@@ -10,7 +10,7 @@ import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import {
   calculateWeightedCalendarPacing,
   UpcomingObligation,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 import { Transaction } from "@/types/finance";
 
 export interface WeeklyCycleInfo {

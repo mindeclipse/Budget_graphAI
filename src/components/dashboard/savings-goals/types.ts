@@ -34,7 +34,13 @@ export interface SavingsGoalsCardProps {
   rates?: { USD: number; EUR: number; PLN: number };
   onRefresh: () => void | Promise<void>;
   onDepositOptimistic?: (goalId: number, amount: number) => void;
-  onUpsertOptimistic?: (goal: any) => void;
+  onUpsertOptimistic?: (
+    goal: Partial<SavingsGoal> & {
+      name: string;
+      current_amount: number;
+      currency: string;
+    }
+  ) => void;
   onDeleteOptimistic?: (goalId: number) => void;
 }
 

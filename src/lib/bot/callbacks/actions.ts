@@ -1,3 +1,4 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import {
   sendTelegramPhoto,
   editTelegramMessageText,
@@ -5,6 +6,7 @@ import {
   answerTelegramCallbackQuery,
 } from "@/lib/telegram";
 import { recordDigestFeedback, DigestFeedbackValue } from "@/lib/ai-memory";
+import { getAppUrl } from "@/lib/app-url";
 import {
   handleTelegramPaceCommand,
   handleTelegramCycleSummaryCommand,
@@ -17,12 +19,9 @@ export async function handleActionCallbacks(
   chatId: number,
   messageId: number,
   data: string,
-  supabaseAdmin: any
+  supabaseAdmin: Pick<SupabaseClient, "from">
 ): Promise<boolean> {
-  const appUrl =
-    process.env.APP_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://budget-pwa.vercel.app";
+  const appUrl = getAppUrl();
 
   // 6. Оновлення темпу: tg_refresh_pace
   if (data === "tg_refresh_pace") {

@@ -1,10 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   wishlistItemSchema,
   wishlistResolveSchema,
   costPerUseSchema,
   costPerUseActionSchema,
-} from "../lib/validations";
+} from "@/lib/validations";
+import { calculateRemainingDays } from "@/components/dashboard/wishlist/types";
+import { calculateItemCpuMetrics } from "@/components/dashboard/cost-per-use/types";
+import { calculateBehavioralMetrics } from "@/lib/behavioral-metrics";
 
 describe("Behavioral Finance & Psychology Unit Tests", () => {
   describe("Wishlist / Anti-Impulse Validations & Calculations", () => {
@@ -57,56 +60,44 @@ describe("Behavioral Finance & Psychology Unit Tests", () => {
       expect(invalidAction.success).toBe(false);
     });
 
-    it("коректно рахує суму врятованих грошей", () => {
-      const items = [
-        { id: 1, title: "Годинник", estimated_price: 12000, status: "saved" },
-        { id: 2, title: "Куртка", estimated_price: 4500, status: "saved" },
-        { id: 3, title: "Ноутбук", estimated_price: 60000, status: "cooling" },
+    it("коректно рахує дні охолодження та прогрес через calculateRemainingDays", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-09-10T10:00:00Z"));
+
+      const cooling = calculateRemainingDays("2026-09-12T10:00:00Z", 7);
+      expect(cooling.diffDays).toBe(2);
+      expect(cooling.progressPercent).toBe(71);
+
+      const ready = calculateRemainingDays("2026-09-09T10:00:00Z", 7);
+      expect(ready.diffDays).toBe(0);
+      expect(ready.progressPercent).toBe(100);
+    });
+
+    it("calculateBehavioralMetrics коректно агрегує вікна часу доби, вікенд та мікро-витрати", () => {
+      const metrics = calculateBehavioralMetrics(
+        [
+          { amount: 120, created_at: "2026-12-23T07:30:00Z" },
+          { amount: 1500, created_at: "2026-12-20T17:00:00Z" },
+        ],
         {
-          id: 4,
-          title: "Кавоварка",
-          estimated_price: 18000,
-          status: "purchased",
-        },
-      ];
+          savedAmount: 16500,
+          savedCount: 2,
+          coolingAmount: 60000,
+          coolingCount: 1,
+        }
+      );
 
-      const savedAmount = items
-        .filter((i) => i.status === "saved")
-        .reduce((sum, i) => sum + i.estimated_price, 0);
-
-      expect(savedAmount).toBe(16500);
+      expect(metrics.totalExpense).toBe(1620);
+      expect(metrics.timeProfile.morning.count).toBe(1);
+      expect(metrics.timeProfile.evening.count).toBe(1);
+      expect(metrics.dayProfile.weekend.amount).toBe(1500);
+      expect(metrics.microTransactions.count).toBe(1);
+      expect(metrics.wishlist.savedAmount).toBe(16500);
     });
+  });
 
-    it("коректно визначає статус ready коли дата охолодження в минулому", () => {
-      const pastDate = new Date(Date.now() - 1000 * 60 * 60).toISOString(); // 1 година тому
-      const futureDate = new Date(
-        Date.now() + 1000 * 60 * 60 * 24 * 5
-      ).toISOString(); // +5 днів
-
-      const itemReady = {
-        status: "cooling",
-        cooling_end_date: pastDate,
-      };
-      const itemCooling = {
-        status: "cooling",
-        cooling_end_date: futureDate,
-      };
-
-      const now = new Date();
-      const status1 =
-        itemReady.status === "cooling" &&
-        new Date(itemReady.cooling_end_date) <= now
-          ? "ready"
-          : itemReady.status;
-      const status2 =
-        itemCooling.status === "cooling" &&
-        new Date(itemCooling.cooling_end_date) <= now
-          ? "ready"
-          : itemCooling.status;
-
-      expect(status1).toBe("ready");
-      expect(status2).toBe("cooling");
-    });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   describe("Cost-per-Use Validations & Economic Calculations", () => {
@@ -140,30 +131,39 @@ describe("Behavioral Finance & Psychology Unit Tests", () => {
       expect(validAction.success).toBe(true);
     });
 
-    it("коректно рахує вартість за одне використання та економію ROI", () => {
-      const purchasePrice = 18000;
-      const uses = 300;
-      const benchmark = 70; // 70 грн за чашку
+    it("коректно рахує вартість за одне використання та економію ROI через calculateItemCpuMetrics", () => {
+      const metrics = calculateItemCpuMetrics({
+        id: 1,
+        item_name: "Кавоварка DeLonghi Magnifica",
+        category_name: "Кухня та дім",
+        purchase_price: 18000,
+        currency: "UAH",
+        purchase_date: "2026-01-15",
+        total_uses: 300,
+        benchmark_cost_per_use: 70,
+        created_at: "2026-01-15T00:00:00Z",
+      });
 
-      const currentCostPerUse =
-        Math.round((purchasePrice / Math.max(1, uses)) * 100) / 100;
-      expect(currentCostPerUse).toBe(60); // 18000 / 300 = 60 грн/чашка (дешевше ніж 70 грн!)
-
-      const totalBenchmarkValue = benchmark * uses; // 21 000 грн
-      const moneySaved = Math.max(0, totalBenchmarkValue - purchasePrice); // 3 000 грн чистої економії
-      const roiPercent = Math.round(
-        (totalBenchmarkValue / purchasePrice) * 100
-      ); // 117%
-
-      expect(moneySaved).toBe(3000);
-      expect(roiPercent).toBe(117);
+      expect(metrics.currentCost).toBe(60);
+      expect(metrics.moneySaved).toBe(3000);
+      expect(metrics.roiPercent).toBe(117);
     });
 
-    it("коректно захищає від ділення на нуль якщо uses = 0", () => {
-      const price = 5000;
-      const uses = 0;
-      const cost = price / Math.max(1, uses);
-      expect(cost).toBe(5000);
+    it("коректно захищає від ділення на нуль якщо total_uses = 0", () => {
+      const metrics = calculateItemCpuMetrics({
+        id: 2,
+        item_name: "Інструмент",
+        category_name: "Дім",
+        purchase_price: 5000,
+        currency: "UAH",
+        purchase_date: "2026-09-01",
+        total_uses: 0,
+        created_at: "2026-09-01T00:00:00Z",
+      });
+
+      expect(metrics.uses).toBe(1);
+      expect(metrics.currentCost).toBe(5000);
+      expect(metrics.moneySaved).toBe(0);
     });
   });
 });

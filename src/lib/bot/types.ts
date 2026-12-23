@@ -1,3 +1,4 @@
+import { TransactionMetadata } from "@/types/finance";
 import { CategoryType } from "@/constants/categories";
 
 export interface ParsedTelegramExpense {
@@ -11,7 +12,7 @@ export interface ParsedTelegramExpense {
   is_emergency?: boolean;
   amortization_months?: number;
   tags?: string[];
-  metadata?: Record<string, any>;
+  metadata?: TransactionMetadata;
 }
 
 export interface ParsedTelegramReceiptItem {

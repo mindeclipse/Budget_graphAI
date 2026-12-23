@@ -172,7 +172,9 @@ describe("Roundup Utilities & Business Logic", () => {
 
   describe("processExpenseRoundup Integration Logic", () => {
     it("ігнорує операції не в UAH або з нульовою сумою", async () => {
-      const mockSupabase: any = { from: vi.fn() };
+      const mockSupabase = {
+        from: vi.fn(),
+      } as unknown as Parameters<typeof processExpenseRoundup>[0];
       const resUsd = await processExpenseRoundup(mockSupabase, {
         amount: 25.5,
         currency: "USD",
@@ -183,7 +185,9 @@ describe("Roundup Utilities & Business Logic", () => {
     });
 
     it("ігнорує операції, які вже кратні 10 ₴", async () => {
-      const mockSupabase: any = { from: vi.fn() };
+      const mockSupabase = {
+        from: vi.fn(),
+      } as unknown as Parameters<typeof processExpenseRoundup>[0];
       const res = await processExpenseRoundup(mockSupabase, {
         amount: 180,
         currency: "UAH",
@@ -194,12 +198,12 @@ describe("Roundup Utilities & Business Logic", () => {
     });
 
     it("створює транзакцію решти та оновлює ціль для некруглої суми", async () => {
-      const insertedRows: any[] = [];
-      const mockSupabase: any = {
+      const insertedRows: Array<Record<string, unknown>> = [];
+      const mockSupabase = {
         from: (table: string) => {
           if (table === "transactions") {
             return {
-              insert: (payload: any) => {
+              insert: (payload: Record<string, unknown>) => {
                 insertedRows.push(payload);
                 return {
                   select: () => ({
@@ -222,14 +226,14 @@ describe("Roundup Utilities & Business Logic", () => {
                   }),
                 }),
               }),
-              update: (_updatePayload: any) => ({
+              update: (_updatePayload: Record<string, unknown>) => ({
                 eq: async () => ({ error: null }),
               }),
             };
           }
           return {};
         },
-      };
+      } as unknown as Parameters<typeof processExpenseRoundup>[0];
 
       const result = await processExpenseRoundup(mockSupabase, {
         parentTxId: 2142,
@@ -259,7 +263,7 @@ describe("Roundup Utilities & Business Logic", () => {
     it("використовує атомарний RPC adjust_savings_goal_balance і віднімає/повертає округлення при видаленні/відновленні батьківської витрати", async () => {
       const rpcMock = vi.fn().mockResolvedValue({ data: 293.05, error: null });
 
-      const fakeSupabase: any = {
+      const fakeSupabase = {
         rpc: rpcMock,
         from: (table: string) => {
           if (table === "transactions") {
@@ -325,7 +329,9 @@ describe("Roundup Utilities & Business Logic", () => {
       };
 
       const reverted = await syncRoundupGoalForParentLifecycle(
-        fakeSupabase,
+        fakeSupabase as unknown as Parameters<
+          typeof syncRoundupGoalForParentLifecycle
+        >[0],
         3025,
         "revert"
       );
@@ -336,7 +342,9 @@ describe("Roundup Utilities & Business Logic", () => {
       });
 
       const reapplied = await syncRoundupGoalForParentLifecycle(
-        fakeSupabase,
+        fakeSupabase as unknown as Parameters<
+          typeof syncRoundupGoalForParentLifecycle
+        >[0],
         3025,
         "reapply"
       );

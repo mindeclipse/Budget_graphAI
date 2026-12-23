@@ -1,5 +1,6 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import { formatWhatIfResponse } from "@/lib/bot/formatters";
-import { simulatePurchaseImpact } from "@/lib/weighted-pacing";
+import { simulatePurchaseImpact } from "@/lib/pacing";
 import { loadCycleContext } from "./loader";
 
 /**
@@ -31,7 +32,8 @@ export function handleTelegramWhatIfGuideCommand(): string {
 export async function handleTelegramWhatIfCommand(
   amount: number,
   itemDescription: string | undefined,
-  supabaseAdmin: any,
+  supabaseAdmin:
+    Pick<SupabaseClient, "from"> | { from: (table: string) => unknown },
   now: Date = new Date()
 ): Promise<string> {
   const context = await loadCycleContext(supabaseAdmin, now);

@@ -58,7 +58,11 @@ export interface FinancialAssistantContext {
     category: string;
     type: string;
     note?: string;
-    amortization?: any;
+    amortization?: {
+      months: number;
+      monthly_amount?: number;
+      start_date?: string;
+    } | null;
     is_emergency?: boolean;
   }>;
   wealthSnapshot?: WealthSnapshotSummary | null;

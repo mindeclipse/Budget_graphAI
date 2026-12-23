@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase-admin", () => ({
 }));
 
 vi.mock("@/lib/session", () => ({
-  verifySessionToken: (...args: any[]) => mockVerifySessionToken(...args),
+  verifySessionToken: (...args: unknown[]) => mockVerifySessionToken(...args),
 }));
 
 vi.mock("next/headers", () => ({
@@ -336,10 +336,15 @@ describe("Split Transactions: Rollback & Cascade Soft Delete/Restore", () => {
         }),
       };
 
-      const result = await deleteTransactionRecord(fakeSupabase as any, {
-        id: "55",
-        permanent: false,
-      });
+      const result = await deleteTransactionRecord(
+        fakeSupabase as unknown as Parameters<
+          typeof deleteTransactionRecord
+        >[0],
+        {
+          id: "55",
+          permanent: false,
+        }
+      );
 
       expect(result).toEqual({ success: true, softDeleted: true });
       expect(callIdx).toBe(2); // Оновлено і id = 55, і parent_transaction_id = 55
@@ -397,7 +402,9 @@ describe("Split Transactions: Rollback & Cascade Soft Delete/Restore", () => {
         body: JSON.stringify({ id: 77 }),
       });
 
-      const res = await restoreHandler(req as any);
+      const res = await restoreHandler(
+        req as unknown as Parameters<typeof restoreHandler>[0]
+      );
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.success).toBe(true);
@@ -452,7 +459,9 @@ describe("Split Transactions: Rollback & Cascade Soft Delete/Restore", () => {
         body: JSON.stringify({ id: 88 }),
       });
 
-      const res = await restoreHandler(req as any);
+      const res = await restoreHandler(
+        req as unknown as Parameters<typeof restoreHandler>[0]
+      );
       expect(res.status).toBe(200);
       expect(parentRestoreMock).toHaveBeenCalled();
     });

@@ -113,10 +113,10 @@ export async function checkRateLimit(ip: string): Promise<RateLimitResult> {
 
     const remaining = Math.max(0, MAX_ATTEMPTS - (data.attempts || 0));
     return { allowed: true, remainingAttempts: remaining };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.warn(
       "[RateLimiter] Unexpected error (using memory fallback):",
-      err?.message
+      err instanceof Error ? err.message : err
     );
     return checkFallback(ip);
   }
@@ -185,10 +185,10 @@ export async function recordFailedAttempt(
       );
       recordFailureFallback(ip);
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.warn(
       "[RateLimiter] Unexpected error recording failure (using memory fallback):",
-      err?.message
+      err instanceof Error ? err.message : err
     );
     recordFailureFallback(ip);
   }
@@ -202,8 +202,11 @@ export async function resetRateLimit(ip: string): Promise<void> {
     resetFallback(ip);
     const supabase = getSupabaseAdmin();
     await supabase.from("auth_rate_limits").delete().eq("ip", ip);
-  } catch (err: any) {
-    console.warn("[RateLimiter] Error resetting rate limit:", err?.message);
+  } catch (err: unknown) {
+    console.warn(
+      "[RateLimiter] Error resetting rate limit:",
+      err instanceof Error ? err.message : err
+    );
   }
 }
 

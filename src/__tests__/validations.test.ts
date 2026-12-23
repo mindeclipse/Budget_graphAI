@@ -58,9 +58,10 @@ describe("Validations - Zod Schemas", () => {
       expect(result.success).toBe(true);
       if (result.success) {
         expect(result.data.source).toBe("bank_receipt_pdf");
-        expect((result.data.metadata as any)?.receipt?.fileName).toBe(
-          "1_квитанція.pdf"
-        );
+        expect(
+          (result.data.metadata as { receipt?: { fileName?: string } } | null)
+            ?.receipt?.fileName
+        ).toBe("1_квитанція.pdf");
       }
     });
 

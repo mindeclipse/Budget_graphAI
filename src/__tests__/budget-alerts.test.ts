@@ -97,7 +97,7 @@ describe("Budget Alerts Service", () => {
         .spyOn(telegramModule, "sendTelegramMessage")
         .mockResolvedValue(true);
 
-      const insertedAlerts: any[] = [];
+      const insertedAlerts: Array<{ alert_type: string }> = [];
       const fakeSupabase = {
         from: vi.fn().mockImplementation((table: string) => {
           if (table === "budget_alerts") {
@@ -143,7 +143,7 @@ describe("Budget Alerts Service", () => {
         .spyOn(telegramModule, "sendTelegramMessage")
         .mockResolvedValue(true);
 
-      const insertedAlerts: any[] = [];
+      const insertedAlerts: Array<{ alert_type: string }> = [];
       const fakeSupabase = {
         from: vi.fn().mockImplementation((table: string) => {
           if (table === "budget_alerts") {

@@ -1,13 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Providers } from "@/components/Providers";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { getAppUrl } from "@/lib/app-url";
 import { Toaster } from "sonner";
 import "./globals.css";
 
-const appUrl =
-  process.env.APP_URL ||
-  process.env.NEXT_PUBLIC_APP_URL ||
-  "https://budget-graph-ai-w8r2.vercel.app";
+const appUrl = getAppUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),

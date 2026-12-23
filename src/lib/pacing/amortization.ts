@@ -56,7 +56,8 @@ export function calculateActivePastAmortizations(
     const totalMonths = Number(amortization.months);
     if (isNaN(totalMonths) || totalMonths <= 1) continue;
 
-    const rawDate = tx.created_at || (tx as any).date;
+    const rawDate =
+      tx.created_at || (tx as Transaction & { date?: string }).date;
     if (!rawDate) continue;
     const txDate = new Date(rawDate);
     if (isNaN(txDate.getTime())) continue;
@@ -81,16 +82,4 @@ export function calculateActivePastAmortizations(
   }
 
   return obligations;
-}
-
-/**
- * За правилом чистого кеш-флоу (Cash Flow): гроші списано на 100% у місяці покупки,
- * тому в наступних місяцях фіктивні зобов'язання не стягуються, щоб уникнути подвійного списання грошей.
- */
-export async function loadPastAmortizationObligations(
-  _supabaseAdmin: any,
-  _startDate: Date,
-  _now: Date = new Date()
-): Promise<UpcomingObligation[]> {
-  return [];
 }

@@ -9,7 +9,15 @@ export interface WishlistCardProps {
   savingsGoals?: SavingsGoal[];
   onRefresh: () => void | Promise<void>;
   onConvertToCostPerUse?: (item: WishlistItem) => void;
-  onAddOptimistic?: (item: any) => void;
+  onAddOptimistic?: (
+    item: Partial<WishlistItem> & {
+      title: string;
+      estimated_price: number;
+      currency: string;
+      category_name: string;
+      cooling_days: number;
+    }
+  ) => void;
   onResolveOptimistic?: (id: number, status: "saved" | "purchased") => void;
   onDeleteOptimistic?: (id: number) => void;
 }

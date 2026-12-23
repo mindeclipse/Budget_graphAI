@@ -1,86 +1,131 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
-// Mock haptics
-const mockTriggerHaptic = vi.fn();
+const triggerHapticMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/haptics", () => ({
-  triggerHaptic: (type: string) => mockTriggerHaptic(type),
+  triggerHaptic: triggerHapticMock,
 }));
 
-describe("MobileBottomBar Ergonomics & Haptic Feedback Logic", () => {
+import {
+  MobileBottomBar,
+  MobileBottomBarProps,
+} from "@/components/dashboard/MobileBottomBar";
+
+interface ButtonPropsLike {
+  type?: string;
+  "aria-label"?: string;
+  "aria-current"?: string;
+  onClick?: () => void;
+  children?: React.ReactNode;
+}
+
+function collectButtonElements(
+  node: React.ReactNode
+): React.ReactElement<ButtonPropsLike>[] {
+  const result: React.ReactElement<ButtonPropsLike>[] = [];
+
+  const visit = (current: React.ReactNode): void => {
+    if (Array.isArray(current)) {
+      current.forEach(visit);
+      return;
+    }
+    if (!React.isValidElement(current)) return;
+
+    if (current.type === "button") {
+      result.push(current as React.ReactElement<ButtonPropsLike>);
+    }
+
+    const props = current.props as { children?: React.ReactNode } | undefined;
+    if (props?.children !== undefined) {
+      visit(props.children);
+    }
+  };
+
+  visit(node);
+  return result;
+}
+
+describe("MobileBottomBar Component (Production Implementation)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  describe("Мобільна ізоляція (Strict md:hidden constraint)", () => {
-    it("використовує клас md:hidden для повного приховування на десктопі", () => {
-      const desktopHiddenClass = "md:hidden";
-      expect(desktopHiddenClass).toBe("md:hidden");
-    });
-
-    it("розташовує острів-капсулу в самому низу екрана", () => {
-      const bottomClass = "bottom-5";
-      expect(bottomClass).toBe("bottom-5");
-    });
+  const makeProps = (
+    overrides: Partial<MobileBottomBarProps> = {}
+  ): MobileBottomBarProps => ({
+    activeTab: "overview",
+    onTabChange: vi.fn(),
+    onAddExpense: vi.fn(),
+    onOpenAi: vi.fn(),
+    ...overrides,
   });
 
-  describe("Логіка перемикання вкладок та тактильного відгуку", () => {
-    const handleTabClick = (
-      currentTab: "overview" | "history" | "wealth",
-      targetTab: "overview" | "history" | "wealth",
-      onTabChange: (t: "overview" | "history" | "wealth") => void
-    ) => {
-      if (currentTab !== targetTab) {
-        mockTriggerHaptic("selection");
-        onTabChange(targetTab);
-        return true;
-      }
-      return false;
-    };
+  it("рендерить мобільну навігацію лише для мобільних екранів із safe-area-inset-bottom", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(MobileBottomBar, makeProps())
+    );
 
-    it("перемикання на іншу вкладку викликає selection haptic та колбек", () => {
-      const onTabChange = vi.fn();
-      const changed = handleTabClick("overview", "history", onTabChange);
-
-      expect(changed).toBe(true);
-      expect(mockTriggerHaptic).toHaveBeenCalledWith("selection");
-      expect(onTabChange).toHaveBeenCalledWith("history");
-    });
-
-    it("клік по вже активній вкладці не викликає повторного перемикання чи вібрації", () => {
-      const onTabChange = vi.fn();
-      const changed = handleTabClick("history", "history", onTabChange);
-
-      expect(changed).toBe(false);
-      expect(mockTriggerHaptic).not.toHaveBeenCalled();
-      expect(onTabChange).not.toHaveBeenCalled();
-    });
+    expect(html).toContain('aria-label="Мобільна навігація"');
+    expect(html).toContain("md:hidden");
+    expect(html).toContain("env(safe-area-inset-bottom)");
+    expect(html).toContain('aria-label="Швидко додати витрату"');
+    expect(html).toContain("Аналітика");
+    expect(html).toContain("Історія");
+    expect(html).toContain("Капітал");
+    expect(html).toContain('aria-label="AI Фінансовий Коуч"');
+    expect(html).toContain("AI Коуч");
   });
 
-  describe("Логіка швидких дій під великий палець", () => {
-    const handleAddClick = (onAddExpense: () => void) => {
-      mockTriggerHaptic("medium");
-      onAddExpense();
-    };
+  it("коректно виставляє aria-current='page' тільки для активної вкладки", () => {
+    const overviewTree = MobileBottomBar(makeProps({ activeTab: "overview" }));
+    const overviewButtons = collectButtonElements(overviewTree);
+    expect(overviewButtons).toHaveLength(5);
+    expect(overviewButtons[0].props["aria-current"]).toBe("page");
+    expect(overviewButtons[1].props["aria-current"]).toBeUndefined();
+    expect(overviewButtons[3].props["aria-current"]).toBeUndefined();
 
-    const handleAiClick = (onOpenAi: () => void) => {
-      mockTriggerHaptic("light");
-      onOpenAi();
-    };
+    const historyHtml = renderToStaticMarkup(
+      React.createElement(MobileBottomBar, makeProps({ activeTab: "history" }))
+    );
+    const historyMatches = historyHtml.match(/aria-current="page"/g) || [];
+    expect(historyMatches).toHaveLength(1);
 
-    it("натискання центральної кнопки (+) активує medium haptic та відкриває форму витрати", () => {
-      const onAddExpense = vi.fn();
-      handleAddClick(onAddExpense);
+    const wealthTree = MobileBottomBar(makeProps({ activeTab: "wealth" }));
+    const wealthButtons = collectButtonElements(wealthTree);
+    expect(wealthButtons[3].props["aria-current"]).toBe("page");
+  });
 
-      expect(mockTriggerHaptic).toHaveBeenCalledWith("medium");
-      expect(onAddExpense).toHaveBeenCalled();
-    });
+  it("усі 5 кнопок мають type='button' та викликають реальні обробники з хаптіком", () => {
+    const props = makeProps({ activeTab: "overview" });
+    const tree = MobileBottomBar(props);
+    const buttons = collectButtonElements(tree);
 
-    it("натискання кнопки AI Коуча активує light haptic та відкриває панель аналізу", () => {
-      const onOpenAi = vi.fn();
-      handleAiClick(onOpenAi);
+    expect(buttons.every((b) => b.props.type === "button")).toBe(true);
 
-      expect(mockTriggerHaptic).toHaveBeenCalledWith("light");
-      expect(onOpenAi).toHaveBeenCalled();
-    });
+    // Клік по вже активній вкладці не перемикає стан і не спамить хаптік
+    buttons[0].props.onClick?.();
+    expect(props.onTabChange).not.toHaveBeenCalled();
+    expect(triggerHapticMock).not.toHaveBeenCalled();
+
+    // Клік по вкладці Історія
+    buttons[1].props.onClick?.();
+    expect(props.onTabChange).toHaveBeenCalledWith("history");
+    expect(triggerHapticMock).toHaveBeenCalledWith("selection");
+
+    // Центральна кнопка швидкого додавання витрати (+)
+    buttons[2].props.onClick?.();
+    expect(props.onAddExpense).toHaveBeenCalledTimes(1);
+    expect(triggerHapticMock).toHaveBeenCalledWith("medium");
+
+    // Вкладка Капітал
+    buttons[3].props.onClick?.();
+    expect(props.onTabChange).toHaveBeenCalledWith("wealth");
+
+    // Кнопка ШІ-Асистента
+    buttons[4].props.onClick?.();
+    expect(props.onOpenAi).toHaveBeenCalledTimes(1);
+    expect(triggerHapticMock).toHaveBeenCalledWith("light");
   });
 });

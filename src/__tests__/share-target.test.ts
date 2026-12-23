@@ -6,8 +6,15 @@ import {
 } from "@/lib/share-target/db";
 import { POST, GET } from "@/app/share-target/route";
 
+interface MockIdbRequest<T = unknown> {
+  result?: T;
+  onsuccess: (() => void) | null;
+  onerror?: (() => void) | null;
+  onupgradeneeded?: (() => void) | null;
+}
+
 describe("Web Share Target API & Storage", () => {
-  let mockStore: Map<number, any>;
+  let mockStore: Map<number, Record<string, unknown> & { id: number }>;
   let autoId: number;
 
   beforeEach(() => {
@@ -23,10 +30,13 @@ describe("Web Share Target API & Storage", () => {
       transaction: (_storeNames: string[], _mode: string) => {
         const tx = {
           objectStore: (_name: string) => ({
-            add: (record: any) => {
+            add: (record: Record<string, unknown>) => {
               const id = autoId++;
               mockStore.set(id, { ...record, id });
-              const req: any = { result: id };
+              const req: MockIdbRequest<number> = {
+                result: id,
+                onsuccess: null,
+              };
               setTimeout(() => {
                 req.onsuccess?.();
                 tx.oncomplete?.();
@@ -35,7 +45,12 @@ describe("Web Share Target API & Storage", () => {
             },
             getAll: () => {
               const list = Array.from(mockStore.values());
-              const req: any = { result: list };
+              const req: MockIdbRequest<
+                Array<Record<string, unknown> & { id: number }>
+              > = {
+                result: list,
+                onsuccess: null,
+              };
               setTimeout(() => {
                 req.onsuccess?.();
                 tx.oncomplete?.();
@@ -44,15 +59,15 @@ describe("Web Share Target API & Storage", () => {
             },
             delete: (id: number) => {
               mockStore.delete(id);
-              const req: any = {};
+              const req: MockIdbRequest = { onsuccess: null };
               setTimeout(() => {
                 req.onsuccess?.();
               }, 0);
               return req;
             },
           }),
-          oncomplete: null as any,
-          onerror: null as any,
+          oncomplete: null as (() => void) | null,
+          onerror: null as (() => void) | null,
         };
         return tx;
       },
@@ -61,7 +76,7 @@ describe("Web Share Target API & Storage", () => {
 
     const fakeIndexedDb = {
       open: (_name: string, _version: number) => {
-        const req: any = {
+        const req: MockIdbRequest<typeof fakeDb> = {
           result: fakeDb,
           onupgradeneeded: null,
           onsuccess: null,

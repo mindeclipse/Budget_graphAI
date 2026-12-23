@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Transaction GET error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     const transaction = await insertTransaction(supabase, parsed.data);
 
     return NextResponse.json({ success: true, transaction });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Transaction POST error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
@@ -108,7 +108,7 @@ export async function PATCH(req: NextRequest) {
     const updated = await updateTransactionRecord(supabase, parsed.data);
 
     return NextResponse.json({ success: true, updated });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Transaction PATCH error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
@@ -143,7 +143,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     return NextResponse.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Transaction DELETE error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },

@@ -30,7 +30,7 @@ export async function GET() {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API investments GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, investment: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API investments POST error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -103,7 +103,7 @@ export async function PATCH(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, investment: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API investments PATCH error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -138,7 +138,7 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API investments DELETE error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },

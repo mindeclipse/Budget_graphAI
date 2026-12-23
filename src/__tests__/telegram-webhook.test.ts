@@ -70,7 +70,7 @@ vi.mock("@/lib/telegram", () => ({
 }));
 
 // Mock @/lib/supabase-admin
-let lastInsertedTransaction: any = null;
+let lastInsertedTransaction: Record<string, unknown> | null = null;
 
 vi.mock("@/lib/supabase-admin", () => ({
   getSupabaseAdmin: () => ({
@@ -109,7 +109,7 @@ vi.mock("@/lib/supabase-admin", () => ({
         };
       }
       if (table === "transactions") {
-        const txBuilder: any = {
+        const txBuilder: Record<string, unknown> = {
           select: vi.fn().mockReturnThis(),
           is: vi.fn().mockReturnThis(),
           gte: vi.fn().mockReturnThis(),
@@ -130,7 +130,7 @@ vi.mock("@/lib/supabase-admin", () => ({
             },
             error: null,
           }),
-          insert: vi.fn((data: any) => {
+          insert: vi.fn((data: Record<string, unknown>) => {
             lastInsertedTransaction = data;
             return {
               select: vi.fn().mockReturnValue({
@@ -138,14 +138,17 @@ vi.mock("@/lib/supabase-admin", () => ({
                   data: {
                     id: 101,
                     ...data,
-                    created_at: data.created_at || new Date().toISOString(),
+                    created_at:
+                      (data.created_at as string | undefined) ||
+                      new Date().toISOString(),
                   },
                   error: null,
                 }),
               }),
             };
           }),
-          then: (resolve: any) => resolve({ data: [], error: null }),
+          then: (resolve: (val: { data: unknown[]; error: null }) => void) =>
+            resolve({ data: [], error: null }),
         };
         return txBuilder;
       }
@@ -844,7 +847,8 @@ describe("Telegram Bot Utilities & Logic", () => {
               eq: vi.fn().mockReturnThis(),
               maybeSingle: vi.fn().mockResolvedValue({ data: null }),
               csv: vi.fn().mockResolvedValue(""),
-              then: (resolve: any) => resolve({ data: [] }),
+              then: (resolve: (val: { data: unknown[] }) => void) =>
+                resolve({ data: [] }),
             };
           }
           if (table === "savings_goals") {
@@ -1546,11 +1550,11 @@ describe("Telegram Bot Utilities & Logic", () => {
       const mockSupabase = {
         from: vi.fn((table: string) => {
           if (table === "budget_cycles") {
-            const builder: any = {
-              select: vi.fn().mockReturnThis(),
-              eq: vi.fn().mockReturnThis(),
-              order: vi.fn().mockReturnThis(),
-              limit: vi.fn().mockReturnThis(),
+            const builder = {
+              select: vi.fn(),
+              eq: vi.fn(),
+              order: vi.fn(),
+              limit: vi.fn(),
               maybeSingle: vi.fn().mockResolvedValue({
                 data: {
                   id: 1,
@@ -1620,11 +1624,11 @@ describe("Telegram Bot Utilities & Logic", () => {
       const mockSupabase = {
         from: vi.fn((table: string) => {
           if (table === "budget_cycles") {
-            const builder: any = {
-              select: vi.fn().mockReturnThis(),
-              eq: vi.fn().mockReturnThis(),
-              order: vi.fn().mockReturnThis(),
-              limit: vi.fn().mockReturnThis(),
+            const builder = {
+              select: vi.fn(),
+              eq: vi.fn(),
+              order: vi.fn(),
+              limit: vi.fn(),
               maybeSingle: vi.fn().mockResolvedValue({
                 data: {
                   budget_limit: 30000,
@@ -1652,7 +1656,7 @@ describe("Telegram Bot Utilities & Logic", () => {
               eq: vi.fn().mockReturnThis(),
               maybeSingle: vi.fn().mockResolvedValue({ data: null }),
               csv: vi.fn().mockResolvedValue(""),
-              then: (resolve: any) =>
+              then: (resolve: (val: { data: unknown[] }) => void) =>
                 resolve({
                   data: [
                     {
@@ -1714,7 +1718,7 @@ describe("Telegram Bot Utilities & Logic", () => {
 
   describe("generateBudgetDashboardImage", () => {
     it("генерує валідний PNG буфер розміром 1000x560", async () => {
-      const mockPacing: any = {
+      const mockPacing = {
         cycle: {
           startDate: "2026-09-01T00:00:00.000Z",
           endDate: "2026-09-30T23:59:59.999Z",
@@ -1747,10 +1751,15 @@ describe("Telegram Bot Utilities & Logic", () => {
         },
       };
 
-      const buf = await generateBudgetDashboardImage(mockPacing, {
-        cushionCurrent: 75000,
-        monthRoundupAmount: 350,
-      });
+      const buf = await generateBudgetDashboardImage(
+        mockPacing as unknown as Parameters<
+          typeof generateBudgetDashboardImage
+        >[0],
+        {
+          cushionCurrent: 75000,
+          monthRoundupAmount: 350,
+        }
+      );
 
       expect(buf).toBeInstanceOf(Buffer);
       expect(buf.length).toBeGreaterThan(1000);
@@ -2204,21 +2213,25 @@ describe("Telegram Bot Utilities & Logic", () => {
       );
 
       expect(lastInsertedTransaction).toBeDefined();
-      expect(lastInsertedTransaction.created_at).toBe(
-        "2026-09-17T11:55:00.000Z"
-      );
-      expect(lastInsertedTransaction.metadata?.receipt).toBeDefined();
-      expect(lastInsertedTransaction.metadata.receipt.fileName).toBe(
-        "privat24_receipt.pdf"
-      );
-      expect(lastInsertedTransaction.metadata.receipt.mimeType).toBe(
-        "application/pdf"
-      );
-      expect(lastInsertedTransaction.metadata.receipt.base64).toBeDefined();
-      expect(lastInsertedTransaction.metadata.receipt.bankName).toBe(
-        "ПриватБанк"
-      );
-      expect(lastInsertedTransaction.metadata.receipt.purpose).toBe(
+      const inserted = lastInsertedTransaction as {
+        created_at?: string;
+        metadata?: {
+          receipt?: {
+            fileName?: string;
+            mimeType?: string;
+            base64?: string;
+            bankName?: string;
+            purpose?: string;
+          };
+        };
+      };
+      expect(inserted.created_at).toBe("2026-09-17T11:55:00.000Z");
+      expect(inserted.metadata?.receipt).toBeDefined();
+      expect(inserted.metadata?.receipt?.fileName).toBe("privat24_receipt.pdf");
+      expect(inserted.metadata?.receipt?.mimeType).toBe("application/pdf");
+      expect(inserted.metadata?.receipt?.base64).toBeDefined();
+      expect(inserted.metadata?.receipt?.bankName).toBe("ПриватБанк");
+      expect(inserted.metadata?.receipt?.purpose).toBe(
         "Переказ власних коштів"
       );
     });

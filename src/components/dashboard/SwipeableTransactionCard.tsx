@@ -24,8 +24,26 @@ const TIME_FMT = new Intl.DateTimeFormat("uk-UA", {
   timeZone: "Europe/Kyiv",
 });
 
-const SWIPE_THRESHOLD = 75;
-const MAX_RUBBER_BAND = 130;
+export const SWIPE_THRESHOLD = 75;
+export const MAX_RUBBER_BAND = 130;
+
+export function detectSwipeIntent(
+  diffX: number,
+  diffY: number
+): "horizontal" | "vertical" | null {
+  if (Math.abs(diffX) <= 8 && Math.abs(diffY) <= 8) return null;
+  return Math.abs(diffX) > Math.abs(diffY) ? "horizontal" : "vertical";
+}
+
+export function calculateRubberBandOffset(diffX: number): number {
+  const sign = Math.sign(diffX);
+  const absDiff = Math.abs(diffX);
+  if (absDiff <= SWIPE_THRESHOLD) return diffX;
+
+  const excess = absDiff - SWIPE_THRESHOLD;
+  const damped = Math.pow(excess, 0.72) * 2;
+  return sign * Math.min(SWIPE_THRESHOLD + damped, MAX_RUBBER_BAND);
+}
 
 export interface SwipeableTransactionCardProps {
   transaction: Transaction;
@@ -112,16 +130,15 @@ export const SwipeableTransactionCard = memo(function SwipeableTransactionCard({
 
     // Визначаємо намір користувача: вертикальний скрол чи горизонтальний свайп
     if (isHorizontalSwipeRef.current === null) {
-      if (Math.abs(diffX) > 8 || Math.abs(diffY) > 8) {
-        if (Math.abs(diffX) > Math.abs(diffY)) {
-          isHorizontalSwipeRef.current = true;
-        } else {
-          // Користувач скролить вертикально — не блокуємо нативний скрол
-          isHorizontalSwipeRef.current = false;
-          setIsDragging(false);
-          setOffsetX(0);
-          return;
-        }
+      const intent = detectSwipeIntent(diffX, diffY);
+      if (intent === "horizontal") {
+        isHorizontalSwipeRef.current = true;
+      } else if (intent === "vertical") {
+        // Користувач скролить вертикально — не блокуємо нативний скрол
+        isHorizontalSwipeRef.current = false;
+        setIsDragging(false);
+        setOffsetX(0);
+        return;
       } else {
         return;
       }
@@ -130,15 +147,8 @@ export const SwipeableTransactionCard = memo(function SwipeableTransactionCard({
     if (!isHorizontalSwipeRef.current) return;
 
     // Розрахунок зміщення з еластичним супротивом (Rubber-banding)
-    const sign = Math.sign(diffX);
     const absDiff = Math.abs(diffX);
-    let dampedX = diffX;
-
-    if (absDiff > SWIPE_THRESHOLD) {
-      const excess = absDiff - SWIPE_THRESHOLD;
-      const damped = Math.pow(excess, 0.72) * 2;
-      dampedX = sign * Math.min(SWIPE_THRESHOLD + damped, MAX_RUBBER_BAND);
-    }
+    const dampedX = calculateRubberBandOffset(diffX);
 
     setOffsetX(dampedX);
     currentOffsetRef.current = dampedX;

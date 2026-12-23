@@ -1,6 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { CategoryType } from "@/constants/categories";
-import { TransactionMetadata } from "@/types/finance";
+import { Transaction, TransactionMetadata } from "@/types/finance";
 import {
   computeSafeDailyBudget,
   DailyBudgetInfo,
@@ -26,7 +26,7 @@ export async function recordTelegramTransaction(
     metadata?: TransactionMetadata;
   }
 ): Promise<{
-  transaction: Record<string, unknown> & { id: number };
+  transaction: Transaction;
   dailyBudget: DailyBudgetInfo | null;
   roundupResult: Awaited<ReturnType<typeof processExpenseRoundup>> | null;
 }> {
@@ -67,7 +67,7 @@ export async function recordTelegramTransaction(
 
       if (existingTx) {
         return {
-          transaction: existingTx as Record<string, unknown> & { id: number },
+          transaction: existingTx as Transaction,
           dailyBudget: null,
           roundupResult: null,
         };

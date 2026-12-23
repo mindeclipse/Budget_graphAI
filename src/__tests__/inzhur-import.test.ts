@@ -294,14 +294,16 @@ describe("Inzhur Statement Parser & Security", () => {
 
       // Логіка з useBudgetMetrics.ts:
       // if (t.exclude_from_budget || t.type !== "expense") return false;
-      const budgetExpenseFilter = (t: any) =>
-        !t.exclude_from_budget && t.type === "expense";
+      const budgetExpenseFilter = (t: {
+        exclude_from_budget?: boolean;
+        type?: string;
+      }) => !t.exclude_from_budget && t.type === "expense";
 
       const dailyExpenses = transactions.filter(budgetExpenseFilter);
       expect(dailyExpenses.length).toBe(0);
 
       // Натомість фільтр капіталу в CapitalHistoryCard їх успішно підхоплює
-      const capitalFilter = (t: any) =>
+      const capitalFilter = (t: (typeof transactions)[number]) =>
         !t.exclude_from_budget &&
         (t.type === "investment" ||
           t.category_name?.toLowerCase().includes("інвест") ||

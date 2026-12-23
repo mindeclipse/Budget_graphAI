@@ -70,12 +70,12 @@ export async function fetchTransactionsList(
   }
 
   const CHUNK_SIZE = 1000;
-  let data: any[] = [];
-  let error: any = null;
+  let data: Transaction[] = [];
+  let error: { code?: string; message?: string } | null = null;
 
   if (requestedLimit <= CHUNK_SIZE) {
     const res = await query.range(offset, offset + requestedLimit - 1);
-    data = res.data || [];
+    data = (res.data || []) as Transaction[];
     error = res.error;
   } else {
     let currentOffset = offset;
@@ -90,7 +90,7 @@ export async function fetchTransactionsList(
         error = res.error;
         break;
       }
-      const chunk = res.data || [];
+      const chunk = (res.data || []) as Transaction[];
       data.push(...chunk);
       if (chunk.length < fetchCount) {
         break;
@@ -133,16 +133,18 @@ export async function fetchTransactionsList(
         offset,
         offset + requestedLimit - 1
       );
-      data = (fallbackRes.data || []).map((t) => ({
+      data = (
+        (fallbackRes.data || []) as Omit<Transaction, "deleted_at">[]
+      ).map((t) => ({
         ...t,
         deleted_at: null,
       }));
       error = fallbackRes.error;
     } else {
-      const fallbackData: any[] = [];
+      const fallbackData: Transaction[] = [];
       let fallbackOffset = offset;
       let fallbackRemaining = requestedLimit;
-      let fallbackError: any = null;
+      let fallbackError: { code?: string; message?: string } | null = null;
 
       while (fallbackRemaining > 0) {
         const fetchCount = Math.min(fallbackRemaining, CHUNK_SIZE);
@@ -154,7 +156,9 @@ export async function fetchTransactionsList(
           fallbackError = fallbackRes.error;
           break;
         }
-        const chunk = (fallbackRes.data || []).map((t) => ({
+        const chunk = (
+          (fallbackRes.data || []) as Omit<Transaction, "deleted_at">[]
+        ).map((t) => ({
           ...t,
           deleted_at: null,
         }));

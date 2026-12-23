@@ -3,14 +3,14 @@
 import React from "react";
 import { Calendar, Plus, Trash2, Calculator } from "lucide-react";
 import { formatIsoToDisplayDate } from "./date-utils";
-import { BondCoupon } from "@/types/finance";
+import { BondCoupon, InvestmentAsset } from "@/types/finance";
 import { parseFlexibleNumber } from "@/lib/normalize";
 
 interface InvestmentAssetFormFieldsProps {
   name: string;
   setName: (val: string) => void;
-  assetType: "bonds" | "stocks" | "reit" | "crypto" | "deposit" | "other";
-  setAssetType: (val: any) => void;
+  assetType: InvestmentAsset["asset_type"];
+  setAssetType: (val: InvestmentAsset["asset_type"]) => void;
   currency: string;
   setCurrency: (val: string) => void;
   invested: string;
@@ -159,7 +159,9 @@ export const InvestmentAssetFormFields: React.FC<
           </label>
           <select
             value={assetType}
-            onChange={(e) => setAssetType(e.target.value as any)}
+            onChange={(e) =>
+              setAssetType(e.target.value as InvestmentAsset["asset_type"])
+            }
             className="w-full rounded-xl border border-zinc-700/80 bg-zinc-900 px-3 py-2.5 text-base text-white focus:border-indigo-500 focus:outline-none sm:text-sm"
           >
             <option value="bonds">ОВДП (Облігації)</option>
@@ -266,7 +268,7 @@ export const InvestmentAssetFormFields: React.FC<
               <Calendar size={15} />
             </button>
             <input
-              ref={hiddenDatePickerRef as any}
+              ref={hiddenDatePickerRef}
               type="date"
               tabIndex={-1}
               aria-hidden="true"

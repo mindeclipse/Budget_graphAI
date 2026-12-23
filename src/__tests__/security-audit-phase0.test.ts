@@ -66,8 +66,9 @@ describe("Phase 0 Security & Reliability Regressions", () => {
     const origSession = process.env.SESSION_SECRET;
     const origApi = process.env.APP_API_SECRET;
     const origPin = process.env.APP_ACCESS_PIN;
+    const mutableEnv = process.env as Record<string, string | undefined>;
     try {
-      (process.env as any).NODE_ENV = "production";
+      mutableEnv.NODE_ENV = "production";
       delete process.env.SESSION_SECRET;
       delete process.env.APP_API_SECRET;
       process.env.APP_ACCESS_PIN = "1234";
@@ -75,7 +76,7 @@ describe("Phase 0 Security & Reliability Regressions", () => {
         "Critical Security Error"
       );
     } finally {
-      (process.env as any).NODE_ENV = origEnv;
+      mutableEnv.NODE_ENV = origEnv;
       if (origSession !== undefined) process.env.SESSION_SECRET = origSession;
       else delete process.env.SESSION_SECRET;
       if (origApi !== undefined) process.env.APP_API_SECRET = origApi;
@@ -208,7 +209,9 @@ describe("Phase 0 Security & Reliability Regressions", () => {
           yield_percent: 16,
           currency: "UAH",
           is_archived: true,
-        } as any,
+        } as unknown as Parameters<
+          typeof calculateCapitalYieldMetrics
+        >[0]["investments"][number],
       ],
       savingsGoals: [],
       rates: { USD: 42, EUR: 46, PLN: 11 },

@@ -5,7 +5,7 @@ import {
   calculateWeightedCalendarPacing,
   isWeekendOrLeisureDay,
   simulatePurchaseImpact,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 import { Transaction } from "@/types/finance";
 
 describe("Weighted Calendar Pacing Engine (Step 4)", () => {

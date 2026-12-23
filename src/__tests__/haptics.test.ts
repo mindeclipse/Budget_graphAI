@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { triggerHaptic } from "@/lib/haptics";
 
 // Lightweight browser mock
-const mockNavigator: any = {};
-(global as any).window = { navigator: mockNavigator };
-Object.defineProperty(global, "navigator", {
+const mockNavigator: { vibrate?: (pattern: number | number[]) => boolean } = {};
+(
+  globalThis as unknown as { window: { navigator: typeof mockNavigator } }
+).window = { navigator: mockNavigator };
+Object.defineProperty(globalThis, "navigator", {
   value: mockNavigator,
   configurable: true,
   writable: true,
@@ -16,11 +18,11 @@ describe("Haptics Service (Tactile Feedback)", () => {
   });
 
   afterEach(() => {
-    delete (window.navigator as any).vibrate;
+    delete mockNavigator.vibrate;
   });
 
   it("повертає false, якщо navigator.vibrate не підтримується", () => {
-    delete (window.navigator as any).vibrate;
+    delete mockNavigator.vibrate;
     const result = triggerHaptic("light");
     expect(result).toBe(false);
   });

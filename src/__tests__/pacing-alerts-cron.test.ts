@@ -94,7 +94,7 @@ describe("Proactive Pacing Scheduled Alerts (Step 4)", () => {
       expect(result.success).toBe(true);
       expect(result.sent).toBe(true);
       expect(result.alertType).toBe("pacing_friday_radar");
-      expect(result.data.weekendThreeDayTotal).toBeGreaterThan(0);
+      expect(result.data?.weekendThreeDayTotal).toBeGreaterThan(0);
       expect(sendTelegramMessage).toHaveBeenCalledWith(
         expect.stringContaining("П'ятничний радар вихідних"),
         expect.any(Object)
@@ -274,8 +274,8 @@ describe("Proactive Pacing Scheduled Alerts (Step 4)", () => {
       expect(result.success).toBe(true);
       expect(result.sent).toBe(true);
       expect(result.alertType).toBe("pacing_monday_reset");
-      expect(result.data.weekendSpent).toBe(1000); // 600 + 400
-      expect(result.data.weekendTxsCount).toBe(2);
+      expect(result.data?.weekendSpent).toBe(1000); // 600 + 400
+      expect(result.data?.weekendTxsCount).toBe(2);
       expect(sendTelegramMessage).toHaveBeenCalledWith(
         expect.stringContaining("Понеділковий Runway Reset"),
         expect.any(Object)
@@ -307,10 +307,11 @@ describe("Proactive Pacing Scheduled Alerts (Step 4)", () => {
 
     it("у dev режимі без налаштованого CRON_SECRET дозволяє запуск", () => {
       const origNodeEnv = process.env.NODE_ENV;
-      (process.env as any).NODE_ENV = "development";
+      const mutableEnv = process.env as Record<string, string | undefined>;
+      mutableEnv.NODE_ENV = "development";
       const valid = validateCronAuthorization(null, undefined);
       expect(valid).toBe(true);
-      (process.env as any).NODE_ENV = origNodeEnv;
+      mutableEnv.NODE_ENV = origNodeEnv;
     });
   });
 });

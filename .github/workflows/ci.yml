@@ -34,7 +34,7 @@ jobs:
         run: npm run format:check
 
       - name: Run ESLint
-        run: npm run lint
+        run: npm run lint -- --max-warnings=0
 
       - name: Check TypeScript types
         run: npx tsc --noEmit
@@ -119,6 +119,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: "e2e-mock-bot-token"
           TELEGRAM_CHAT_ID: "123456789"
           TELEGRAM_WEBHOOK_SECRET: "e2e-test-telegram-webhook-secret-32"
+          NEXT_PUBLIC_APP_URL: "http://localhost:3005"
         run: npm run build
 
       - name: Run Playwright E2E Suite (Desktop + Mobile PWA)

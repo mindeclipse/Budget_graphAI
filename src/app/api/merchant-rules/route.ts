@@ -46,7 +46,7 @@ export async function GET() {
         },
       }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Merchant rules GET error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
       rule: returnedRule,
       message: "Правило мерчанта збережено",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Merchant rules POST error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
@@ -173,7 +173,7 @@ export async function DELETE(req: NextRequest) {
       deletedPattern: pattern.trim(),
       message: "Правило успішно видалено",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Merchant rules DELETE error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },

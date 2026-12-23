@@ -14,6 +14,9 @@ interface AddWishlistModalProps {
     item: Partial<WishlistItem> & {
       title: string;
       estimated_price: number;
+      currency: string;
+      category_name: string;
+      cooling_days: number;
     }
   ) => void;
   savingsGoals?: SavingsGoal[];

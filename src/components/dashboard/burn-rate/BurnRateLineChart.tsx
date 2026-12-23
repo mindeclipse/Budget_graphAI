@@ -64,7 +64,7 @@ export function BurnRateLineChart({
             content={(props) => (
               <BurnRateTooltip
                 active={props.active}
-                payload={props.payload as any}
+                payload={props.payload}
                 label={props.label}
               />
             )}
