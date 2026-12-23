@@ -1,6 +1,8 @@
 import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getCommercialRates } from "@/lib/currency";
+import { convertToUah, DEFAULT_RATES } from "@/lib/portfolio-analytics";
 import {
   costPerUseSchema,
   costPerUseUpdateSchema,
@@ -14,12 +16,15 @@ export async function GET() {
     }
 
     const supabaseAdmin = getSupabaseAdmin();
-    const { data, error } = await supabaseAdmin
-      .from("cost_per_use_items")
-      .select(
-        "id, item_name, category_name, purchase_price, currency, purchase_date, total_uses, benchmark_cost_per_use, target_cost_per_use, notes, last_used_at, created_at"
-      )
-      .order("created_at", { ascending: false });
+    const [{ data, error }, rates] = await Promise.all([
+      supabaseAdmin
+        .from("cost_per_use_items")
+        .select(
+          "id, item_name, category_name, purchase_price, currency, purchase_date, total_uses, benchmark_cost_per_use, target_cost_per_use, notes, last_used_at, created_at"
+        )
+        .order("created_at", { ascending: false }),
+      getCommercialRates().catch(() => DEFAULT_RATES),
+    ]);
 
     if (error) throw error;
 
@@ -28,14 +33,19 @@ export async function GET() {
 
     const items = (data || []).map((item) => {
       const price = Number(item.purchase_price || 0);
-      const uses = Math.max(1, Number(item.total_uses || 1));
-      const currentCost = Math.round((price / uses) * 100) / 100;
-      totalInvested += price;
+      const uses = Math.max(0, Number(item.total_uses ?? 0));
+      const currentCost =
+        uses > 0
+          ? Math.round((price / uses) * 100) / 100
+          : Math.round(price * 100) / 100;
+      totalInvested += convertToUah(price, item.currency, rates);
 
       let moneySaved = 0;
       let roiPercent = 0;
 
       if (
+        uses > 0 &&
+        price > 0 &&
         item.benchmark_cost_per_use &&
         Number(item.benchmark_cost_per_use) > 0
       ) {
@@ -43,7 +53,7 @@ export async function GET() {
         const totalBenchmarkValue = benchmark * uses;
         moneySaved = Math.max(0, totalBenchmarkValue - price);
         roiPercent = Math.round((totalBenchmarkValue / price) * 100);
-        totalMoneySaved += moneySaved;
+        totalMoneySaved += convertToUah(moneySaved, item.currency, rates);
       }
 
       return {
@@ -59,7 +69,7 @@ export async function GET() {
         items,
         metrics: {
           total_tracked_assets: items.length,
-          total_invested: totalInvested,
+          total_invested: Math.round(totalInvested),
           total_money_saved: Math.round(totalMoneySaved),
         },
       },
@@ -70,7 +80,7 @@ export async function GET() {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API cost-per-use GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -142,7 +152,7 @@ export async function POST(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, item: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API cost-per-use POST error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -180,7 +190,7 @@ export async function PATCH(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true, item: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API cost-per-use PATCH error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -215,7 +225,7 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API cost-per-use DELETE error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },

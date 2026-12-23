@@ -20,6 +20,7 @@ import {
   loadRecentDigestHistory,
   saveDigestHistory,
 } from "@/lib/ai-memory";
+import { hasRecordedBudgetAlert, recordBudgetAlert } from "@/lib/budget-alerts";
 
 /**
  * Генерує та надсилає Підсумковий AI-дайджест наприкінці зарплатного циклу
@@ -51,15 +52,13 @@ export async function generateCycleSummary(
   const cycle = cycleData;
   const cycleAlertKey = `cycle_summary_${cycle.id}`;
 
-  // 2. Дедуплікація
+  // 2. Дедуплікація (безпечно до PGRST116 при кількох записах)
   if (!options?.force) {
-    const { data: existingAlert } = await supabase
-      .from("budget_alerts")
-      .select("id")
-      .eq("alert_type", cycleAlertKey)
-      .maybeSingle();
+    const alreadySent = await hasRecordedBudgetAlert(supabase, {
+      alertType: cycleAlertKey,
+    });
 
-    if (existingAlert) {
+    if (alreadySent) {
       console.log("[CycleSummary] Summary already sent for cycle:", cycle.id);
       return { success: true, sent: false, reason: "already_sent_for_cycle" };
     }
@@ -236,10 +235,7 @@ export async function generateCycleSummary(
   const sent = await sendTelegramMessage(htmlMessage, replyMarkup);
 
   if (sent) {
-    await supabase.from("budget_alerts").insert({
-      alert_date: kyivTodayStr,
-      alert_type: cycleAlertKey,
-    });
+    await recordBudgetAlert(supabase, kyivTodayStr, cycleAlertKey);
     if (wealthSnapshot) {
       await saveWealthSnapshot(supabase, wealthSnapshot, {
         snapshotType: "cycle",
@@ -250,6 +246,12 @@ export async function generateCycleSummary(
       "[CycleSummary] Telegram message sent successfully for cycle:",
       cycle.id
     );
+  } else if (historyId) {
+    try {
+      await supabase.from("ai_digest_history").delete().eq("id", historyId);
+    } catch {
+      // ignore cleanup failure
+    }
   }
 
   return {

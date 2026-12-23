@@ -2,14 +2,43 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { cleanMerchantRaw } from "@/lib/normalize";
 import { checkDailyBudgetThreshold } from "@/lib/budget-alerts";
+import { syncRoundupGoalForParentLifecycle } from "@/lib/roundup-utils";
+import { getCurrencyRate } from "@/lib/currency";
+import { TransactionMetadata } from "@/types/finance";
+
+export type TransactionMutationPayload = Record<string, unknown> & {
+  amount?: number;
+  currency?: string;
+  original_amount?: number | null;
+  original_currency?: string | null;
+  type?: string;
+};
 
 export async function insertTransaction(
   supabase: SupabaseClient,
-  transactionData: any
+  transactionData: TransactionMutationPayload
 ) {
+  const payloadToInsert: TransactionMutationPayload = { ...transactionData };
+  const rawCurr = String(payloadToInsert.currency || "UAH")
+    .trim()
+    .toUpperCase();
+  const rawAmt = Number(payloadToInsert.amount || 0);
+
+  if (rawCurr && rawCurr !== "UAH" && rawAmt > 0) {
+    const rate = await getCurrencyRate(rawCurr);
+    if (rate > 0) {
+      payloadToInsert.original_amount =
+        payloadToInsert.original_amount ?? rawAmt;
+      payloadToInsert.original_currency =
+        payloadToInsert.original_currency ?? rawCurr;
+      payloadToInsert.amount = Math.round(rawAmt * rate * 100) / 100;
+      payloadToInsert.currency = "UAH";
+    }
+  }
+
   const { data, error } = await supabase
     .from("transactions")
-    .insert([transactionData])
+    .insert([payloadToInsert])
     .select()
     .single();
 
@@ -44,7 +73,7 @@ export async function updateTransactionRecord(
     tags?: string[];
     save_as_rule?: boolean;
     exclude_from_budget?: boolean;
-    metadata?: Record<string, any> | null;
+    metadata?: Record<string, unknown> | null;
   }
 ) {
   const {
@@ -58,7 +87,7 @@ export async function updateTransactionRecord(
     metadata,
   } = updatePayload;
 
-  const updateData: Record<string, any> = {};
+  const updateData: Record<string, unknown> = {};
   if (category_name) updateData.category_name = category_name;
   if (clean_title || merchant_raw)
     updateData.merchant_raw = clean_title || merchant_raw;
@@ -75,25 +104,31 @@ export async function updateTransactionRecord(
         .select("metadata")
         .eq("id", id)
         .single();
-      const existingMeta =
+      const existingMeta: TransactionMetadata =
         currentTx?.metadata && typeof currentTx.metadata === "object"
-          ? currentTx.metadata
+          ? (currentTx.metadata as TransactionMetadata)
           : {};
-      const mergedMeta: Record<string, any> = {
+      const mergedMeta: Record<string, unknown> = {
         ...existingMeta,
         ...metadata,
       };
       // Захист від затирання повної квитанції (base64/storagePath) полегшеною клієнтською копією
+      const incomingReceipt =
+        metadata.receipt && typeof metadata.receipt === "object"
+          ? (metadata.receipt as { base64?: unknown; storagePath?: unknown })
+          : null;
+      const existingReceipt =
+        existingMeta.receipt && typeof existingMeta.receipt === "object"
+          ? existingMeta.receipt
+          : null;
       if (
-        metadata.receipt &&
-        typeof metadata.receipt === "object" &&
-        !metadata.receipt.base64 &&
-        !metadata.receipt.storagePath &&
-        existingMeta.receipt &&
-        typeof existingMeta.receipt === "object" &&
-        (existingMeta.receipt.base64 || existingMeta.receipt.storagePath)
+        incomingReceipt &&
+        !incomingReceipt.base64 &&
+        !incomingReceipt.storagePath &&
+        existingReceipt &&
+        (existingReceipt.base64 || existingReceipt.storagePath)
       ) {
-        mergedMeta.receipt = existingMeta.receipt;
+        mergedMeta.receipt = existingReceipt;
       }
       Object.keys(mergedMeta).forEach((k) => {
         if (mergedMeta[k] === null) {
@@ -115,9 +150,15 @@ export async function updateTransactionRecord(
   if (save_as_rule && category_name) {
     // Використовуємо вже повернений рядок з .update().select() без зайвого SELECT-запиту
     const currentTx = updatedRows?.[0];
+    const currentMeta =
+      currentTx?.metadata && typeof currentTx.metadata === "object"
+        ? (currentTx.metadata as Record<string, unknown>)
+        : null;
 
     const sourceMerchant =
-      currentTx?.metadata?.raw_merchant ||
+      (typeof currentMeta?.raw_merchant === "string"
+        ? currentMeta.raw_merchant
+        : null) ||
       merchant_raw ||
       currentTx?.merchant_raw;
 
@@ -192,8 +233,15 @@ export async function deleteTransactionRecord(
     };
   }
 
+  // Перед видаленням віднімаємо активне автоокруглення від «Фінансової подушки» (якщо ще не віднято при soft delete)
+  await syncRoundupGoalForParentLifecycle(supabase, numId, "revert");
+
   if (permanent) {
-    // Безповоротне видалення
+    // Безповоротне видалення (каскадно з дочірніми сплітами/округленнями)
+    await supabase
+      .from("transactions")
+      .delete()
+      .eq("parent_transaction_id", numId);
     const { error } = await supabase
       .from("transactions")
       .delete()
@@ -226,7 +274,7 @@ export async function deleteTransactionRecord(
 
     if (softErr) throw softErr;
 
-    // Каскадне м'яке видалення для дочірніх сплітів (якщо видалено батьківську транзакцію)
+    // Каскадне м'яке видалення для дочірніх сплітів та округлень (якщо видалено батьківську транзакцію)
     await supabase
       .from("transactions")
       .update({ deleted_at: nowIso })

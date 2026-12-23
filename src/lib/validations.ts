@@ -96,7 +96,7 @@ export const recurringTemplateSchema = z.object({
     .number()
     .positive("Сума має бути додатною")
     .max(10_000_000, "Сума перевищує допустимий ліміт"),
-  currency: z.enum(["UAH", "USD"]).default("UAH"),
+  currency: z.enum(["UAH", "USD", "EUR", "PLN"]).default("UAH"),
   category_name: z.string().trim().min(1).max(100).default("Інше"),
   day_of_month: z.number().int().min(1).max(31, "День має бути від 1 до 31"),
   is_active: z.boolean().default(true),

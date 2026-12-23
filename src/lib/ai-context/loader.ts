@@ -15,6 +15,7 @@ import {
   convertToUah,
   DEFAULT_RATES,
   ExchangeRates,
+  isInvestmentArchivedOrMatured,
   isPiggyBank,
 } from "@/lib/portfolio-analytics";
 import {
@@ -573,7 +574,7 @@ export async function loadUnifiedFinancialContext(
   let archivedInvestmentsCount = 0;
 
   for (const inv of investments) {
-    if (inv.is_archived) {
+    if (isInvestmentArchivedOrMatured(inv, todayIso)) {
       archivedInvestmentsCount += 1;
       continue;
     }
@@ -697,9 +698,10 @@ export async function loadUnifiedFinancialContext(
       item.currency,
       rates
     );
-    const uses = Math.max(1, Number(item.total_uses) || 1);
+    const uses = Math.max(0, Number(item.total_uses ?? 0));
     cpuInvestedUah += priceUah;
     if (
+      uses > 0 &&
       item.benchmark_cost_per_use &&
       Number(item.benchmark_cost_per_use) > 0
     ) {
@@ -729,7 +731,7 @@ export async function loadUnifiedFinancialContext(
   const upcomingCapitalEvents: UnifiedUpcomingEvent[] = [];
   let hasReit = false;
   for (const inv of investments) {
-    if (inv.is_archived) continue;
+    if (isInvestmentArchivedOrMatured(inv, todayIso)) continue;
     if (inv.asset_type === "reit" && Number(inv.current_value) > 0) {
       hasReit = true;
     }

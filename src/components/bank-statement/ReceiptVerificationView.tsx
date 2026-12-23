@@ -107,7 +107,17 @@ export function ReceiptVerificationView({
             fileName: parsedReceipt.fileMeta.fileName,
             fileSize: parsedReceipt.fileMeta.fileSize,
             mimeType: parsedReceipt.fileMeta.mimeType,
-            base64: parsedReceipt.fileMeta.base64,
+            ...(parsedReceipt.fileMeta.storagePath
+              ? {
+                  storagePath: parsedReceipt.fileMeta.storagePath,
+                  hasContent: true,
+                }
+              : parsedReceipt.fileMeta.base64
+                ? {
+                    base64: parsedReceipt.fileMeta.base64,
+                    hasContent: true,
+                  }
+                : {}),
             bankName: parsedReceipt.bankName,
             purpose: parsedReceipt.purpose,
             payer: parsedReceipt.payer,
@@ -157,8 +167,12 @@ export function ReceiptVerificationView({
       toast.success("Квитанцію успішно збережено в системі!");
       onClose();
       onSuccess?.();
-    } catch (err: any) {
-      toast.error(err.message || "Помилка при збереженні");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : "Помилка при збереженні"
+      );
       setIsLoading(false);
     }
   };

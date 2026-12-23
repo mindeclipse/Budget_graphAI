@@ -313,6 +313,34 @@ describe("parsePrivatStatementRows", () => {
     expect(resto?.category_name).toBe("Кафе та ресторани");
   });
 
+  it("генерує унікальні external_id навіть для двох ідентичних рядків в одному файлі (без 23505)", () => {
+    const duplicateRows = [
+      headers,
+      [
+        "08.09.2026 10:15",
+        "Продукти",
+        "4627 **** **** 2001",
+        "Aqua Water",
+        "-25,00",
+        "UAH",
+      ],
+      [
+        "08.09.2026 10:15",
+        "Продукти",
+        "4627 **** **** 2001",
+        "Aqua Water",
+        "-25,00",
+        "UAH",
+      ],
+    ];
+    const { transactions } = parsePrivatStatementRows(duplicateRows);
+    expect(transactions).toHaveLength(2);
+    expect(transactions[0].external_id).not.toBe(transactions[1].external_id);
+    expect(transactions[1].external_id).toBe(
+      `${transactions[0].external_id}_1`
+    );
+  });
+
   it("генерує унікальні external_id", () => {
     const { transactions } = parsePrivatStatementRows(rows);
     const ids = transactions.map((t) => t.external_id);

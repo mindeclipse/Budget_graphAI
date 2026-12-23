@@ -2,6 +2,7 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { sendTelegramMessage } from "@/lib/telegram";
 import { getKyivDateString } from "@/lib/behavioral-metrics";
 import { getEffectiveTransactionExpense } from "@/lib/weighted-pacing";
+import { hasRecordedBudgetAlert, recordBudgetAlert } from "@/lib/budget-alerts";
 import { PacingAlertOptions, PacingAlertResult } from "./types";
 import { loadCyclePacingContext } from "./context-loader";
 import {
@@ -23,14 +24,12 @@ export async function generateMondayResetAlert(
 
   // 1. Дедуплікація: не надсилати повторно у той самий понеділок
   if (!options?.force) {
-    const { data: existingAlert } = await supabase
-      .from("budget_alerts")
-      .select("id")
-      .eq("alert_date", kyivTodayStr)
-      .eq("alert_type", "pacing_monday_reset")
-      .maybeSingle();
+    const alreadySent = await hasRecordedBudgetAlert(supabase, {
+      alertDate: kyivTodayStr,
+      alertType: "pacing_monday_reset",
+    });
 
-    if (existingAlert) {
+    if (alreadySent) {
       return {
         success: true,
         sent: false,
@@ -75,10 +74,7 @@ export async function generateMondayResetAlert(
   const sent = await sendTelegramMessage(messageText, replyMarkup);
 
   if (sent) {
-    await supabase.from("budget_alerts").insert({
-      alert_date: kyivTodayStr,
-      alert_type: "pacing_monday_reset",
-    });
+    await recordBudgetAlert(supabase, kyivTodayStr, "pacing_monday_reset");
   }
 
   return {

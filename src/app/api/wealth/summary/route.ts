@@ -2,6 +2,7 @@ import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getCommercialRates } from "@/lib/currency";
+import { convertToUah } from "@/lib/portfolio-analytics";
 import {
   WishlistItem,
   CostPerUseItem,
@@ -169,31 +170,50 @@ export async function GET(req: Request) {
       return item;
     });
 
-    const wishlistSavedAmount = wishlistItems
-      .filter((i) => i.status === "saved")
-      .reduce((sum, i) => sum + Number(i.estimated_price || 0), 0);
+    const wishlistSavedAmount = Math.round(
+      wishlistItems
+        .filter((i) => i.status === "saved")
+        .reduce(
+          (sum, i) =>
+            sum +
+            convertToUah(Number(i.estimated_price || 0), i.currency, rates),
+          0
+        )
+    );
     const coolingCount = wishlistItems.filter(
       (i) => i.status === "cooling"
     ).length;
     const readyCount = wishlistItems.filter((i) => i.status === "ready").length;
-    const pendingAmount = wishlistItems
-      .filter((i) => i.status === "cooling" || i.status === "ready")
-      .reduce((sum, i) => sum + Number(i.estimated_price || 0), 0);
+    const pendingAmount = Math.round(
+      wishlistItems
+        .filter((i) => i.status === "cooling" || i.status === "ready")
+        .reduce(
+          (sum, i) =>
+            sum +
+            convertToUah(Number(i.estimated_price || 0), i.currency, rates),
+          0
+        )
+    );
 
-    // Обробка вартості за використання (Cost-per-use ROI)
+    // Обробка вартості за використання (Cost-per-use ROI, без фейкового ROI при 0 використань)
     let totalInvested = 0;
     let totalMoneySaved = 0;
     const rawCpu = (costPerUseRes.data || []) as CostPerUseItem[];
     const cpuItems = rawCpu.map((item) => {
       const price = Number(item.purchase_price || 0);
-      const uses = Math.max(1, Number(item.total_uses || 1));
-      const currentCost = Math.round((price / uses) * 100) / 100;
-      totalInvested += price;
+      const uses = Math.max(0, Number(item.total_uses ?? 0));
+      const currentCost =
+        uses > 0
+          ? Math.round((price / uses) * 100) / 100
+          : Math.round(price * 100) / 100;
+      totalInvested += convertToUah(price, item.currency, rates);
 
       let moneySaved = 0;
       let roiPercent = 0;
 
       if (
+        uses > 0 &&
+        price > 0 &&
         item.benchmark_cost_per_use &&
         Number(item.benchmark_cost_per_use) > 0
       ) {
@@ -201,7 +221,7 @@ export async function GET(req: Request) {
         const totalBenchmarkValue = benchmark * uses;
         moneySaved = Math.max(0, totalBenchmarkValue - price);
         roiPercent = Math.round((totalBenchmarkValue / price) * 100);
-        totalMoneySaved += moneySaved;
+        totalMoneySaved += convertToUah(moneySaved, item.currency, rates);
       }
 
       return {
@@ -244,7 +264,7 @@ export async function GET(req: Request) {
           items: cpuItems,
           metrics: {
             total_tracked_assets: cpuItems.length,
-            total_invested: totalInvested,
+            total_invested: Math.round(totalInvested),
             total_money_saved: Math.round(totalMoneySaved),
           },
         },

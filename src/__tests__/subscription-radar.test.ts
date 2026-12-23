@@ -387,5 +387,71 @@ describe("Subscription Radar Engine", () => {
       expect(upcoming[0].status).toBe("paid");
       expect(upcoming[0].days_remaining).toBe(0);
     });
+
+    it("не зіставляє одну транзакцію з двома шаблонами, ігнорує порожній cleanMerchantRaw ('***') та клемпить 31 число в лютому", () => {
+      const twinTemplates: RecurringItem[] = [
+        {
+          id: 1,
+          title: "Apple",
+          amount: 120,
+          currency: "UAH",
+          category_name: "Підписки та сервіси",
+          day_of_month: 31,
+          is_active: true,
+        },
+        {
+          id: 2,
+          title: "Apple iCloud",
+          amount: 120,
+          currency: "UAH",
+          category_name: "Підписки та сервіси",
+          day_of_month: 31,
+          is_active: true,
+        },
+      ];
+
+      const txs: Transaction[] = [
+        {
+          id: 901,
+          merchant_raw: "***",
+          amount: 120,
+          currency: "UAH",
+          category_name: "Інше",
+          created_at: "2026-02-20T10:00:00Z",
+          source: "monobank",
+          type: "expense",
+        },
+        {
+          id: 902,
+          merchant_raw: "Apple",
+          amount: 120,
+          currency: "UAH",
+          category_name: "Підписки та сервіси",
+          created_at: "2026-02-25T10:00:00Z",
+          source: "monobank",
+          type: "expense",
+          metadata: { recurring_id: 2 },
+        },
+      ];
+
+      // 28 лютого 2026 (останній день короткого місяця)
+      const { upcoming, metrics } = buildUpcomingSchedule(
+        twinTemplates,
+        txs,
+        42.0,
+        new Date(2026, 1, 28)
+      );
+
+      const icloud = upcoming.find((u) => u.id === 2)!;
+      const appleOne = upcoming.find((u) => u.id === 1)!;
+
+      // Транзакція 902 прив'язана до id=2 через recurring_id, тому id=1 не перехоплює її, а '***' не матчить
+      expect(icloud.status).toBe("paid");
+      expect(icloud.matched_transaction_id).toBe(902);
+      expect(appleOne.status).toBe("due_today");
+      expect(appleOne.days_remaining).toBe(0);
+      expect(metrics.paid_this_month).toBe(120);
+      expect(metrics.remaining_this_month).toBe(120);
+    });
   });
 });

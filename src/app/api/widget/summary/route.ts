@@ -11,12 +11,12 @@ import {
   getRollingHabitBaselineIso,
   applyCreatedAtOrderAndLimit,
 } from "@/lib/cycle-utils";
-import { getKyivDateString } from "@/lib/behavioral-metrics";
+import { getKyivDateString, getKyivDayOfWeek } from "@/lib/date-kyiv";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import {
   calculateWeightedCalendarPacing,
   isWeekendOrLeisureDay,
-} from "@/lib/weighted-pacing";
+} from "@/lib/pacing";
 import { WidgetSummaryResponse, Transaction } from "@/types/finance";
 
 export const dynamic = "force-dynamic";
@@ -119,9 +119,9 @@ export async function GET(req: NextRequest) {
       throw txError;
     }
 
-    const validTx = (transactions || []).filter(
+    const validTx = ((transactions || []) as unknown as Transaction[]).filter(
       (t) => t.type === "expense" && !t.exclude_from_budget
-    ) as unknown as Transaction[];
+    );
 
     const cycleExpenseTx = validTx.filter((t) => {
       const time = new Date(t.created_at).getTime();
@@ -141,7 +141,8 @@ export async function GET(req: NextRequest) {
       recurringItems || [],
       cycleExpenseTx,
       usdRate,
-      now
+      now,
+      activeCycle?.start_date
     );
     const unpaidRecurringTotal = upcomingSchedule.metrics.remaining_this_month;
 
@@ -155,28 +156,8 @@ export async function GET(req: NextRequest) {
       is_paid: u.status === "paid",
     }));
 
-    // Зважений календарний темп за EMA (α)
-    const weightedPacing = calculateWeightedCalendarPacing(validTx, {
-      now,
-      startDate: cycleRange.startDate,
-      endDate: cycleRange.endDate,
-      totalBudgetLimit: budgetLimit,
-      currentExpenseTotal: totalCycleSpent,
-      upcomingObligations,
-    });
-
-    const isTodayWeekend = isWeekendOrLeisureDay(now.getDay());
-    const safeWeekdaySpend = weightedPacing.pacing.safeWeekdaySpend;
-    const safeWeekendSpend = weightedPacing.pacing.safeWeekendSpend;
-    const safeDailySpend = isTodayWeekend ? safeWeekendSpend : safeWeekdaySpend;
-
-    const remainingBudget = Math.round(
-      Math.max(0, budgetLimit - unpaidRecurringTotal - totalCycleSpent)
-    );
-
-    // 4. Розрахунок витрат за сьогодні (за київським часом Europe/Kyiv)
-    // Виключаємо регулярні підписки (source === 'recurring' або зіставлені за розкладом),
-    // оскільки вони вже зарезервовані в обов'язкових витратах циклу і не повинні зменшувати дискреційний денний ліміт.
+    // 4. Розділяємо витрати циклу на витрачені ДО початку сьогоднішнього дня (включно з оплаченими підписками)
+    // та сьогоднішні дискреційні витрати, щоб НЕ віднімати todaySpent двічі!
     const paidRecurringTxIds = new Set(
       upcomingSchedule.upcoming
         .filter((u) => u.status === "paid" && u.matched_transaction_id != null)
@@ -186,22 +167,49 @@ export async function GET(req: NextRequest) {
     const isRecurringTx = (t: Transaction) =>
       t.source === "recurring" ||
       (t.id != null && paidRecurringTxIds.has(t.id)) ||
-      Boolean((t.metadata as any)?.recurring_id);
+      Boolean(t.metadata?.recurring_id);
 
     const kyivTodayStr = getKyivDateString(now);
-    const todayAllTx = cycleExpenseTx.filter(
-      (t) => getKyivDateString(t.created_at) === kyivTodayStr
+    let spentBeforeToday = 0;
+    let todayDiscretionaryRaw = 0;
+    let todayRecurringRaw = 0;
+
+    for (const t of cycleExpenseTx) {
+      const amt = Number(t.amount || 0);
+      const txDayStr = getKyivDateString(t.created_at);
+      if (txDayStr === kyivTodayStr) {
+        if (isRecurringTx(t)) {
+          spentBeforeToday += amt;
+          todayRecurringRaw += amt;
+        } else {
+          todayDiscretionaryRaw += amt;
+        }
+      } else if (txDayStr < kyivTodayStr) {
+        spentBeforeToday += amt;
+      }
+    }
+
+    // Зважений календарний темп на початок сьогоднішнього дня (без повторного віднімання todaySpent)
+    const weightedPacing = calculateWeightedCalendarPacing(validTx, {
+      now,
+      startDate: cycleRange.startDate,
+      endDate: cycleRange.endDate,
+      totalBudgetLimit: budgetLimit,
+      currentExpenseTotal: spentBeforeToday,
+      upcomingObligations,
+    });
+
+    const isTodayWeekend = isWeekendOrLeisureDay(getKyivDayOfWeek(now));
+    const safeWeekdaySpend = weightedPacing.pacing.safeWeekdaySpend;
+    const safeWeekendSpend = weightedPacing.pacing.safeWeekendSpend;
+    const safeDailySpend = isTodayWeekend ? safeWeekendSpend : safeWeekdaySpend;
+
+    const remainingBudget = Math.round(
+      Math.max(0, budgetLimit - unpaidRecurringTotal - totalCycleSpent)
     );
 
-    const todayDiscretionaryTx = todayAllTx.filter((t) => !isRecurringTx(t));
-    const todayRecurringTx = todayAllTx.filter((t) => isRecurringTx(t));
-
-    const todaySpent = Math.round(
-      todayDiscretionaryTx.reduce((sum, t) => sum + Number(t.amount || 0), 0)
-    );
-    const todayRecurringSpent = Math.round(
-      todayRecurringTx.reduce((sum, t) => sum + Number(t.amount || 0), 0)
-    );
+    const todaySpent = Math.round(todayDiscretionaryRaw);
+    const todayRecurringSpent = Math.round(todayRecurringRaw);
     const todayRemaining = Math.max(0, safeDailySpend - todaySpent);
 
     // 5. Визначення статусу темпу (on_track, warning, exceeded)
@@ -274,15 +282,17 @@ export async function GET(req: NextRequest) {
         "Cache-Control": "private, max-age=30, stale-while-revalidate=60",
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[WidgetSummary] Error:", err);
+    const devMessage =
+      err instanceof Error ? err.message : "Помилка отримання даних віджета";
     return NextResponse.json(
       {
         success: false,
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка отримання даних віджета"
-            : err.message,
+            : devMessage,
       },
       { status: 500 }
     );

@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
       const { data, error: txError } = await supabaseAdmin
         .from("transactions")
         .select(
-          "id, amount, currency, merchant_raw, category_name, source, type, created_at, exclude_from_budget, tags, deleted_at"
+          "id, amount, currency, merchant_raw, category_name, source, type, created_at, exclude_from_budget, tags, deleted_at, metadata"
         )
         .is("deleted_at", null)
         .gte("created_at", fromDate.toISOString())
@@ -93,6 +93,8 @@ export async function GET(req: NextRequest) {
         "id, name, start_date, end_date, budget_limit, is_active, created_at"
       )
       .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     const now = new Date();
@@ -153,7 +155,7 @@ export async function GET(req: NextRequest) {
       upcoming,
       metrics,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API recurring/radar GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -208,7 +210,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API recurring/radar POST error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },

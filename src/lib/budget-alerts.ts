@@ -5,6 +5,84 @@ import {
   getKyivDateString,
   DailyBudgetInfo,
 } from "@/lib/classify-formatter";
+import { SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Безпечно перевіряє наявність запису в budget_alerts без падіння з PGRST116 (limit(1)).
+ */
+export async function hasRecordedBudgetAlert(
+  supabase: Pick<SupabaseClient, "from">,
+  filters: { alertType: string; alertDate?: string }
+): Promise<boolean> {
+  try {
+    const table = supabase.from("budget_alerts");
+    if (!table || typeof table.select !== "function") return false;
+
+    let query: unknown = table.select("id");
+    const chain = query as {
+      eq?: (col: string, val: string) => unknown;
+      order?: (col: string, opts: { ascending: boolean }) => unknown;
+      limit?: (n: number) => unknown;
+      maybeSingle?: () => Promise<{ data?: unknown; error?: unknown }>;
+    };
+
+    if (typeof chain.eq === "function") {
+      query = chain.eq("alert_type", filters.alertType);
+    }
+    if (filters.alertDate && typeof (query as typeof chain).eq === "function") {
+      query = (query as typeof chain).eq!("alert_date", filters.alertDate);
+    }
+    if (typeof (query as typeof chain).order === "function") {
+      query = (query as typeof chain).order!("id", { ascending: false });
+    }
+    if (typeof (query as typeof chain).limit === "function") {
+      query = (query as typeof chain).limit!(1);
+    }
+    const finalChain = query as typeof chain;
+    if (typeof finalChain.maybeSingle !== "function") return false;
+
+    const { data, error } = await finalChain.maybeSingle();
+    if (error && (error as { code?: string }).code === "PGRST116") {
+      // Якщо повернулось >1 рядка, це означає, що алерт точно вже існує
+      return true;
+    }
+    return Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ідемпотентно фіксує відправлений алерт у budget_alerts без падіння на 23505 при ?force=true.
+ */
+export async function recordBudgetAlert(
+  supabase: Pick<SupabaseClient, "from">,
+  alertDate: string,
+  alertType: string
+): Promise<void> {
+  try {
+    const table = supabase.from("budget_alerts") as unknown as {
+      upsert?: (
+        row: { alert_date: string; alert_type: string },
+        opts: { onConflict: string; ignoreDuplicates?: boolean }
+      ) => Promise<unknown>;
+      insert?: (row: {
+        alert_date: string;
+        alert_type: string;
+      }) => Promise<unknown>;
+    };
+    if (typeof table.upsert === "function") {
+      await table.upsert(
+        { alert_date: alertDate, alert_type: alertType },
+        { onConflict: "alert_date,alert_type", ignoreDuplicates: true }
+      );
+    } else if (typeof table.insert === "function") {
+      await table.insert({ alert_date: alertDate, alert_type: alertType });
+    }
+  } catch (err) {
+    console.warn("[BudgetAlert] Could not record alert:", err);
+  }
+}
 
 export function formatBudgetAlertMessage(params: {
   alertType: "daily_warning" | "daily_exceeded";
@@ -143,10 +221,7 @@ export async function checkDailyBudgetThreshold(
     const sent = await sendTelegramMessage(message);
 
     if (sent) {
-      await supabase.from("budget_alerts").insert({
-        alert_date: kyivTodayStr,
-        alert_type: targetAlertType,
-      });
+      await recordBudgetAlert(supabase, kyivTodayStr, targetAlertType);
       console.log(
         `[BudgetAlert] Telegram notification (${targetAlertType}) successfully sent.`
       );

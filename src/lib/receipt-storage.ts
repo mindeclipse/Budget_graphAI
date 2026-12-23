@@ -39,6 +39,9 @@ export async function uploadReceiptToStorage(
   fileName: string,
   mimeType: string
 ): Promise<string | null> {
+  if (!supabase?.storage || typeof supabase.storage.from !== "function") {
+    return null;
+  }
   try {
     const ext =
       mimeType === "application/pdf"

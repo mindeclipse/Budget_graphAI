@@ -3,6 +3,11 @@ import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifySessionToken } from "@/lib/session";
 import { calculatePersonalCpi, CpiTransaction } from "@/lib/personal-cpi";
+import {
+  getKyivCalendarMonthRangeForYearMonth,
+  getKyivMonthKey,
+  shiftKyivDateByYears,
+} from "@/lib/date-kyiv";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +25,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const now = new Date();
 
-    // Параметри вибірки поточного періоду (за замовчуванням поточний календарний місяць)
+    // Параметри вибірки поточного періоду (за замовчуванням поточний календарний місяць у Europe/Kyiv)
     const yearParam = searchParams.get("year");
     const monthParam = searchParams.get("month"); // 1-12
     const fromParam = searchParams.get("from");
@@ -28,6 +33,8 @@ export async function GET(req: NextRequest) {
 
     let currentStart: Date;
     let currentEnd: Date;
+    let yoyStart: Date;
+    let yoyEnd: Date;
     let currentPeriodLabel: string;
 
     if (fromParam && toParam) {
@@ -39,13 +46,37 @@ export async function GET(req: NextRequest) {
           { status: 400 }
         );
       }
-      currentPeriodLabel = `${currentStart.toLocaleDateString("uk-UA", { month: "short" })} – ${currentEnd.toLocaleDateString("uk-UA", { month: "short", year: "numeric" })}`;
+      yoyStart = shiftKyivDateByYears(currentStart, -1);
+      yoyEnd = shiftKyivDateByYears(currentEnd, -1);
+      currentPeriodLabel = `${currentStart.toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv", month: "short" })} – ${currentEnd.toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv", month: "short", year: "numeric" })}`;
     } else {
-      const year = yearParam ? parseInt(yearParam, 10) : now.getFullYear();
-      const month = monthParam ? parseInt(monthParam, 10) - 1 : now.getMonth();
-      currentStart = new Date(year, month, 1);
-      currentEnd = new Date(year, month + 1, 0, 23, 59, 59, 999);
+      const [kyivYear, kyivMonth] = getKyivMonthKey(now).split("-").map(Number);
+      const year = yearParam !== null ? Number(yearParam) : kyivYear;
+      const month = monthParam !== null ? Number(monthParam) : kyivMonth;
+
+      if (
+        !Number.isInteger(year) ||
+        year < 2000 ||
+        year > 2100 ||
+        !Number.isInteger(month) ||
+        month < 1 ||
+        month > 12
+      ) {
+        return NextResponse.json(
+          { error: "Invalid year or month parameter" },
+          { status: 400 }
+        );
+      }
+
+      const currRange = getKyivCalendarMonthRangeForYearMonth(year, month);
+      const yoyRange = getKyivCalendarMonthRangeForYearMonth(year - 1, month);
+      currentStart = currRange.startDate;
+      currentEnd = currRange.endDate;
+      yoyStart = yoyRange.startDate;
+      yoyEnd = yoyRange.endDate;
+
       currentPeriodLabel = currentStart.toLocaleDateString("uk-UA", {
+        timeZone: "Europe/Kyiv",
         month: "long",
         year: "numeric",
       });
@@ -53,30 +84,31 @@ export async function GET(req: NextRequest) {
 
     const supabase = getSupabaseAdmin();
 
-    // 2-3. Паралельна вибірка поточного періоду та YoY (Strict projection + .limit)
-    const yoyStart = new Date(currentStart);
-    yoyStart.setFullYear(yoyStart.getFullYear() - 1);
-    const yoyEnd = new Date(currentEnd);
-    yoyEnd.setFullYear(yoyEnd.getFullYear() - 1);
-
+    // 2-3. Паралельна вибірка поточного періоду та YoY (з виключенням split-батьків та exclude_from_budget)
     const [
       { data: currData, error: currErr },
       { data: yoyData, error: yoyErr },
     ] = await Promise.all([
       supabase
         .from("transactions")
-        .select("id, amount, category_name, created_at, type")
+        .select(
+          "id, amount, category_name, created_at, type, exclude_from_budget"
+        )
         .is("deleted_at", null)
         .eq("type", "expense")
+        .eq("exclude_from_budget", false)
         .gte("created_at", currentStart.toISOString())
         .lte("created_at", currentEnd.toISOString())
         .order("created_at", { ascending: false })
         .limit(2000),
       supabase
         .from("transactions")
-        .select("id, amount, category_name, created_at, type")
+        .select(
+          "id, amount, category_name, created_at, type, exclude_from_budget"
+        )
         .is("deleted_at", null)
         .eq("type", "expense")
+        .eq("exclude_from_budget", false)
         .gte("created_at", yoyStart.toISOString())
         .lte("created_at", yoyEnd.toISOString())
         .order("created_at", { ascending: false })
@@ -101,6 +133,7 @@ export async function GET(req: NextRequest) {
       []) as CpiTransaction[];
     let periodMode: "yoy" | "baseline" = "yoy";
     let previousPeriodLabel = yoyStart.toLocaleDateString("uk-UA", {
+      timeZone: "Europe/Kyiv",
       month: "long",
       year: "numeric",
     });
@@ -112,6 +145,7 @@ export async function GET(req: NextRequest) {
         .select("created_at")
         .is("deleted_at", null)
         .eq("type", "expense")
+        .eq("exclude_from_budget", false)
         .order("created_at", { ascending: true })
         .limit(1);
 
@@ -123,17 +157,21 @@ export async function GET(req: NextRequest) {
 
         const { data: baseData } = await supabase
           .from("transactions")
-          .select("id, amount, category_name, created_at, type")
+          .select(
+            "id, amount, category_name, created_at, type, exclude_from_budget"
+          )
           .is("deleted_at", null)
           .eq("type", "expense")
+          .eq("exclude_from_budget", false)
           .gte("created_at", baseStart.toISOString())
           .lte("created_at", baseEnd.toISOString())
-          .order("created_at", { ascending: false });
+          .order("created_at", { ascending: false })
+          .limit(2000);
 
         if (baseData && baseData.length > 0) {
           comparisonTransactions = baseData as CpiTransaction[];
           periodMode = "baseline";
-          previousPeriodLabel = `Базовий період (${baseStart.toLocaleDateString("uk-UA", { month: "short", year: "numeric" })})`;
+          previousPeriodLabel = `Базовий період (${baseStart.toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv", month: "short", year: "numeric" })})`;
         }
       }
     }
@@ -157,14 +195,18 @@ export async function GET(req: NextRequest) {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API personal-cpi error]:", error);
+    const devMessage =
+      error instanceof Error && error.message
+        ? error.message
+        : "Internal server error";
     return NextResponse.json(
       {
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка розрахунку персональної інфляції"
-            : error?.message || "Internal server error",
+            : devMessage,
       },
       { status: 500 }
     );

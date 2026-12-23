@@ -2,6 +2,7 @@ import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { savingsGoalSchema, savingsGoalUpdateSchema } from "@/lib/validations";
+import { adjustSavingsGoalBalance } from "@/lib/roundup-utils";
 import { z } from "zod";
 
 const depositActionSchema = z.object({
@@ -34,7 +35,7 @@ export async function GET() {
         },
       }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API savings-goals GET error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -51,16 +52,15 @@ export async function POST(req: Request) {
 
     const rawBody = await req.json();
 
-    // Перевірка на дію "deposit" (поповнення скарбнички)
+    // Перевірка на дію "deposit" (атомарне поповнення скарбнички через RPC)
     const depositParsed = depositActionSchema.safeParse(rawBody);
     if (depositParsed.success) {
       const { goal_id, amount } = depositParsed.data;
       const supabaseAdmin = getSupabaseAdmin();
 
-      // Отримуємо поточну суму
       const { data: currentGoal, error: fetchErr } = await supabaseAdmin
         .from("savings_goals")
-        .select("current_amount")
+        .select("*")
         .eq("id", goal_id)
         .single();
 
@@ -71,17 +71,29 @@ export async function POST(req: Request) {
         );
       }
 
-      const newAmount = Number(currentGoal.current_amount || 0) + amount;
-      const { data: updatedGoal, error: updateErr } = await supabaseAdmin
+      const adj = await adjustSavingsGoalBalance(
+        supabaseAdmin,
+        goal_id,
+        Number(currentGoal.current_amount || 0),
+        amount
+      );
+      if (!adj.updated) {
+        throw new Error("Не вдалося оновити баланс скарбнички");
+      }
+
+      const { data: refreshedGoal } = await supabaseAdmin
         .from("savings_goals")
-        .update({ current_amount: newAmount })
+        .select("*")
         .eq("id", goal_id)
-        .select()
         .single();
 
-      if (updateErr) throw updateErr;
-
-      return NextResponse.json({ success: true, goal: updatedGoal });
+      return NextResponse.json({
+        success: true,
+        goal: refreshedGoal || {
+          ...currentGoal,
+          current_amount: adj.newBalance,
+        },
+      });
     }
 
     // Звичайне створення нової цілі
@@ -119,7 +131,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: true, goal: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API savings-goals POST error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -171,11 +183,17 @@ export async function PATCH(req: Request) {
           { status: 400 }
         );
       }
+      if (error.code === "PGRST116") {
+        return NextResponse.json(
+          { error: "Скарбничку не знайдено" },
+          { status: 404 }
+        );
+      }
       throw error;
     }
 
     return NextResponse.json({ success: true, goal: data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API savings-goals PATCH error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },
@@ -214,7 +232,7 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API savings-goals DELETE error]:", error);
     return NextResponse.json(
       { error: getSafeErrorMessage(error) },

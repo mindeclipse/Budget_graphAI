@@ -13,9 +13,11 @@ import {
 import { CategoryType } from "@/constants/categories";
 import { extractTagsAndComment } from "@/lib/tag-utils";
 import {
+  AllowedReceiptMimeType,
   detectReceiptMimeType,
   normalizeReceiptFileName,
 } from "@/lib/receipt-validation";
+import { uploadReceiptToStorage } from "@/lib/receipt-storage";
 import { TransactionReceiptMetadata } from "@/types/finance";
 import { SupabaseClient } from "@supabase/supabase-js";
 
@@ -50,6 +52,33 @@ function parseCaption(captionText?: string): {
     tags: parsed.tags,
     comment: parsed.comment || undefined,
     category: normalized !== "Інше" ? normalized : null,
+  };
+}
+
+async function buildStoredReceiptMetadata(
+  supabaseAdmin: SupabaseClient,
+  buffer: Buffer,
+  fileName: string,
+  mimeType: AllowedReceiptMimeType,
+  extra: { bankName?: string; purpose?: string }
+): Promise<TransactionReceiptMetadata> {
+  const storagePath = await uploadReceiptToStorage(
+    supabaseAdmin,
+    buffer,
+    fileName,
+    mimeType
+  );
+
+  return {
+    fileName,
+    fileSize: buffer.length,
+    mimeType,
+    ...(storagePath
+      ? { storagePath, hasContent: true }
+      : { base64: buffer.toString("base64"), hasContent: true }),
+    attachedAt: new Date().toISOString(),
+    bankName: extra.bankName,
+    purpose: extra.purpose,
   };
 }
 
@@ -117,15 +146,16 @@ export async function handlePhotoReceipt(
     verifiedMime
   );
 
-  const receiptPayload: TransactionReceiptMetadata = {
-    fileName: safeFileName,
-    fileSize: downloaded.buffer.length,
-    mimeType: verifiedMime,
-    base64: downloaded.buffer.toString("base64"),
-    attachedAt: new Date().toISOString(),
-    bankName: receipt.bankName,
-    purpose: receipt.purpose,
-  };
+  const receiptPayload = await buildStoredReceiptMetadata(
+    supabaseAdmin,
+    downloaded.buffer,
+    safeFileName,
+    verifiedMime,
+    {
+      bankName: receipt.bankName,
+      purpose: receipt.purpose,
+    }
+  );
 
   const { transaction, dailyBudget, roundupResult } =
     await recordTelegramTransaction(supabaseAdmin, {
@@ -231,15 +261,16 @@ export async function handleDocumentReceipt(
     verifiedMime
   );
 
-  const receiptPayload: TransactionReceiptMetadata = {
-    fileName: safeFileName,
-    fileSize: downloaded.buffer.length,
-    mimeType: verifiedMime,
-    base64: downloaded.buffer.toString("base64"),
-    attachedAt: new Date().toISOString(),
-    bankName: receipt.bankName,
-    purpose: receipt.purpose,
-  };
+  const receiptPayload = await buildStoredReceiptMetadata(
+    supabaseAdmin,
+    downloaded.buffer,
+    safeFileName,
+    verifiedMime,
+    {
+      bankName: receipt.bankName,
+      purpose: receipt.purpose,
+    }
+  );
 
   const { transaction, dailyBudget, roundupResult } =
     await recordTelegramTransaction(supabaseAdmin, {

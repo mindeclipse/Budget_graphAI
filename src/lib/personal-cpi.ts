@@ -4,6 +4,8 @@ export interface CpiTransaction {
   category_name: string;
   created_at: string;
   type?: string;
+  exclude_from_budget?: boolean | null;
+  deleted_at?: string | null;
 }
 
 export interface CpiCategoryStats {
@@ -92,7 +94,8 @@ export interface CalculateCpiOptions {
 
 /**
  * Розраховує Персональний індекс інфляції (Personal CPI) на основі реального середнього чека
- * у базових категоріях повсякденного попиту (продукти, куріння, кафе та ресторани).
+ * у базових категоріях повсякденного попиту (індекс Ласпейреса з фіксованими вагами базового періоду
+ * для уникнення парадоксу Сімпсона при зміні частоти покупок між категоріями).
  */
 export function calculatePersonalCpi(
   currentTransactions: CpiTransaction[],
@@ -105,9 +108,11 @@ export function calculatePersonalCpi(
   const previousPeriodLabel = options.previousPeriodLabel ?? "Базовий період";
   const categories = options.categories ?? DEFAULT_STAPLE_CATEGORIES;
 
-  // Фільтруємо лише витратні транзакції з валідною сумою (> minAmount або > 0)
+  // Фільтруємо лише активні бюджетні витратні транзакції (без виключених/батьківських сплітів та видалених)
   const filterTxs = (txs: CpiTransaction[]) =>
     txs.filter((tx) => {
+      if (tx.deleted_at) return false;
+      if (tx.exclude_from_budget) return false;
       if (tx.type && tx.type !== "expense") return false;
       const amt = Number(tx.amount) || 0;
       return minAmount > 0 ? amt >= minAmount : amt > 0;
@@ -120,6 +125,8 @@ export function calculatePersonalCpi(
   let totalCurrBasketCount = 0;
   let totalPrevBasketSum = 0;
   let totalPrevBasketCount = 0;
+  let laspeyresWeightedCurrent = 0;
+  let laspeyresBaseExpenditure = 0;
 
   const basketStats: CpiCategoryStats[] = categories.map((catConfig) => {
     // Поточні транзакції для даної категорії
@@ -150,12 +157,15 @@ export function calculatePersonalCpi(
     totalPrevBasketSum += prevSum;
     totalPrevBasketCount += prevCount;
 
-    // Відсоткова зміна середнього чека
+    // Відсоткова зміна середнього чека та внесок у індекс Ласпейреса (фіксовані ваги базового періоду)
     let inflationRate: number | null = null;
     if (prevAvg > 0 && currAvg > 0) {
       inflationRate = Number(
         (((currAvg - prevAvg) / prevAvg) * 100).toFixed(1)
       );
+      // I_L = sum(prevSum_i * (currAvg_i / prevAvg_i)) / sum(prevSum_i) - 1
+      laspeyresWeightedCurrent += prevSum * (currAvg / prevAvg);
+      laspeyresBaseExpenditure += prevSum;
     }
 
     return {
@@ -170,16 +180,15 @@ export function calculatePersonalCpi(
     };
   });
 
-  // Загальний зважений індекс інфляції кошика (Basket Average Order Value change)
+  // Загальний зважений індекс Ласпейреса (стійкий до парадоксу Сімпсона)
   let overallInflationRate: number | null = null;
-  const overallCurrAvg =
-    totalCurrBasketCount > 0 ? totalCurrBasketSum / totalCurrBasketCount : 0;
-  const overallPrevAvg =
-    totalPrevBasketCount > 0 ? totalPrevBasketSum / totalPrevBasketCount : 0;
-
-  if (overallPrevAvg > 0 && overallCurrAvg > 0) {
+  if (laspeyresBaseExpenditure > 0) {
     overallInflationRate = Number(
-      (((overallCurrAvg - overallPrevAvg) / overallPrevAvg) * 100).toFixed(1)
+      (
+        ((laspeyresWeightedCurrent - laspeyresBaseExpenditure) /
+          laspeyresBaseExpenditure) *
+        100
+      ).toFixed(1)
     );
   }
 

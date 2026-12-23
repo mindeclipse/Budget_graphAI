@@ -5,6 +5,7 @@ import {
   convertToUah,
   DEFAULT_RATES,
   ExchangeRates,
+  isInvestmentArchivedOrMatured,
 } from "@/lib/portfolio-analytics";
 import {
   calculateAveragePreviousCyclesSpend,
@@ -100,10 +101,13 @@ export function buildWealthSnapshot({
     PLN: rates.PLN || DEFAULT_RATES.PLN,
   };
 
+  const todayIso = getKyivDateString(now);
+
   const yieldMetrics = calculateCapitalYieldMetrics({
     investments,
     savingsGoals,
     rates: effectiveRates,
+    todayIso,
   });
 
   const catTotals: Record<string, number> = {};
@@ -111,7 +115,7 @@ export function buildWealthSnapshot({
   let totalSavingsAllGoalsUah = 0;
 
   for (const inv of investments) {
-    if (inv.is_archived) continue;
+    if (isInvestmentArchivedOrMatured(inv, todayIso)) continue;
     const uah = convertToUah(
       Number(inv.current_value) || 0,
       inv.currency,
@@ -192,14 +196,13 @@ export function buildWealthSnapshot({
     .sort((a, b) => b.amountUah - a.amountUah);
 
   // Найближчі виплати (купони ОВДП + дивіденди Inzhur) на горизонті 14 днів
-  const todayIso = getKyivDateString(now);
   const horizonDate = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
   const horizonIso = getKyivDateString(horizonDate);
   const upcomingPayouts: UpcomingCapitalPayout[] = [];
 
   let hasActiveReit = false;
   for (const inv of investments) {
-    if (inv.is_archived) continue;
+    if (isInvestmentArchivedOrMatured(inv, todayIso)) continue;
     if (inv.asset_type === "reit" && Number(inv.current_value) > 0) {
       hasActiveReit = true;
     }

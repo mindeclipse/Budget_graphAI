@@ -4,6 +4,8 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { verifySessionToken } from "@/lib/session";
 import * as XLSX from "xlsx";
 import { parseBankStatementRows } from "@/lib/bank-statement";
+import { getCommercialRates } from "@/lib/currency";
+import { convertToUah } from "@/lib/portfolio-analytics";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +14,12 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 // Розмір чанку для batch-insert
 const BATCH_SIZE = 500;
 
-function getSafeErrorMessage(err: any): string {
+function getSafeErrorMessage(err: unknown): string {
   return process.env.NODE_ENV === "production"
     ? "Помилка обробки файлу"
-    : err?.message || "Помилка сервера";
+    : err instanceof Error && err.message
+      ? err.message
+      : "Помилка сервера";
 }
 
 export async function POST(req: Request) {
@@ -31,7 +35,8 @@ export async function POST(req: Request) {
 
     // ── Валідація файлу ─────────────────────────────────────
     const formData = await req.formData();
-    const file = formData.get("file") as File | null;
+    const fileField = formData.get("file");
+    const file = fileField instanceof File ? fileField : null;
 
     if (!file) {
       return NextResponse.json({ error: "Файл не надано" }, { status: 400 });
@@ -135,7 +140,7 @@ export async function POST(req: Request) {
       header: 1,
       raw: true, // числа як числа, дати як Date-об'єкти (з cellDates)
       defval: null, // порожні комірки → null, а не undefined
-    }) as any[][];
+    }) as unknown[][];
 
     if (!rows || rows.length < 3) {
       return NextResponse.json(
@@ -164,23 +169,29 @@ export async function POST(req: Request) {
 
     const supabase = getSupabaseAdmin();
 
-    // Вибираємо вже існуючі ID порціями (PostgREST обмежує IN-list)
+    // Вибираємо вже існуючі external_id з УСІЄЇ таблиці (включно з deleted_at IS NOT NULL та іншими sources),
+    // щоб виключити порушення partial unique index idx_transactions_external_id_unique (23505)
     const existingIds = new Set<string>();
     for (let i = 0; i < incomingIds.length; i += 500) {
       const chunk = incomingIds.slice(i, i + 500);
-      const { data } = await supabase
+      const { data, error: lookupErr } = await supabase
         .from("transactions")
         .select("external_id")
-        .in("external_id", chunk)
-        .in("source", ["privatbank_statement", "bank_statement"]);
-      (data || []).forEach((r: { external_id: string }) =>
-        existingIds.add(r.external_id)
-      );
+        .in("external_id", chunk);
+      if (lookupErr) throw lookupErr;
+      (data || []).forEach((r: { external_id: string | null }) => {
+        if (r.external_id) existingIds.add(r.external_id);
+      });
     }
 
-    const newTransactions = parsed.filter(
-      (t) => !existingIds.has(t.external_id)
-    );
+    const seenInPayload = new Set<string>();
+    const newTransactions = parsed.filter((t) => {
+      if (existingIds.has(t.external_id) || seenInPayload.has(t.external_id)) {
+        return false;
+      }
+      seenInPayload.add(t.external_id);
+      return true;
+    });
     const skippedDuplicates = parsed.length - newTransactions.length;
 
     if (newTransactions.length === 0) {
@@ -226,11 +237,37 @@ export async function POST(req: Request) {
       console.warn("[ImportCSV] Merchant rules matching error:", ruleErr);
     }
 
+    // ── Конвертація валютних операцій у UAH (зі збереженням original_*) ──
+    const hasForeignCurrency = newTransactions.some(
+      (tx) => String(tx.currency || "UAH").toUpperCase() !== "UAH"
+    );
+    const rates = hasForeignCurrency
+      ? await getCommercialRates().catch(() => undefined)
+      : undefined;
+
+    const normalizedTransactions = newTransactions.map((tx) => {
+      const origCurr = String(tx.currency || "UAH")
+        .trim()
+        .toUpperCase();
+      if (origCurr !== "UAH" && rates) {
+        const uahAmount =
+          Math.round(convertToUah(tx.amount, origCurr, rates) * 100) / 100;
+        return {
+          ...tx,
+          amount: uahAmount,
+          currency: "UAH",
+          original_amount: tx.amount,
+          original_currency: origCurr,
+        };
+      }
+      return tx;
+    });
+
     // ── Batch INSERT (НЕ upsert — щоб уникнути race condition) ──
     let totalInserted = 0;
 
-    for (let i = 0; i < newTransactions.length; i += BATCH_SIZE) {
-      const chunk = newTransactions.slice(i, i + BATCH_SIZE);
+    for (let i = 0; i < normalizedTransactions.length; i += BATCH_SIZE) {
+      const chunk = normalizedTransactions.slice(i, i + BATCH_SIZE);
       const { data, error } = await supabase
         .from("transactions")
         .insert(chunk)
@@ -248,7 +285,7 @@ export async function POST(req: Request) {
       skipped_duplicates: skippedDuplicates,
       skipped_invalid: skippedRows,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[PrivatBank Import Error]:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },

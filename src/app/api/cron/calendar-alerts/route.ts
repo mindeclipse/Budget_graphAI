@@ -5,6 +5,7 @@ import { timingSafeEqual, escapeHtml } from "@/lib/security";
 import { verifySessionToken } from "@/lib/session";
 import { sendTelegramMessage } from "@/lib/telegram";
 import { calculateEstimatedCycleEnd } from "@/lib/cycle-utils";
+import { hasRecordedBudgetAlert, recordBudgetAlert } from "@/lib/budget-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,21 @@ export async function GET(req: NextRequest) {
     const todayIso = kyivIso;
     const [kyivYear, kyivMonth, kyivDay] = kyivIso.split("-").map(Number);
     const today = new Date(kyivYear, kyivMonth - 1, kyivDay);
+
+    if (!force) {
+      const alreadySent = await hasRecordedBudgetAlert(supabaseAdmin, {
+        alertDate: todayIso,
+        alertType: "cron_calendar_alerts",
+      });
+      if (alreadySent) {
+        return NextResponse.json({
+          success: true,
+          sent: false,
+          reason: "already_sent_today",
+          alertsCount: 0,
+        });
+      }
+    }
 
     // Розраховуємо цільові дати: 0 (сьогодні), 1 (завтра), 3, 7, 30 днів (система 30-7-3-1)
     const targetDays = [0, 1, 3, 7, 30];
@@ -322,6 +338,10 @@ export async function GET(req: NextRequest) {
 
     const finalHtml = messageLines.join("\n").trim();
     const sent = await sendTelegramMessage(finalHtml);
+
+    if (sent) {
+      await recordBudgetAlert(supabaseAdmin, todayIso, "cron_calendar_alerts");
+    }
 
     // Оновлюємо last_notified_at для надісланих подій
     if (sent && notifiedCustomEventIds.length > 0) {

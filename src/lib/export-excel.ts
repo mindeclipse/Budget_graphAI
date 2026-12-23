@@ -34,6 +34,7 @@ export function exportFinancialDataToExcel({
     let typeLabel = "Витрата";
     if (t.type === "income") typeLabel = "Дохід";
     if (t.type === "investment") typeLabel = "Інвестиція";
+    if (t.type === "transfer") typeLabel = "Переказ";
 
     return {
       ID: t.id,

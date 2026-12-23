@@ -11,6 +11,7 @@ import {
 } from "@/lib/classify-formatter";
 import { checkDailyBudgetThreshold } from "@/lib/budget-alerts";
 import { processExpenseRoundup } from "@/lib/roundup-utils";
+import { getCurrencyRate } from "@/lib/currency";
 import {
   reconcileApplePayWithMonobank,
   reconcilePostInsertRaceWithMonobank,
@@ -123,11 +124,28 @@ export async function POST(req: NextRequest) {
     }
 
     if (!activeTx) {
+      let insertAmount = amount;
+      let insertCurrency = currency;
+      let originalAmount: number | null = null;
+      let originalCurrency: string | null = null;
+
+      if (currency !== "UAH") {
+        const rate = await getCurrencyRate(currency);
+        if (rate > 0) {
+          insertAmount = Math.round(amount * rate * 100) / 100;
+          insertCurrency = "UAH";
+          originalAmount = amount;
+          originalCurrency = currency;
+        }
+      }
+
       const { data: insertedTx, error: insertError } = await supabaseAdmin
         .from("transactions")
         .insert({
-          amount,
-          currency,
+          amount: insertAmount,
+          currency: insertCurrency,
+          original_amount: originalAmount,
+          original_currency: originalCurrency,
           merchant_raw: cleanTitle || cleaned || validMerchant,
           category_name: categoryName,
           source: dbSource,

@@ -69,14 +69,15 @@ export async function POST(req: NextRequest) {
       message: "Резервну копію успішно надіслано в Telegram",
       fileName: result.fileName,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[API backup telegram error]:", err);
+    const devMsg = err instanceof Error ? err.message : undefined;
     return NextResponse.json(
       {
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка відправки бекапу"
-            : err?.message,
+            : devMsg,
       },
       { status: 500 }
     );

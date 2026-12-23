@@ -1,6 +1,7 @@
 import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { syncRoundupGoalForParentLifecycle } from "@/lib/roundup-utils";
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,6 +22,10 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
+
+    // Повторно зараховуємо супутнє автоокруглення назад у «Фінансову подушку» (до зняття deleted_at з дочірніх)
+    await syncRoundupGoalForParentLifecycle(supabase, numId, "reapply");
+
     const { data, error } = await supabase
       .from("transactions")
       .update({ deleted_at: null })
@@ -62,7 +67,7 @@ export async function POST(req: NextRequest) {
       restored: data,
       message: "Транзакцію успішно відновлено з кошика",
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Transaction restore POST error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },

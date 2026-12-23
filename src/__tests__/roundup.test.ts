@@ -4,6 +4,7 @@ import {
   calculateBalanceRounddown,
   isRoundupTransaction,
   processExpenseRoundup,
+  syncRoundupGoalForParentLifecycle,
   ROUNDUP_CATEGORY_NAME,
 } from "@/lib/roundup-utils";
 import { formatQuickSummary } from "@/lib/classify-formatter";
@@ -252,6 +253,97 @@ describe("Roundup Utilities & Business Logic", () => {
         type: "transfer",
         source: "apple_pay",
         parent_transaction_id: 2142,
+      });
+    });
+
+    it("використовує атомарний RPC adjust_savings_goal_balance і віднімає/повертає округлення при видаленні/відновленні батьківської витрати", async () => {
+      const rpcMock = vi.fn().mockResolvedValue({ data: 293.05, error: null });
+
+      const fakeSupabase: any = {
+        rpc: rpcMock,
+        from: (table: string) => {
+          if (table === "transactions") {
+            return {
+              select: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    is: async () => ({
+                      data: [
+                        {
+                          id: 3027,
+                          amount: 1.73,
+                          currency: "UAH",
+                          merchant_raw:
+                            "Решта від округлення витрат на Фінансова подушка",
+                          category_name: ROUNDUP_CATEGORY_NAME,
+                          type: "transfer",
+                          deleted_at: null,
+                        },
+                      ],
+                      error: null,
+                    }),
+                    not: async () => ({
+                      data: [
+                        {
+                          id: 3027,
+                          amount: 1.73,
+                          currency: "UAH",
+                          merchant_raw:
+                            "Решта від округлення витрат на Фінансова подушка",
+                          category_name: ROUNDUP_CATEGORY_NAME,
+                          type: "transfer",
+                          deleted_at: "2026-12-23T12:00:00Z",
+                        },
+                      ],
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === "savings_goals") {
+            return {
+              select: () => ({
+                ilike: () => ({
+                  eq: () => ({
+                    order: () => ({
+                      limit: () => ({
+                        maybeSingle: async () => ({
+                          data: { id: 8, current_amount: 294.78 },
+                          error: null,
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          return {};
+        },
+      };
+
+      const reverted = await syncRoundupGoalForParentLifecycle(
+        fakeSupabase,
+        3025,
+        "revert"
+      );
+      expect(reverted).toBe(1.73);
+      expect(rpcMock).toHaveBeenCalledWith("adjust_savings_goal_balance", {
+        p_goal_id: 8,
+        p_delta: -1.73,
+      });
+
+      const reapplied = await syncRoundupGoalForParentLifecycle(
+        fakeSupabase,
+        3025,
+        "reapply"
+      );
+      expect(reapplied).toBe(1.73);
+      expect(rpcMock).toHaveBeenCalledWith("adjust_savings_goal_balance", {
+        p_goal_id: 8,
+        p_delta: 1.73,
       });
     });
   });

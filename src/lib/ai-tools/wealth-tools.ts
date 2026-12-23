@@ -9,6 +9,7 @@ import {
   calculateCapitalYieldMetrics,
   convertToUah,
   DEFAULT_RATES,
+  isInvestmentArchivedOrMatured,
   isPiggyBank,
 } from "@/lib/portfolio-analytics";
 import { buildWealthSnapshot } from "@/lib/wealth-snapshot";
@@ -183,14 +184,14 @@ export async function execPortfolioAndYieldDetails(
   };
 
   const activeAssets = investments
-    .filter((i) => !i.is_archived)
+    .filter((i) => !isInvestmentArchivedOrMatured(i, todayIso))
     .map(formatAsset)
     .sort((a, b) => b.currentValueUah - a.currentValueUah)
     .slice(0, 25);
 
   const archivedAssets = includeArchived
     ? investments
-        .filter((i) => Boolean(i.is_archived))
+        .filter((i) => isInvestmentArchivedOrMatured(i, todayIso))
         .map(formatAsset)
         .slice(0, 15)
     : [];

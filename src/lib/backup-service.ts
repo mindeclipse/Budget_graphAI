@@ -1,5 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { sendTelegramDocument } from "@/lib/telegram";
+import { stripReceiptBase64 } from "@/lib/receipt-storage";
+import { Transaction } from "@/types/finance";
 
 export type BackupRow = Record<string, unknown>;
 
@@ -91,7 +93,7 @@ export async function generateBackupData(): Promise<BackupPayload> {
   const supabase = getSupabaseAdmin();
 
   const [
-    transactions,
+    rawTransactions,
     budget_cycles,
     recurring_templates,
     merchant_rules,
@@ -113,6 +115,11 @@ export async function generateBackupData(): Promise<BackupPayload> {
     fetchAllRowsFromTable(supabase, "cost_per_use_items", "id", true),
     fetchAllRowsFromTable(supabase, "financial_events", "id", true),
   ]);
+
+  // Зрізаємо сирий base64 чеків у JSON-бекапі (бінарні файли зберігаються окремо у Supabase Storage bucket 'receipts')
+  const transactions = rawTransactions.map(
+    (tx) => stripReceiptBase64(tx as Partial<Transaction>) as BackupRow
+  );
 
   const backupPayload: BackupPayload = {
     version: "1.0",

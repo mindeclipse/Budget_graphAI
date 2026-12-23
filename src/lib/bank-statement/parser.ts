@@ -18,7 +18,7 @@ import {
  *   Сума в валюті транзакції | Валюта транзакції
  *   Залишок на кінець | Валюта залишку
  */
-export function parseBankStatementRows(rows: any[][]): BankParseResult {
+export function parseBankStatementRows(rows: unknown[][]): BankParseResult {
   if (!rows || rows.length < 2) {
     return { transactions: [], totalRows: 0, skippedRows: 0 };
   }
@@ -99,6 +99,7 @@ export function parseBankStatementRows(rows: any[][]): BankParseResult {
 
   // ── 3. Обробка рядків ─────────────────────────────────────
   const transactions: ParsedBankTransaction[] = [];
+  const occurrenceMap = new Map<string, number>();
   let skippedRows = 0;
   const dataRows = rows.slice(headerRowIdx + 1);
 
@@ -152,14 +153,20 @@ export function parseBankStatementRows(rows: any[][]): BankParseResult {
         ? "expense"
         : "income";
 
-    // ── external_id: детермінований та стабільний ─────────
-    // Формат: pb_{ISO-дата-без-мс}_{сума}_{первые16символів-опису}
+    // ── external_id: детермінований та стабільний із лічильником дублікатів у межах файлу ──
     const isoDatePart = createdAt.slice(0, 19).replace(/[T:]/g, "-");
     const descSlug = rawDesc
       .slice(0, 20)
       .toLowerCase()
       .replace(/[^a-zа-яіїєґ0-9]/gi, "");
-    const externalId = `pb_${isoDatePart}_${amount.toFixed(2)}_${currency}_${descSlug}`;
+    const baseKey =
+      `pb_${isoDatePart}_${amount.toFixed(2)}_${currency}_${descSlug}`.slice(
+        0,
+        240
+      );
+    const occurrence = occurrenceMap.get(baseKey) || 0;
+    occurrenceMap.set(baseKey, occurrence + 1);
+    const externalId = occurrence > 0 ? `${baseKey}_${occurrence}` : baseKey;
 
     const parseResult = bankTransactionSchema.safeParse({
       external_id: externalId.slice(0, 255),

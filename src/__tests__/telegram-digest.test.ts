@@ -193,4 +193,49 @@ describe("Telegram Digest & Alerts", () => {
       expect(metrics.wishlist.coolingCount).toBe(1);
     });
   });
+
+  describe("fetchWeeklyWishlistStats (wishlist_items.title & валюта)", () => {
+    it("запитує реальну колонку title та конвертує іноземні валюти у UAH", async () => {
+      const { fetchWeeklyWishlistStats } =
+        await import("@/lib/telegram-digest/weekly-stats");
+      const selectMock = vi.fn().mockResolvedValue({
+        data: [
+          {
+            id: 1,
+            title: "Навушники",
+            estimated_price: 100,
+            currency: "USD",
+            status: "saved",
+            resolved_at: "2026-12-21T10:00:00Z",
+          },
+          {
+            id: 2,
+            title: "Дряпка",
+            estimated_price: 1500,
+            currency: "UAH",
+            status: "cooling",
+            cooling_end_date: "2026-12-30T10:00:00Z",
+          },
+        ],
+        error: null,
+      });
+
+      const fakeSupabase = {
+        from: vi.fn().mockReturnValue({ select: selectMock }),
+      };
+
+      const stats = await fetchWeeklyWishlistStats(
+        fakeSupabase,
+        new Date("2026-12-16T00:00:00Z"),
+        new Date("2026-12-23T10:00:00Z"),
+        { USD: 44, EUR: 48, PLN: 11 }
+      );
+
+      expect(selectMock).toHaveBeenCalledWith(
+        "id, title, estimated_price, currency, status, cooling_end_date, resolved_at, created_at"
+      );
+      expect(stats.savedWishlistAmount).toBe(4400);
+      expect(stats.coolingWishlistAmount).toBe(1500);
+    });
+  });
 });

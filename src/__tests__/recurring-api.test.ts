@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { NextRequest } from "next/server";
 
 // Mock cookies
 const mockCookieGet = vi.fn();
@@ -12,6 +13,18 @@ vi.mock("next/headers", () => ({
 const mockVerifySessionToken = vi.fn();
 vi.mock("@/lib/session", () => ({
   verifySessionToken: (token?: string) => mockVerifySessionToken(token),
+}));
+
+const mockGetCommercialRates = vi.fn().mockResolvedValue({
+  USD: 44.0,
+  EUR: 48.0,
+  PLN: 11.0,
+  updatedAt: Date.now(),
+  source: "monobank",
+});
+
+vi.mock("@/lib/currency", () => ({
+  getCommercialRates: () => mockGetCommercialRates(),
 }));
 
 // Mock Supabase
@@ -35,6 +48,11 @@ import { GET, POST, PATCH, DELETE } from "@/app/api/recurring/route";
 describe("/api/recurring API Handlers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   describe("GET /api/recurring", () => {
@@ -242,6 +260,157 @@ describe("/api/recurring API Handlers", () => {
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(mockEq).toHaveBeenCalledWith("id", 7);
+    });
+  });
+
+  describe("GET /api/cron/recurring", () => {
+    it("працює за часом Europe/Kyiv, клемпить 29/30/31 числа в лютому, конвертує USD/EUR/PLN і НЕ дублює USD-підписку при retry", async () => {
+      vi.stubEnv("CRON_SECRET", "cron-secret-123");
+      vi.useFakeTimers();
+      // 28 лютого 2026 о 21:30 UTC = 23:30 Europe/Kyiv (28 лютого — останній день місяця!)
+      vi.setSystemTime(new Date("2026-02-28T21:30:00.000Z"));
+
+      const insertedRecords: Record<string, unknown>[] = [];
+      let gteDayFilterCalled: number | null = null;
+
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "recurring_templates") {
+          return {
+            select: () => ({
+              eq: () => ({
+                gte: (_col: string, val: number) => {
+                  gteDayFilterCalled = val;
+                  return Promise.resolve({
+                    data: [
+                      {
+                        id: 10,
+                        title: "Netflix",
+                        amount: 10,
+                        currency: "USD",
+                        category_name: "Підписки та сервіси",
+                        day_of_month: 31,
+                        is_active: true,
+                      },
+                      {
+                        id: 11,
+                        title: "iCloud+",
+                        amount: 3,
+                        currency: "EUR",
+                        category_name: "Підписки та сервіси",
+                        day_of_month: 30,
+                        is_active: true,
+                      },
+                      {
+                        id: 12,
+                        title: "Allegro Smart",
+                        amount: 15,
+                        currency: "PLN",
+                        category_name: "Підписки та сервіси",
+                        day_of_month: 29,
+                        is_active: true,
+                      },
+                    ],
+                    error: null,
+                  });
+                },
+              }),
+            }),
+          };
+        }
+        if (table === "budget_cycles") {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: async () => ({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "transactions") {
+          return {
+            delete: () => ({
+              not: () => ({
+                lt: () => ({
+                  select: async () => ({ data: [], error: null }),
+                }),
+              }),
+            }),
+            select: (cols: string) => {
+              if (cols === "external_id") {
+                return {
+                  in: async () => ({
+                    data: [],
+                    error: null,
+                  }),
+                };
+              }
+              return {
+                eq: () => ({
+                  is: () => ({
+                    gte: () => ({
+                      // Симулюємо повторний запуск: Netflix ($10) вже є з metadata.recurring_id = 10!
+                      lte: async () => ({
+                        data: [
+                          {
+                            merchant_raw: "Netflix ($10)",
+                            external_id: null,
+                            metadata: { recurring_id: 10 },
+                            created_at: "2026-02-28T10:00:00.000Z",
+                          },
+                        ],
+                        error: null,
+                      }),
+                    }),
+                  }),
+                }),
+              };
+            },
+            insert: (rows: Record<string, unknown>[]) => {
+              insertedRecords.push(...rows);
+              return {
+                select: async () => ({ data: rows, error: null }),
+              };
+            },
+          };
+        }
+        return {};
+      });
+
+      const { GET: cronGet } = await import("@/app/api/cron/recurring/route");
+      const res = await cronGet(
+        new NextRequest("http://localhost/api/cron/recurring", {
+          headers: { Authorization: "Bearer cron-secret-123" },
+        })
+      );
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+
+      // Останній день лютого (28) має підтягувати .gte("day_of_month", 28)
+      expect(gteDayFilterCalled).toBe(28);
+      // Netflix (id 10) НЕ дублюється, вставлено лише EUR (id 11) та PLN (id 12)
+      expect(body.processed).toBe(2);
+      expect(insertedRecords).toHaveLength(2);
+      expect(insertedRecords[0]).toMatchObject({
+        amount: 144, // 3 EUR * 48
+        currency: "UAH",
+        original_amount: 3,
+        original_currency: "EUR",
+        external_id: "recurring_11_2026-02",
+        metadata: { recurring_id: 11 },
+      });
+      expect(insertedRecords[1]).toMatchObject({
+        amount: 165, // 15 PLN * 11
+        currency: "UAH",
+        original_amount: 15,
+        original_currency: "PLN",
+        external_id: "recurring_12_2026-02",
+        metadata: { recurring_id: 12 },
+      });
     });
   });
 });

@@ -20,14 +20,16 @@ const mockUpdate = vi.fn();
 const mockEq = vi.fn();
 const mockSingle = vi.fn();
 const mockFrom = vi.fn();
+const mockRpc = vi.fn();
 
 vi.mock("@/lib/supabase-admin", () => ({
   getSupabaseAdmin: () => ({
     from: mockFrom,
+    rpc: mockRpc,
   }),
 }));
 
-import { PATCH, PUT } from "@/app/api/savings-goals/route";
+import { POST, PATCH, PUT } from "@/app/api/savings-goals/route";
 
 describe("/api/savings-goals API Route", () => {
   beforeEach(() => {
@@ -152,6 +154,46 @@ describe("/api/savings-goals API Route", () => {
       expect(res.status).toBe(400);
       const json = await res.json();
       expect(json.error).toBe("Validation failed");
+    });
+  });
+
+  describe("POST /api/savings-goals (atomic deposit action)", () => {
+    it("використовує атомарний RPC adjust_savings_goal_balance для поповнення скарбнички", async () => {
+      mockCookieGet.mockReturnValue({ value: "valid_session" });
+      mockVerifySessionToken.mockResolvedValue({ valid: true });
+
+      mockSingle
+        .mockResolvedValueOnce({
+          data: { id: 8, name: "Фінансова подушка", current_amount: 500 },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: { id: 8, name: "Фінансова подушка", current_amount: 750 },
+          error: null,
+        });
+      mockEq.mockReturnValue({ single: mockSingle });
+      mockSelect.mockReturnValue({ eq: mockEq });
+      mockFrom.mockReturnValue({ select: mockSelect });
+      mockRpc.mockResolvedValue({ data: 750, error: null });
+
+      const req = new Request("http://localhost/api/savings-goals", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "deposit",
+          goal_id: 8,
+          amount: 250,
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.success).toBe(true);
+      expect(json.goal.current_amount).toBe(750);
+      expect(mockRpc).toHaveBeenCalledWith("adjust_savings_goal_balance", {
+        p_goal_id: 8,
+        p_delta: 250,
+      });
     });
   });
 });

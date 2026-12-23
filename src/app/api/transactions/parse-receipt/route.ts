@@ -12,6 +12,13 @@ import { getClientIp } from "@/lib/security";
 import { checkAiRateLimit } from "@/lib/rate-limiter";
 import { CATEGORIES } from "@/constants/categories";
 import { normalizeCategory } from "@/lib/bot/formatters/category";
+import { getCommercialRates } from "@/lib/currency";
+import { convertToUah } from "@/lib/portfolio-analytics";
+import { uploadReceiptToStorage } from "@/lib/receipt-storage";
+import {
+  AllowedReceiptMimeType,
+  normalizeReceiptFileName,
+} from "@/lib/receipt-validation";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -139,7 +146,7 @@ export async function POST(req: Request) {
       buffer[10] === 0x42 &&
       buffer[11] === 0x50;
 
-    let mimeType = "application/pdf";
+    let mimeType: AllowedReceiptMimeType = "application/pdf";
     if (isPdfExt && isPdf) {
       mimeType = "application/pdf";
     } else if (isPngExt && isPng) {
@@ -198,7 +205,7 @@ export async function POST(req: Request) {
         },
       });
       rawAiText = aiResponse.text || "";
-    } catch (aiErr: any) {
+    } catch (aiErr: unknown) {
       console.warn(
         "[parse-receipt] Error with primary model, trying fallback:",
         aiErr
@@ -235,7 +242,7 @@ export async function POST(req: Request) {
       .replace(/\s*```$/i, "")
       .trim();
 
-    let parsedData: any;
+    let parsedData: unknown;
     try {
       parsedData = JSON.parse(cleanedJson);
     } catch {
@@ -262,6 +269,9 @@ export async function POST(req: Request) {
     }
 
     const receipt = validated.data;
+    const normalizedCurrency =
+      (receipt.currency || "UAH").trim().toUpperCase() || "UAH";
+    receipt.currency = normalizedCurrency;
 
     // Нормалізація категорії від AI по allowlist (захист від prompt injection)
     receipt.suggested_category = normalizeCategory(receipt.suggested_category);
@@ -304,34 +314,81 @@ export async function POST(req: Request) {
       }
     }
 
-    // 6. Перевірка на потенційний дублікат в БД (у межах 3 днів для клірингу)
+    // 6. Перевірка на потенційний дублікат в БД (у межах 3 днів для клірингу, з урахуванням валюти)
     const txDate = new Date(receipt.date);
     let isPotentialDuplicate = false;
     let duplicateTxId: number | null = null;
+    let amountUahEquivalent = receipt.amount;
+
+    if (receipt.currency !== "UAH") {
+      const rates = await getCommercialRates().catch(() => undefined);
+      if (rates) {
+        amountUahEquivalent =
+          Math.round(
+            convertToUah(receipt.amount, receipt.currency, rates) * 100
+          ) / 100;
+      }
+    }
 
     if (!isNaN(txDate.getTime())) {
       const windowStart = new Date(txDate.getTime() - 3 * 24 * 60 * 60 * 1000);
       const windowEnd = new Date(txDate.getTime() + 3 * 24 * 60 * 60 * 1000);
 
-      const { data: existingMatches } = await supabase
-        .from("transactions")
-        .select("id, amount, merchant_raw, created_at")
-        .gte("created_at", windowStart.toISOString())
-        .lte("created_at", windowEnd.toISOString())
-        .eq("amount", receipt.amount)
-        .is("deleted_at", null);
+      if (receipt.currency === "UAH") {
+        const { data: existingMatches } = await supabase
+          .from("transactions")
+          .select("id, amount, merchant_raw, created_at")
+          .gte("created_at", windowStart.toISOString())
+          .lte("created_at", windowEnd.toISOString())
+          .eq("amount", receipt.amount)
+          .is("deleted_at", null);
 
-      if (existingMatches && existingMatches.length > 0) {
-        isPotentialDuplicate = true;
-        duplicateTxId = existingMatches[0].id;
+        if (existingMatches && existingMatches.length > 0) {
+          isPotentialDuplicate = true;
+          duplicateTxId = existingMatches[0].id;
+        }
+      } else {
+        const { data: windowRows } = await supabase
+          .from("transactions")
+          .select(
+            "id, amount, original_amount, original_currency, merchant_raw, created_at"
+          )
+          .gte("created_at", windowStart.toISOString())
+          .lte("created_at", windowEnd.toISOString())
+          .is("deleted_at", null);
+
+        const matchedForeign = (windowRows || []).find((row) => {
+          const rAmt = Number(row.amount || 0);
+          const rOrigAmt = Number(row.original_amount || 0);
+          const rOrigCurr = String(row.original_currency || "").toUpperCase();
+          return (
+            (rOrigCurr === receipt.currency &&
+              Math.abs(rOrigAmt - receipt.amount) < 0.01) ||
+            Math.abs(rAmt - amountUahEquivalent) < 0.01 ||
+            Math.abs(rAmt - receipt.amount) < 0.01
+          );
+        });
+        if (matchedForeign) {
+          isPotentialDuplicate = true;
+          duplicateTxId = matchedForeign.id;
+        }
       }
     }
+
+    const safeFileName = normalizeReceiptFileName(file.name, mimeType);
+    const storagePath = await uploadReceiptToStorage(
+      supabase,
+      buffer,
+      safeFileName,
+      mimeType
+    );
 
     return NextResponse.json({
       success: true,
       receipt: {
         amount: receipt.amount,
         currency: receipt.currency || "UAH",
+        amountUah: amountUahEquivalent,
         recipient: receipt.recipient,
         purpose: receipt.purpose,
         date: receipt.date,
@@ -343,13 +400,15 @@ export async function POST(req: Request) {
         duplicateTxId,
       },
       fileMeta: {
-        fileName: file.name,
+        fileName: safeFileName,
         fileSize: file.size,
-        base64: base64File,
         mimeType,
+        ...(storagePath
+          ? { storagePath, hasContent: true }
+          : { base64: base64File, hasContent: true }),
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[API transactions/parse-receipt error]:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },

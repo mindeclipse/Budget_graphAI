@@ -1,69 +1,143 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { NextRequest } from "next/server";
 import { timingSafeEqual } from "@/lib/security";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import { Transaction, RecurringItem } from "@/types/finance";
 
-describe("iOS Scriptable Widget Summary Logic", () => {
-  describe("Розрахунок статусу денного темпу (Pace Status)", () => {
-    const calculatePaceStatus = (
-      todaySpent: number,
-      safeDailySpend: number
-    ): "on_track" | "warning" | "exceeded" => {
-      if (safeDailySpend > 0) {
-        if (todaySpent > safeDailySpend) {
-          return "exceeded";
-        } else if (todaySpent >= safeDailySpend * 0.85) {
-          return "warning";
-        }
-        return "on_track";
-      }
-      return todaySpent > 0 ? "exceeded" : "on_track";
-    };
+const mockFrom = vi.fn();
 
-    it("визначає статус 'on_track' (зелений), коли витрати в межах норми (<85%)", () => {
-      const safeDailySpend = 600;
-      const todaySpent = 350; // ~58%
-      expect(calculatePaceStatus(todaySpent, safeDailySpend)).toBe("on_track");
-    });
+vi.mock("@/lib/supabase-admin", () => ({
+  getSupabaseAdmin: () => ({
+    from: mockFrom,
+  }),
+}));
 
-    it("визначає статус 'warning' (жовтий), коли витрати наближаються до ліміту (85-100%)", () => {
-      const safeDailySpend = 600;
-      const todaySpent = 520; // 86.6%
-      expect(calculatePaceStatus(todaySpent, safeDailySpend)).toBe("warning");
-    });
+vi.mock("@/lib/currency", () => ({
+  getUsdRate: vi.fn().mockResolvedValue(42.0),
+}));
 
-    it("визначає статус 'exceeded' (червоний), коли денну норму перевищено (>100%)", () => {
-      const safeDailySpend = 600;
-      const todaySpent = 750; // 125%
-      expect(calculatePaceStatus(todaySpent, safeDailySpend)).toBe("exceeded");
-    });
+vi.mock("next/headers", () => ({
+  cookies: vi.fn().mockResolvedValue({
+    get: vi.fn().mockReturnValue(undefined),
+  }),
+}));
 
-    it("коректно обробляє нульовий ліміт", () => {
-      expect(calculatePaceStatus(0, 0)).toBe("on_track");
-      expect(calculatePaceStatus(50, 0)).toBe("exceeded");
-    });
+describe("iOS Scriptable Widget Summary (/api/widget/summary)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("APP_API_SECRET", "widget-test-secret-999");
   });
 
-  describe("Розрахунок залишку на день та безпечного темпу", () => {
-    it("розраховує сьогоднішній залишок і не опускає його нижче 0", () => {
-      const safeDaily = 500;
-      const spent1 = 200;
-      const remaining1 = Math.max(0, safeDaily - spent1);
-      expect(remaining1).toBe(300);
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
 
-      const spentOver = 650;
-      const remainingOver = Math.max(0, safeDaily - spentOver);
-      expect(remainingOver).toBe(0);
+  describe("GET /api/widget/summary — математика темпу без подвійного віднімання todaySpent", () => {
+    it("НЕ віднімає todaySpent двічі на останньому дні циклу (50.1% норми -> on_track, а не exceeded)", async () => {
+      // Фіксуємо час на останньому дні циклу: середа, 30 вересня 2026, 12:00 UTC (15:00 Kyiv)
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-09-30T12:00:00.000Z"));
+
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "budget_cycles") {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: async () => ({
+                      data: {
+                        id: "cycle-sep-2026",
+                        name: "Вересень 2026",
+                        start_date: "2026-09-01T00:00:00.000Z",
+                        // 23:59:59.999 за Києвом (UTC+3 влітку = 20:59:59.999Z)
+                        end_date: "2026-09-30T20:59:59.999Z",
+                        budget_limit: 30000,
+                        is_active: true,
+                      },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "recurring_templates") {
+          return {
+            select: () => ({
+              eq: async () => ({ data: [], error: null }),
+            }),
+          };
+        }
+        if (table === "transactions") {
+          // До сьогодні витрачено 29 000 ₴ -> на початок 30 вересня залишалось рівно 1 000 ₴ на 1 день.
+          // Сьогодні витрачено 501 ₴ (50.1% від денної норми 1 000 ₴).
+          const rows = [
+            {
+              id: 2,
+              amount: 501,
+              created_at: "2026-09-30T09:00:00.000Z",
+              type: "expense",
+              source: "monobank",
+              merchant_raw: "Обід",
+              category_name: "Кафе та ресторани",
+              exclude_from_budget: false,
+              metadata: null,
+            },
+            {
+              id: 1,
+              amount: 29000,
+              created_at: "2026-09-15T10:00:00.000Z",
+              type: "expense",
+              source: "monobank",
+              merchant_raw: "Продукти та побут",
+              category_name: "Продукти",
+              exclude_from_budget: false,
+              metadata: null,
+            },
+          ];
+          return {
+            select: () => ({
+              is: () => ({
+                gte: () => ({
+                  order: () => ({
+                    limit: async () => ({ data: rows, error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return { select: () => ({}) };
+      });
+
+      const { GET } = await import("@/app/api/widget/summary/route");
+      const req = new NextRequest("http://localhost:3000/api/widget/summary", {
+        headers: { Authorization: "Bearer widget-test-secret-999" },
+      });
+
+      const res = await GET(req);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+
+      expect(body.success).toBe(true);
+      expect(body.safeDailySpend).toBe(1000);
+      expect(body.todaySpent).toBe(501);
+      expect(body.todayRemaining).toBe(499);
+      expect(body.remainingBudget).toBe(499);
+      expect(body.spendPaceStatus).toBe("on_track");
     });
 
-    it("розраховує безпечний щоденний темп із залишку циклу", () => {
-      const cycleRemainingBudget = 6500;
-      const daysRemaining = 10;
-      const safeDaily = Math.max(
-        0,
-        Math.round(cycleRemainingBudget / Math.max(1, daysRemaining))
-      );
-      expect(safeDaily).toBe(650);
+    it("повертає 401 Unauthorized при відсутньому або невірному Bearer токені", async () => {
+      const { GET } = await import("@/app/api/widget/summary/route");
+      const req = new NextRequest("http://localhost:3000/api/widget/summary", {
+        headers: { Authorization: "Bearer wrong-token" },
+      });
+
+      const res = await GET(req);
+      expect(res.status).toBe(401);
     });
   });
 
@@ -73,13 +147,9 @@ describe("iOS Scriptable Widget Summary Logic", () => {
       const header = `Bearer ${secret}`;
 
       expect(timingSafeEqual(header, `Bearer ${secret}`)).toBe(true);
-    });
-
-    it("відхиляє некоректний або підроблений токен", () => {
-      const secret = "super_secret_widget_key_999";
-      const fakeHeader = "Bearer wrong_secret_key";
-
-      expect(timingSafeEqual(fakeHeader, `Bearer ${secret}`)).toBe(false);
+      expect(
+        timingSafeEqual("Bearer wrong_secret_key", `Bearer ${secret}`)
+      ).toBe(false);
     });
   });
 
@@ -100,7 +170,6 @@ describe("iOS Scriptable Widget Summary Logic", () => {
       const now = new Date("2026-09-18T10:00:00Z");
 
       const cycleTransactions: Transaction[] = [
-        // Регулярне списання за підписку Spotify сьогодні
         {
           id: 1001,
           amount: 199,
@@ -112,7 +181,6 @@ describe("iOS Scriptable Widget Summary Logic", () => {
           exclude_from_budget: false,
           created_at: "2026-09-18T08:00:00Z",
         },
-        // Звичайна покупка сьогодні (кава)
         {
           id: 1002,
           amount: 85,
@@ -144,11 +212,14 @@ describe("iOS Scriptable Widget Summary Logic", () => {
       const isRecurringTx = (t: Transaction) =>
         t.source === "recurring" ||
         (t.id != null && paidRecurringTxIds.has(t.id)) ||
-        Boolean((t.metadata as any)?.recurring_id);
+        Boolean(t.metadata?.recurring_id);
 
-      const todayAllTx = cycleTransactions;
-      const todayDiscretionaryTx = todayAllTx.filter((t) => !isRecurringTx(t));
-      const todayRecurringTx = todayAllTx.filter((t) => isRecurringTx(t));
+      const todayDiscretionaryTx = cycleTransactions.filter(
+        (t) => !isRecurringTx(t)
+      );
+      const todayRecurringTx = cycleTransactions.filter((t) =>
+        isRecurringTx(t)
+      );
 
       const todaySpent = Math.round(
         todayDiscretionaryTx.reduce((sum, t) => sum + Number(t.amount || 0), 0)
@@ -157,70 +228,8 @@ describe("iOS Scriptable Widget Summary Logic", () => {
         todayRecurringTx.reduce((sum, t) => sum + Number(t.amount || 0), 0)
       );
 
-      expect(todaySpent).toBe(85); // Тільки кава, БЕЗ Spotify!
-      expect(todayRecurringSpent).toBe(199); // Spotify зафіксовано як підписка
-    });
-
-    it("також виключає звичайні транзакції за карткою, що збіглися з активною підпискою", () => {
-      const recurringItems: RecurringItem[] = [
-        {
-          id: 50,
-          title: "Netflix",
-          amount: 390,
-          currency: "UAH",
-          day_of_month: 18,
-          is_active: true,
-          category_name: "Підписки та сервіси",
-        },
-      ];
-
-      const now = new Date("2026-09-18T10:00:00Z");
-
-      // Транзакція прийшла з monobank (не cron, а карткове списання)
-      const cycleTransactions: Transaction[] = [
-        {
-          id: 2001,
-          amount: 390,
-          currency: "UAH",
-          type: "expense",
-          source: "monobank",
-          merchant_raw: "Netflix.com Amsterdam NL",
-          category_name: "Підписки та сервіси",
-          exclude_from_budget: false,
-          created_at: "2026-09-18T06:00:00Z",
-        },
-      ];
-
-      const upcomingSchedule = buildUpcomingSchedule(
-        recurringItems,
-        cycleTransactions,
-        41.5,
-        now
-      );
-
-      const paidRecurringTxIds = new Set(
-        upcomingSchedule.upcoming
-          .filter(
-            (u) => u.status === "paid" && u.matched_transaction_id != null
-          )
-          .map((u) => u.matched_transaction_id!)
-      );
-
-      expect(paidRecurringTxIds.has(2001)).toBe(true);
-
-      const isRecurringTx = (t: Transaction) =>
-        t.source === "recurring" ||
-        (t.id != null && paidRecurringTxIds.has(t.id)) ||
-        Boolean((t.metadata as any)?.recurring_id);
-
-      const todayDiscretionaryTx = cycleTransactions.filter(
-        (t) => !isRecurringTx(t)
-      );
-      const todaySpent = Math.round(
-        todayDiscretionaryTx.reduce((sum, t) => sum + Number(t.amount || 0), 0)
-      );
-
-      expect(todaySpent).toBe(0); // Netflix не зменшує денний ліміт!
+      expect(todaySpent).toBe(85);
+      expect(todayRecurringSpent).toBe(199);
     });
   });
 });

@@ -1,3 +1,4 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import {
   CATEGORY_BY_SLUG,
   LEGACY_CATEGORIES_V1,
@@ -15,13 +16,19 @@ import {
   buildCategoryKeyboard,
   formatTransactionConfirmation,
 } from "@/lib/bot/formatters";
+import { syncRoundupGoalForParentLifecycle } from "@/lib/roundup-utils";
+import { Transaction } from "@/types/finance";
+
+export type BotCallbackSupabase = Pick<SupabaseClient, "from"> & {
+  rpc?: SupabaseClient["rpc"];
+};
 
 export async function handleCategoryKeyboardCallback(
   queryId: string,
   chatId: number,
   messageId: number,
   data: string,
-  supabaseAdmin: any
+  supabaseAdmin: BotCallbackSupabase
 ): Promise<boolean> {
   const txId = parseInt(data.split(":")[1], 10);
   if (!txId) return false;
@@ -56,7 +63,7 @@ export async function handleSetCategoryCallback(
   chatId: number,
   messageId: number,
   data: string,
-  supabaseAdmin: any
+  supabaseAdmin: BotCallbackSupabase
 ): Promise<boolean> {
   const parts = data.split(":");
   if (parts.length !== 3 || !/^\d+$/.test(parts[1])) {
@@ -100,12 +107,12 @@ export async function handleSetCategoryCallback(
 
   // Розраховуємо актуальний щоденний бюджет
   const dailyBudget = await computeSafeDailyBudget(supabaseAdmin);
+  const receiptItems = (updatedTx.metadata as Record<string, unknown> | null)
+    ?.receipt_items;
   const confirmation = formatTransactionConfirmation({
-    transaction: updatedTx,
+    transaction: updatedTx as Transaction,
     dailyBudget,
-    itemsCount: Array.isArray(updatedTx.metadata?.receipt_items)
-      ? updatedTx.metadata.receipt_items.length
-      : 0,
+    itemsCount: Array.isArray(receiptItems) ? receiptItems.length : 0,
   });
 
   const updatedText = `✅ <b>Категорію успішно змінено на ${getCategoryEmoji(newCategory)} ${escapeHtml(newCategory)}!</b>\n\n${confirmation.text}`;
@@ -128,7 +135,7 @@ export async function handleBackCategoryCallback(
   chatId: number,
   messageId: number,
   data: string,
-  supabaseAdmin: any
+  supabaseAdmin: BotCallbackSupabase
 ): Promise<boolean> {
   const txId = parseInt(data.split(":")[1], 10);
   if (!txId) return false;
@@ -146,12 +153,12 @@ export async function handleBackCategoryCallback(
   }
 
   const dailyBudget = await computeSafeDailyBudget(supabaseAdmin);
+  const receiptItems = (tx.metadata as Record<string, unknown> | null)
+    ?.receipt_items;
   const confirmation = formatTransactionConfirmation({
-    transaction: tx,
+    transaction: tx as Transaction,
     dailyBudget,
-    itemsCount: Array.isArray(tx.metadata?.receipt_items)
-      ? tx.metadata.receipt_items.length
-      : 0,
+    itemsCount: Array.isArray(receiptItems) ? receiptItems.length : 0,
   });
 
   await editTelegramMessageText(
@@ -169,7 +176,7 @@ export async function handleCancelTransactionCallback(
   chatId: number,
   messageId: number,
   data: string,
-  supabaseAdmin: any
+  supabaseAdmin: BotCallbackSupabase
 ): Promise<boolean> {
   const txId = parseInt(data.split(":")[1], 10);
   if (!txId) return false;
@@ -190,6 +197,9 @@ export async function handleCancelTransactionCallback(
     return false;
   }
 
+  // Віднімаємо супутнє автоокруглення з «Фінансової подушки» перед каскадним видаленням
+  await syncRoundupGoalForParentLifecycle(supabaseAdmin, txId, "revert");
+
   // М'яке видалення з фіксацією дати
   const nowIso = new Date().toISOString();
   await supabaseAdmin
@@ -197,7 +207,7 @@ export async function handleCancelTransactionCallback(
     .update({ deleted_at: nowIso })
     .eq("id", txId);
 
-  // Каскадне переміщення дочірніх сплітів у кошик
+  // Каскадне переміщення дочірніх сплітів та округлень у кошик
   await supabaseAdmin
     .from("transactions")
     .update({ deleted_at: nowIso })
@@ -217,7 +227,7 @@ export async function handleSplitTransactionCallback(
   chatId: number,
   messageId: number,
   data: string,
-  supabaseAdmin: any
+  supabaseAdmin: BotCallbackSupabase
 ): Promise<boolean> {
   const txId = parseInt(data.split(":")[1], 10);
   if (!txId) return false;
@@ -234,10 +244,25 @@ export async function handleSplitTransactionCallback(
     return false;
   }
 
-  const items: ParsedTelegramReceiptItem[] =
-    parentTx.metadata?.receipt_items || [];
+  const existingTags = Array.isArray(parentTx.tags)
+    ? (parentTx.tags as string[])
+    : [];
+  if (
+    parentTx.parent_transaction_id != null ||
+    parentTx.exclude_from_budget === true ||
+    existingTags.includes("розділена")
+  ) {
+    await answerTelegramCallbackQuery(queryId, "Чек уже розділено", true);
+    return false;
+  }
 
-  if (!Array.isArray(items) || items.length === 0) {
+  const rawItems = (parentTx.metadata as Record<string, unknown> | null)
+    ?.receipt_items;
+  const items: ParsedTelegramReceiptItem[] = Array.isArray(rawItems)
+    ? (rawItems as ParsedTelegramReceiptItem[])
+    : [];
+
+  if (items.length === 0) {
     await answerTelegramCallbackQuery(
       queryId,
       "У чеку немає деталізованих позицій для розбиття",
@@ -246,17 +271,25 @@ export async function handleSplitTransactionCallback(
     return false;
   }
 
-  // Виключаємо батьківську транзакцію з бюджету
-  const existingTags = Array.isArray(parentTx.tags) ? parentTx.tags : [];
+  // Атомарно виключаємо батьківську транзакцію з бюджету (захист від повторного натискання)
   const updatedTags = Array.from(new Set([...existingTags, "розділена"]));
 
-  await supabaseAdmin
+  let parentUpdateQuery: unknown = supabaseAdmin
     .from("transactions")
     .update({
       exclude_from_budget: true,
       tags: updatedTags,
     })
     .eq("id", txId);
+
+  const parentUpdateChain = parentUpdateQuery as {
+    eq?: (col: string, val: unknown) => unknown;
+  };
+  if (typeof parentUpdateChain.eq === "function") {
+    const next = parentUpdateChain.eq("exclude_from_budget", false);
+    if (next) parentUpdateQuery = next;
+  }
+  await parentUpdateQuery;
 
   // Додаємо дочірні транзакції
   const childRecords = items.map((it) => ({
@@ -282,13 +315,30 @@ export async function handleSplitTransactionCallback(
       .from("transactions")
       .update({
         exclude_from_budget: parentTx.exclude_from_budget ?? false,
-        tags: parentTx.tags || [],
+        tags: existingTags,
       })
       .eq("id", txId);
-    await supabaseAdmin
+
+    // Видаляємо лише частки спліту (ніколи не чіпаємо супутній transfer автоокруглення!)
+    let cleanupQuery: unknown = supabaseAdmin
       .from("transactions")
       .delete()
       .eq("parent_transaction_id", txId);
+    const cleanupChain = cleanupQuery as {
+      neq?: (col: string, val: string) => unknown;
+      contains?: (col: string, val: string[]) => unknown;
+    };
+    if (typeof cleanupChain.neq === "function") {
+      const next = cleanupChain.neq("type", "transfer");
+      if (next) cleanupQuery = next;
+    }
+    const afterNeq = cleanupQuery as typeof cleanupChain;
+    if (typeof afterNeq.contains === "function") {
+      const next = afterNeq.contains("tags", ["спліт"]);
+      if (next) cleanupQuery = next;
+    }
+    await cleanupQuery;
+
     await answerTelegramCallbackQuery(queryId, "Помилка розбиття чеку", true);
     return false;
   }

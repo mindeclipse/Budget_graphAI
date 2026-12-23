@@ -268,6 +268,37 @@ describe("Weighted Calendar Pacing Engine (Step 4)", () => {
       expect(result.pacing.safeWeekdaySpend).toBeLessThan(250);
       expect(result.pacing.status).toBe("critical");
     });
+
+    it("резервує платежі 29/30/31 числа у коротших місяцях (вересень 30 днів, лютий 28 днів) та не зануляє flatDailySpend в останній день", () => {
+      const sepResult = calculateWeightedCalendarPacing([], {
+        now: new Date("2026-09-20T10:00:00.000Z"),
+        startDate: new Date("2026-09-01T00:00:00.000Z"),
+        endDate: new Date("2026-09-30T23:59:59.999Z"),
+        totalBudgetLimit: 30000,
+        currentExpenseTotal: 5000,
+        upcomingObligations: [
+          {
+            title: "Оренда 31-го",
+            amount: 15000,
+            day_of_month: 31,
+            is_paid: false,
+          },
+        ],
+      });
+      expect(sepResult.budget.reservedObligationsTotal).toBe(15000);
+      expect(sepResult.budget.discretionaryRemaining).toBe(10000);
+
+      const lastDayResult = calculateWeightedCalendarPacing([], {
+        now: new Date("2026-09-30T12:00:00.000Z"),
+        startDate: new Date("2026-09-01T00:00:00.000Z"),
+        // 23:59:59.999 за Києвом (UTC+3 влітку)
+        endDate: new Date("2026-09-30T20:59:59.999Z"),
+        totalBudgetLimit: 30000,
+        currentExpenseTotal: 28500,
+      });
+      expect(lastDayResult.pacing.safeWeekdaySpend).toBe(1500);
+      expect(lastDayResult.pacing.flatDailySpend).toBe(1500);
+    });
   });
 
   describe("EMA Rolling Habit Learning (14-денний період напіврозпаду)", () => {

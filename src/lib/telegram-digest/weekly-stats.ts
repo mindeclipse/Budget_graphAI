@@ -1,10 +1,15 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import { Transaction } from "@/types/finance";
+import { Transaction, WishlistItem } from "@/types/finance";
+import {
+  convertToUah,
+  DEFAULT_RATES,
+  ExchangeRates,
+} from "@/lib/portfolio-analytics";
 import { WeeklyCategoryBreakdown } from "./types";
 
 export interface WeeklySpendingStats {
   currentWeekTx: Transaction[];
-  prevWeekTx: any[];
+  prevWeekTx: Transaction[];
   thisWeekSpent: number;
   prevWeekSpent: number;
   wowText: string;
@@ -18,7 +23,7 @@ export interface WeeklySpendingStats {
  * Розраховує витрати, інвестиції, заощадження та динаміку WoW за тиждень.
  */
 export function calculateWeeklySpendingStats(
-  rawTransactions: any[],
+  rawTransactions: Transaction[],
   currentWeekStart: Date,
   prevWeekStart: Date
 ): WeeklySpendingStats {
@@ -28,7 +33,7 @@ export function calculateWeeklySpendingStats(
 
   const currentWeekTx = expenseTransactions.filter(
     (t) => new Date(t.created_at) >= currentWeekStart
-  ) as unknown as Transaction[];
+  );
 
   const prevWeekTx = expenseTransactions.filter(
     (t) =>
@@ -130,26 +135,27 @@ export function calculateWeeklySpendingStats(
 
 export interface WeeklyWishlistStats {
   savedWishlistAmount: number;
-  savedWishlistItems: any[];
+  savedWishlistItems: Partial<WishlistItem>[];
   coolingWishlistAmount: number;
-  coolingWishlistItems: any[];
+  coolingWishlistItems: Partial<WishlistItem>[];
 }
 
 /**
  * Отримує статистику листа бажань (Wishlist) за останні 7 днів.
  */
 export async function fetchWeeklyWishlistStats(
-  supabase: SupabaseClient,
+  supabase: Pick<SupabaseClient, "from">,
   currentWeekStart: Date,
-  now: Date
+  now: Date,
+  rates: Partial<ExchangeRates> = DEFAULT_RATES
 ): Promise<WeeklyWishlistStats> {
   const { data: wishlistData } = await supabase
     .from("wishlist_items")
     .select(
-      "id, name, estimated_price, status, cooling_end_date, resolved_at, created_at"
+      "id, title, estimated_price, currency, status, cooling_end_date, resolved_at, created_at"
     );
 
-  const recentWishlist = wishlistData || [];
+  const recentWishlist = (wishlistData || []) as Partial<WishlistItem>[];
 
   const savedWishlistItems = recentWishlist.filter(
     (item) =>
@@ -157,9 +163,13 @@ export async function fetchWeeklyWishlistStats(
       item.resolved_at &&
       new Date(item.resolved_at) >= currentWeekStart
   );
-  const savedWishlistAmount = savedWishlistItems.reduce(
-    (sum, item) => sum + Number(item.estimated_price || 0),
-    0
+  const savedWishlistAmount = Math.round(
+    savedWishlistItems.reduce(
+      (sum, item) =>
+        sum +
+        convertToUah(Number(item.estimated_price || 0), item.currency, rates),
+      0
+    )
   );
 
   const coolingWishlistItems = recentWishlist.filter(
@@ -168,9 +178,13 @@ export async function fetchWeeklyWishlistStats(
       item.cooling_end_date &&
       new Date(item.cooling_end_date) > now
   );
-  const coolingWishlistAmount = coolingWishlistItems.reduce(
-    (sum, item) => sum + Number(item.estimated_price || 0),
-    0
+  const coolingWishlistAmount = Math.round(
+    coolingWishlistItems.reduce(
+      (sum, item) =>
+        sum +
+        convertToUah(Number(item.estimated_price || 0), item.currency, rates),
+      0
+    )
   );
 
   return {

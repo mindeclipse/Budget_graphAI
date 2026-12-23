@@ -5,6 +5,7 @@ import { verifySessionToken } from "@/lib/session";
 import { timingSafeEqual, escapeLikePattern } from "@/lib/security";
 import {
   calculateBalanceRounddown,
+  creditSavingsGoal,
   ROUNDUP_DEFAULT_STEP,
   ROUNDUP_GOAL_NAME,
   ROUNDUP_CATEGORY_NAME,
@@ -53,7 +54,10 @@ export async function GET(req: NextRequest) {
       .select(
         "id, name, current_amount, target_amount, currency, target_date, created_at"
       )
-      .ilike("name", `%${ROUNDUP_GOAL_NAME}%`)
+      .eq("currency", "UAH")
+      .ilike("name", `%${escapeLikePattern(ROUNDUP_GOAL_NAME)}%`)
+      .order("id", { ascending: true })
+      .limit(1)
       .maybeSingle();
 
     return NextResponse.json({
@@ -61,7 +65,7 @@ export async function GET(req: NextRequest) {
       goalName: ROUNDUP_GOAL_NAME,
       goal: goal || null,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API roundup/balance GET error]:", error);
     return NextResponse.json(
       { error: "Помилка отримання даних автоокруглення" },
@@ -121,32 +125,13 @@ export async function POST(req: NextRequest) {
       throw new Error("Не вдалося створити транзакцію округлення залишку");
     }
 
-    // 2. Оновлюємо скарбничку у savings_goals
-    let newGoalBalance = sweepAmount;
-    const { data: existingGoal } = await supabase
-      .from("savings_goals")
-      .select("id, current_amount")
-      .ilike("name", `%${escapeLikePattern(goalName)}%`)
-      .maybeSingle();
-
-    if (existingGoal) {
-      newGoalBalance =
-        Math.round(
-          (Number(existingGoal.current_amount || 0) + sweepAmount) * 100
-        ) / 100;
-      await supabase
-        .from("savings_goals")
-        .update({ current_amount: newGoalBalance })
-        .eq("id", existingGoal.id);
-    } else {
-      await supabase.from("savings_goals").insert({
-        name: goalName,
-        current_amount: sweepAmount,
-        currency: "UAH",
-        target_amount: null,
-      });
+    // 2. Атомарно оновлюємо скарбничку у savings_goals (без гонки lost-update)
+    const goalRes = await creditSavingsGoal(supabase, goalName, sweepAmount);
+    if (!goalRes.updated) {
+      throw new Error("Не вдалося оновити баланс скарбнички");
     }
 
+    const newGoalBalance = goalRes.newBalance ?? sweepAmount;
     const newCardBalance = Math.round((cardBalance - sweepAmount) * 100) / 100;
 
     return NextResponse.json({
@@ -157,14 +142,15 @@ export async function POST(req: NextRequest) {
       newGoalBalance,
       transactionId: tx.id,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[API roundup/balance POST error]:", error);
+    const devMsg = error instanceof Error ? error.message : "Помилка сервера";
     return NextResponse.json(
       {
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка обробки округлення залишку"
-            : error.message || "Помилка сервера",
+            : devMsg,
       },
       { status: 500 }
     );

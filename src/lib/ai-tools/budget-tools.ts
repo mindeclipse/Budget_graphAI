@@ -6,7 +6,11 @@ import {
   RecurringItem,
   Transaction,
 } from "@/types/finance";
-import { convertToUah, DEFAULT_RATES } from "@/lib/portfolio-analytics";
+import {
+  convertToUah,
+  DEFAULT_RATES,
+  isInvestmentArchivedOrMatured,
+} from "@/lib/portfolio-analytics";
 import { getCommercialRates } from "@/lib/currency";
 import { getKyivDateString } from "@/lib/date-kyiv";
 import {
@@ -15,6 +19,7 @@ import {
 } from "@/lib/cycle-utils";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
 import { calculatePersonalCpi, CpiTransaction } from "@/lib/personal-cpi";
+import { shiftKyivDateByYears } from "@/lib/date-kyiv";
 import { sanitizePromptText } from "@/lib/ai-context/sanitize";
 
 type ToolArgs = Record<string, unknown>;
@@ -186,17 +191,18 @@ export async function execBudgetAndCategoriesDetails(
   // Personal CPI (YoY або базові перші 30 днів обліку)
   let personalCpi: ReturnType<typeof calculatePersonalCpi> | null = null;
   if (includePersonalCpi && currTxs.length > 0) {
-    const yoyStart = new Date(currRange.startDate);
-    yoyStart.setFullYear(yoyStart.getFullYear() - 1);
-    const yoyEnd = new Date(currRange.endDate);
-    yoyEnd.setFullYear(yoyEnd.getFullYear() - 1);
+    const yoyStart = shiftKyivDateByYears(currRange.startDate, -1);
+    const yoyEnd = shiftKyivDateByYears(currRange.endDate, -1);
 
     const yoyRes = await Promise.resolve(
       supabase
         .from("transactions")
-        ?.select("id, amount, category_name, created_at, type")
+        ?.select(
+          "id, amount, category_name, created_at, type, exclude_from_budget"
+        )
         ?.is?.("deleted_at", null)
         ?.eq?.("type", "expense")
+        ?.eq?.("exclude_from_budget", false)
         ?.gte?.("created_at", yoyStart.toISOString())
         ?.lte?.("created_at", yoyEnd.toISOString())
         ?.limit?.(1500)
@@ -213,6 +219,7 @@ export async function execBudgetAndCategoriesDetails(
           ?.select("created_at")
           ?.is?.("deleted_at", null)
           ?.eq?.("type", "expense")
+          ?.eq?.("exclude_from_budget", false)
           ?.order?.("created_at", { ascending: true })
           ?.limit?.(1)
       ).catch(() => ({ data: [] as Array<{ created_at: string }> }));
@@ -227,9 +234,12 @@ export async function execBudgetAndCategoriesDetails(
         const baseRes = await Promise.resolve(
           supabase
             .from("transactions")
-            ?.select("id, amount, category_name, created_at, type")
+            ?.select(
+              "id, amount, category_name, created_at, type, exclude_from_budget"
+            )
             ?.is?.("deleted_at", null)
             ?.eq?.("type", "expense")
+            ?.eq?.("exclude_from_budget", false)
             ?.gte?.("created_at", baseStart.toISOString())
             ?.lte?.("created_at", baseEnd.toISOString())
             ?.limit?.(1500)
@@ -362,6 +372,7 @@ export async function execSubscriptionsAndCalendar(
 
   let hasReit = false;
   for (const inv of (invRes?.data || []) as InvestmentAsset[]) {
+    if (isInvestmentArchivedOrMatured(inv, todayIso)) continue;
     if (inv.asset_type === "reit" && Number(inv.current_value) > 0) {
       hasReit = true;
     }

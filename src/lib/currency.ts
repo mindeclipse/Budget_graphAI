@@ -128,7 +128,9 @@ async function saveRatesToDb(rates: CommercialRates): Promise<void> {
 /**
  * Отримує комерційні курси Monobank
  */
-async function fetchMonobankRates(): Promise<CommercialRates | null> {
+async function fetchMonobankRates(
+  fallbackPln?: number
+): Promise<CommercialRates | null> {
   try {
     const res = await fetch("https://api.monobank.ua/bank/currency", {
       headers: { "User-Agent": "BudgetGraph/1.0" },
@@ -154,10 +156,15 @@ async function fetchMonobankRates(): Promise<CommercialRates | null> {
     const pln = findRate(ISO_CODES.PLN);
 
     if (usd && eur) {
+      const resolvedPln = pln
+        ? Number(pln.toFixed(2))
+        : fallbackPln && fallbackPln > 0
+          ? fallbackPln
+          : DEFAULT_FALLBACK_RATES.PLN;
       return {
         USD: Number(usd.toFixed(2)),
         EUR: Number(eur.toFixed(2)),
-        PLN: pln ? Number(pln.toFixed(2)) : 10.6,
+        PLN: resolvedPln,
         updatedAt: Date.now(),
         source: "monobank",
       };
@@ -173,7 +180,9 @@ async function fetchMonobankRates(): Promise<CommercialRates | null> {
 /**
  * Отримує комерційний картковий курс ПриватБанку (coursid=11)
  */
-async function fetchPrivatBankRates(): Promise<CommercialRates | null> {
+async function fetchPrivatBankRates(
+  fallbackPln?: number
+): Promise<CommercialRates | null> {
   try {
     const res = await fetch(
       "https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11",
@@ -192,10 +201,14 @@ async function fetchPrivatBankRates(): Promise<CommercialRates | null> {
     const eurItem = data.find((i) => i.ccy === "EUR");
 
     if (usdItem?.sale && eurItem?.sale) {
+      const resolvedPln =
+        fallbackPln && fallbackPln > 0
+          ? fallbackPln
+          : DEFAULT_FALLBACK_RATES.PLN;
       return {
         USD: parseFloat(usdItem.sale),
         EUR: parseFloat(eurItem.sale),
-        PLN: 10.6,
+        PLN: resolvedPln,
         updatedAt: Date.now(),
         source: "privatbank",
       };
@@ -227,16 +240,18 @@ export async function getCommercialRates(): Promise<CommercialRates> {
     return dbRates;
   }
 
+  const knownPlnRate = dbRates?.PLN || cachedRates?.PLN;
+
   // 3. Якщо кеш протермінований або відсутній — запитуємо Monobank
-  const monoRates = await fetchMonobankRates();
+  const monoRates = await fetchMonobankRates(knownPlnRate);
   if (monoRates) {
     cachedRates = monoRates;
     await saveRatesToDb(monoRates);
     return monoRates;
   }
 
-  // 4. Спроба PrivatBank при недоступності Monobank
-  const privatRates = await fetchPrivatBankRates();
+  // 4. Спроба PrivatBank при недоступності Monobank (зберігаємо відомий курс PLN замість затирання на 10.6)
+  const privatRates = await fetchPrivatBankRates(knownPlnRate);
   if (privatRates) {
     cachedRates = privatRates;
     await saveRatesToDb(privatRates);

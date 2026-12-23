@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   formatBudgetAlertMessage,
   checkDailyBudgetThreshold,
+  hasRecordedBudgetAlert,
 } from "@/lib/budget-alerts";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import * as telegramModule from "@/lib/telegram";
 
 describe("Budget Alerts Service", () => {
@@ -210,6 +212,51 @@ describe("Budget Alerts Service", () => {
       expect(result.alerted).toBe(false);
       expect(result.reason).toBe("already_exceeded_notified_today");
       expect(sendTelegramMock).not.toHaveBeenCalled();
+    });
+
+    it("hasRecordedBudgetAlert стійкий до PGRST116 (кількох записів після force=true) і застосовує limit(1)", async () => {
+      const limitMock = vi.fn().mockReturnValue({
+        maybeSingle: async () => ({
+          data: { id: 120 },
+          error: null,
+        }),
+      });
+      const fakeSupabase: Pick<SupabaseClient, "from"> = {
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                limit: limitMock,
+              }),
+            }),
+          }),
+        }),
+      };
+
+      expect(
+        await hasRecordedBudgetAlert(fakeSupabase, {
+          alertType: "weekly_digest_2026_W51",
+        })
+      ).toBe(true);
+      expect(limitMock).toHaveBeenCalledWith(1);
+
+      const pgrstSupabase: Pick<SupabaseClient, "from"> = {
+        from: vi.fn().mockReturnValue({
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: async () => ({
+                data: null,
+                error: { code: "PGRST116" },
+              }),
+            }),
+          }),
+        }),
+      };
+      expect(
+        await hasRecordedBudgetAlert(pgrstSupabase, {
+          alertType: "weekly_digest_2026_W51",
+        })
+      ).toBe(true);
     });
   });
 });

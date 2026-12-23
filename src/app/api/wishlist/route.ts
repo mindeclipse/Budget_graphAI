@@ -1,6 +1,8 @@
 import { checkAuthSession, getSafeErrorMessage } from "@/lib/api-auth";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { getCommercialRates } from "@/lib/currency";
+import { convertToUah, DEFAULT_RATES } from "@/lib/portfolio-analytics";
 import {
   wishlistItemSchema,
   wishlistItemUpdateSchema,
@@ -89,15 +91,31 @@ export async function GET() {
       };
     });
 
-    const savedAmount = items
-      .filter((i) => i.status === "saved")
-      .reduce((sum, i) => sum + Number(i.estimated_price || 0), 0);
+    const rates = await getCommercialRates().catch(() => DEFAULT_RATES);
+
+    const savedAmount = Math.round(
+      items
+        .filter((i) => i.status === "saved")
+        .reduce(
+          (sum, i) =>
+            sum +
+            convertToUah(Number(i.estimated_price || 0), i.currency, rates),
+          0
+        )
+    );
 
     const coolingCount = items.filter((i) => i.status === "cooling").length;
     const readyCount = items.filter((i) => i.status === "ready").length;
-    const pendingAmount = items
-      .filter((i) => i.status === "cooling" || i.status === "ready")
-      .reduce((sum, i) => sum + Number(i.estimated_price || 0), 0);
+    const pendingAmount = Math.round(
+      items
+        .filter((i) => i.status === "cooling" || i.status === "ready")
+        .reduce(
+          (sum, i) =>
+            sum +
+            convertToUah(Number(i.estimated_price || 0), i.currency, rates),
+          0
+        )
+    );
 
     return NextResponse.json(
       {

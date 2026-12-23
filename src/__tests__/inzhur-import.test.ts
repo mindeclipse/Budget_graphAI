@@ -497,4 +497,125 @@ describe("Inzhur Statement Parser & Security", () => {
       expect(validateType(null)).toBeNull();
     });
   });
+
+  describe("POST /api/transactions/import-inzhur route deduplication", () => {
+    it("перевіряє наявні external_id включно з кошиком та не поглинає сторонні крипто-інвестиції за сумою ±3 дні", async () => {
+      const { vi } = await import("vitest");
+      vi.resetModules();
+
+      const insertedChunks: unknown[][] = [];
+      const updatedIds: number[] = [];
+
+      vi.doMock("next/headers", () => ({
+        cookies: async () => ({
+          get: () => ({ value: "valid-session" }),
+        }),
+      }));
+      vi.doMock("@/lib/session", () => ({
+        verifySessionToken: async () => ({ valid: true }),
+      }));
+
+      const { parseInzhurStatementRows: buildRows } =
+        await import("@/lib/inzhur");
+      const XLSX = await import("xlsx");
+
+      const aoa = [
+        ["Дата", "Тип операції", "Вид цінного паперу", "Дебет", "Кредит"],
+        ["10.09.2026", "Купівля облігацій", "ОВДП UA4000228392", "", "10000"],
+        ["11.09.2026", "Нарахування дивідендів", "Inzhur REIT", "1500", ""],
+      ];
+      const expected = buildRows(aoa).transactions;
+      const alreadyDeletedId = expected[1].external_id;
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Виписка");
+      const xlsxBuf = XLSX.write(wb, {
+        type: "buffer",
+        bookType: "xlsx",
+      }) as Buffer;
+
+      vi.doMock("@/lib/supabase-admin", () => ({
+        getSupabaseAdmin: () => ({
+          from: (table: string) => {
+            if (table !== "transactions") return {};
+            return {
+              select: (cols: string) => {
+                if (cols === "external_id") {
+                  return {
+                    in: async () => ({
+                      // Симулюємо вже існуючий (зокрема у кошику) external_id другого рядка
+                      data: [{ external_id: alreadyDeletedId }],
+                      error: null,
+                    }),
+                  };
+                }
+                return {
+                  is: () => ({
+                    eq: () => ({
+                      neq: () => ({
+                        order: () => ({
+                          range: async () => ({
+                            data: [
+                              {
+                                id: 700,
+                                external_id: null,
+                                amount: 10000,
+                                currency: "UAH",
+                                created_at: "2026-09-10T10:00:00.000Z",
+                                source: "manual",
+                                // Стороння крипто-інвестиція на ту ж суму 10000 грн!
+                                merchant_raw: "Whitebit Crypto Deposit",
+                              },
+                            ],
+                            error: null,
+                          }),
+                        }),
+                      }),
+                    }),
+                  }),
+                };
+              },
+              update: () => ({
+                eq: (col: string, val: number) => ({
+                  is: async () => {
+                    if (col === "id") updatedIds.push(val);
+                    return { error: null };
+                  },
+                }),
+              }),
+              insert: async (chunk: unknown[]) => {
+                insertedChunks.push(chunk);
+                return { error: null };
+              },
+            };
+          },
+        }),
+      }));
+
+      const { POST } =
+        await import("@/app/api/transactions/import-inzhur/route");
+      const formData = new FormData();
+      formData.append(
+        "file",
+        new File([new Uint8Array(xlsxBuf)], "inzhur.xlsx", {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        })
+      );
+
+      const res = await POST(
+        new Request("http://localhost:3000/api/transactions/import-inzhur", {
+          method: "POST",
+          body: formData,
+        })
+      );
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      // Whitebit id=700 НЕ був поглинений як дублікат Inzhur, а рядок з soft-deleted external_id пропущено без 23505!
+      expect(updatedIds).toEqual([]);
+      expect(body.imported_count).toBe(1);
+      expect(body.skipped_duplicates).toBe(1);
+      expect(insertedChunks[0]).toHaveLength(1);
+    });
+  });
 });

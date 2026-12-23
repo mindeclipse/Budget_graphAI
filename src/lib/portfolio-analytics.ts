@@ -1,4 +1,5 @@
 import { InvestmentAsset, SavingsGoal } from "@/types/finance";
+import { getKyivDateString } from "@/lib/date-kyiv";
 
 export interface ExchangeRates {
   USD: number;
@@ -11,6 +12,21 @@ export const DEFAULT_RATES: ExchangeRates = {
   EUR: 48.0,
   PLN: 11.0,
 };
+
+/**
+ * Перевіряє, чи актив є архівним або погашеною облігацією (maturity_date < today у Europe/Kyiv).
+ */
+export function isInvestmentArchivedOrMatured(
+  asset: Pick<InvestmentAsset, "is_archived" | "asset_type" | "maturity_date">,
+  todayIso: string = getKyivDateString()
+): boolean {
+  if (asset.is_archived) return true;
+  if (asset.asset_type === "bonds" && asset.maturity_date) {
+    const matIso = String(asset.maturity_date).slice(0, 10);
+    if (matIso && matIso < todayIso) return true;
+  }
+  return false;
+}
 
 /**
  * Конвертує суму вказаної валюти у гривневий еквівалент за наданим курсом.
@@ -51,6 +67,7 @@ export interface PortfolioYieldMetricsParams {
   investments: InvestmentAsset[];
   savingsGoals: SavingsGoal[];
   rates?: Partial<ExchangeRates>;
+  todayIso?: string;
 }
 
 export interface PortfolioYieldMetricsResult {
@@ -86,19 +103,20 @@ export interface PortfolioYieldMetricsResult {
 
 /**
  * Розраховує середньозважену річну доходність капіталу та прогноз річного прибутку.
- * Враховує активи інвестиційного портфеля та кошти у вільних скарбничках.
+ * Враховує лише активні (неархівні й непогашені) активи інвестиційного портфеля та вільні скарбнички.
  */
 export function calculateCapitalYieldMetrics({
   investments,
   savingsGoals,
   rates = DEFAULT_RATES,
+  todayIso = getKyivDateString(),
 }: PortfolioYieldMetricsParams): PortfolioYieldMetricsResult {
   let investmentsValueUah = 0;
   let projectedAnnualProfitUah = 0;
   let investmentsCount = 0;
 
   for (const inv of investments) {
-    if (inv.is_archived) continue;
+    if (isInvestmentArchivedOrMatured(inv, todayIso)) continue;
     const valUah = convertToUah(
       Number(inv.current_value) || 0,
       inv.currency,

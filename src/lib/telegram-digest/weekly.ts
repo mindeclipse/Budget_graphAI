@@ -26,6 +26,10 @@ import {
   loadRecentDigestHistory,
   saveDigestHistory,
 } from "@/lib/ai-memory";
+import { hasRecordedBudgetAlert, recordBudgetAlert } from "@/lib/budget-alerts";
+import { getCommercialRates } from "@/lib/currency";
+import { DEFAULT_RATES } from "@/lib/portfolio-analytics";
+import { Transaction } from "@/types/finance";
 
 /**
  * Генерує та надсилає Щотижневий AI-дайджест у Telegram
@@ -38,15 +42,13 @@ export async function generateWeeklyDigest(
   const kyivTodayStr = getKyivDateString(now);
   const weekKey = getKyivWeekKey(now);
 
-  // 1. Перевірка дедуплікації
+  // 1. Перевірка дедуплікації (безпечно до PGRST116 при кількох записах)
   if (!options?.force) {
-    const { data: existingAlert } = await supabase
-      .from("budget_alerts")
-      .select("id")
-      .eq("alert_type", weekKey)
-      .maybeSingle();
+    const alreadySent = await hasRecordedBudgetAlert(supabase, {
+      alertType: weekKey,
+    });
 
-    if (existingAlert) {
+    if (alreadySent) {
       console.log("[WeeklyDigest] Already sent for week:", weekKey);
       return { success: true, sent: false, reason: "already_sent_this_week" };
     }
@@ -73,16 +75,18 @@ export async function generateWeeklyDigest(
 
   // 3. Розрахунок витрат, WoW динаміки, інвестицій та заощаджень
   const spendingStats = calculateWeeklySpendingStats(
-    rawTransactions || [],
+    (rawTransactions || []) as Transaction[],
     currentWeekStart,
     prevWeekStart
   );
 
   // 4. Статистика Wishlist (Лист охолодження) та поведінкові метрики
+  const rates = await getCommercialRates().catch(() => DEFAULT_RATES);
   const wishlistStats = await fetchWeeklyWishlistStats(
     supabase,
     currentWeekStart,
-    now
+    now,
+    rates
   );
 
   const behavioralMetrics = calculateBehavioralMetrics(
@@ -168,10 +172,7 @@ export async function generateWeeklyDigest(
   const sent = await sendTelegramMessage(htmlMessage, replyMarkup);
 
   if (sent) {
-    await supabase.from("budget_alerts").insert({
-      alert_date: kyivTodayStr,
-      alert_type: weekKey,
-    });
+    await recordBudgetAlert(supabase, kyivTodayStr, weekKey);
     if (wealthSnapshot) {
       await saveWealthSnapshot(supabase, wealthSnapshot, {
         snapshotType: "weekly",
@@ -195,6 +196,13 @@ export async function generateWeeklyDigest(
         "[WeeklyDigest] Error sending weekly backup to Telegram:",
         backupErr
       );
+    }
+  } else if (historyId) {
+    // Видаляємо невідправлений запис історії, щоб не засмічувати Feedback Loop
+    try {
+      await supabase.from("ai_digest_history").delete().eq("id", historyId);
+    } catch {
+      // ignore cleanup failure
     }
   }
 

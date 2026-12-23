@@ -118,6 +118,133 @@ describe("Split Transactions: Rollback & Cascade Soft Delete/Restore", () => {
       expect(cleanupChildrenMock).toHaveBeenCalled();
     });
 
+    it("повертає 409 при спробі повторно розділити вже розділену транзакцію та 404 для видаленої", async () => {
+      mockFrom.mockImplementationOnce(() => ({
+        select: () => ({
+          eq: () => ({
+            is: () => ({
+              single: async () => ({
+                data: {
+                  id: 102,
+                  amount: 300,
+                  exclude_from_budget: true,
+                  tags: ["розділена"],
+                  deleted_at: null,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }));
+
+      const dupReq = new Request("http://localhost/api/transactions/split", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parent_transaction_id: 102,
+          items: [
+            { amount: 150, category_name: "Продукти" },
+            { amount: 150, category_name: "Побут" },
+          ],
+        }),
+      });
+      const dupRes = await splitHandler(dupReq);
+      expect(dupRes.status).toBe(409);
+
+      mockFrom.mockImplementationOnce(() => ({
+        select: () => ({
+          eq: () => ({
+            is: () => ({
+              single: async () => ({ data: null, error: { code: "PGRST116" } }),
+            }),
+          }),
+        }),
+      }));
+
+      const deletedReq = new Request(
+        "http://localhost/api/transactions/split",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            parent_transaction_id: 103,
+            items: [
+              { amount: 100, category_name: "Продукти" },
+              { amount: 200, category_name: "Побут" },
+            ],
+          }),
+        }
+      );
+      const deletedRes = await splitHandler(deletedReq);
+      expect(deletedRes.status).toBe(404);
+    });
+
+    it("під час rollback НЕ видаляє супутню транзакцію автоокруглення (transfer), а фільтрує лише частки спліту", async () => {
+      const parentTx = {
+        id: 104,
+        amount: 258.27,
+        currency: "UAH",
+        merchant_raw: "АТБ",
+        category_name: "Продукти",
+        source: "monobank",
+        type: "expense",
+        created_at: "2026-12-12T20:50:00Z",
+        tags: [],
+        exclude_from_budget: false,
+        parent_transaction_id: null,
+        deleted_at: null,
+      };
+
+      const neqMock = vi.fn();
+      const containsMock = vi.fn().mockResolvedValue({ error: null });
+      neqMock.mockReturnValue({ contains: containsMock });
+
+      mockFrom.mockImplementation(() => ({
+        select: () => ({
+          eq: () => ({
+            is: () => ({
+              single: async () => ({ data: parentTx, error: null }),
+            }),
+          }),
+        }),
+        update: () => ({
+          eq: () => ({
+            eq: vi.fn().mockResolvedValue({ error: null }),
+            then: undefined,
+          }),
+        }),
+        insert: () => ({
+          select: vi.fn().mockResolvedValue({
+            data: null,
+            error: new Error("Forced child insert error"),
+          }),
+        }),
+        delete: () => ({
+          eq: () => ({
+            neq: neqMock,
+          }),
+        }),
+      }));
+
+      const req = new Request("http://localhost/api/transactions/split", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parent_transaction_id: 104,
+          items: [
+            { amount: 200, category_name: "Продукти" },
+            { amount: 58.27, category_name: "Побут" },
+          ],
+        }),
+      });
+
+      const res = await splitHandler(req);
+      expect(res.status).toBe(500);
+      expect(neqMock).toHaveBeenCalledWith("type", "transfer");
+      expect(containsMock).toHaveBeenCalledWith("tags", ["спліт"]);
+    });
+
     it("успішно розбиває транзакцію, якщо збереження дочірніх часток пройшло без помилок", async () => {
       const parentTx = {
         id: 101,

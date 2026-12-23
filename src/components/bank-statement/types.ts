@@ -13,7 +13,9 @@ export interface ParsedReceiptData {
   fileMeta: {
     fileName: string;
     fileSize: number;
-    base64: string;
+    base64?: string;
+    storagePath?: string;
+    hasContent?: boolean;
     mimeType: string;
   };
 }

@@ -24,8 +24,12 @@ const kyivDateTimePartsFormatter = new Intl.DateTimeFormat("en-US", {
 /**
  * Повертає дату у форматі YYYY-MM-DD у часовому поясі Europe/Kyiv.
  */
-export function getKyivDateString(date: Date = new Date()): string {
-  return kyivDateFormatter.format(date);
+export function getKyivDateString(date: Date | string = new Date()): string {
+  const parsed = typeof date === "string" ? new Date(date) : date;
+  if (Number.isNaN(parsed.getTime())) {
+    return typeof date === "string" ? date.slice(0, 10) : "";
+  }
+  return kyivDateFormatter.format(parsed);
 }
 
 /**
@@ -86,6 +90,23 @@ export function kyivDateTimeToUtc(
 }
 
 /**
+ * Повертає точні межі календарного місяця (year, month 1..12) [00:00:00.000 .. 23:59:59.999] у Europe/Kyiv.
+ */
+export function getKyivCalendarMonthRangeForYearMonth(
+  year: number,
+  month1To12: number
+): {
+  startDate: Date;
+  endDate: Date;
+} {
+  const lastDay = new Date(Date.UTC(year, month1To12, 0)).getUTCDate();
+  return {
+    startDate: kyivDateTimeToUtc(year, month1To12, 1, 0, 0, 0, 0),
+    endDate: kyivDateTimeToUtc(year, month1To12, lastDay, 23, 59, 59, 999),
+  };
+}
+
+/**
  * Повертає точні межі календарного місяця [00:00:00.000 .. 23:59:59.999] у Europe/Kyiv.
  */
 export function getKyivCalendarMonthRange(date: Date = new Date()): {
@@ -93,9 +114,41 @@ export function getKyivCalendarMonthRange(date: Date = new Date()): {
   endDate: Date;
 } {
   const [year, month] = getKyivMonthKey(date).split("-").map(Number);
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return {
-    startDate: kyivDateTimeToUtc(year, month, 1, 0, 0, 0, 0),
-    endDate: kyivDateTimeToUtc(year, month, lastDay, 23, 59, 59, 999),
-  };
+  return getKyivCalendarMonthRangeForYearMonth(year, month);
+}
+
+/**
+ * Зсуває дату на deltaYears років у часовому поясі Europe/Kyiv без переповнення 29 лютого (2028-02-29 -> 2027-02-28).
+ */
+export function shiftKyivDateByYears(date: Date, deltaYears: number): Date {
+  const parts = kyivDateTimePartsFormatter.formatToParts(date);
+  let year = 0;
+  let month = 1;
+  let day = 1;
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  for (const p of parts) {
+    if (p.type === "year") year = Number(p.value);
+    else if (p.type === "month") month = Number(p.value);
+    else if (p.type === "day") day = Number(p.value);
+    else if (p.type === "hour") hour = Number(p.value);
+    else if (p.type === "minute") minute = Number(p.value);
+    else if (p.type === "second") second = Number(p.value);
+  }
+  const targetYear = year + deltaYears;
+  const maxDayInTargetMonth = new Date(
+    Date.UTC(targetYear, month, 0)
+  ).getUTCDate();
+  const clampedDay = Math.min(day, maxDayInTargetMonth);
+  const ms = date.getUTCMilliseconds();
+  return kyivDateTimeToUtc(
+    targetYear,
+    month,
+    clampedDay,
+    hour,
+    minute,
+    second,
+    ms
+  );
 }

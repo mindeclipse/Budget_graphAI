@@ -18,6 +18,11 @@ export function buildUpcomingSchedule(
 ): { upcoming: UpcomingScheduleItem[]; metrics: SubscriptionRadarMetrics } {
   const activeTemplates = templates.filter((t) => t.is_active);
   const currentDay = referenceDate.getDate();
+  const daysInCurrentMonth = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth() + 1,
+    0
+  ).getDate();
 
   const parsedCycleStart =
     cycleStartDate != null ? new Date(cycleStartDate) : null;
@@ -34,6 +39,26 @@ export function buildUpcomingSchedule(
     (t) => t.type === "expense" && !t.exclude_from_budget
   );
 
+  // Попередній індекс явних прив'язок metadata.recurring_id, щоб fuzzy-пошук не перехопив їх для іншого шаблону
+  const explicitRecurringTxByTemplateId = new Map<number, Transaction>();
+  const explicitlyClaimedTxIds = new Set<number>();
+
+  for (const tx of monthExpenses) {
+    const rawRecId = tx.metadata?.recurring_id;
+    const parsedRecId = rawRecId != null ? Number(rawRecId) : NaN;
+    if (Number.isFinite(parsedRecId) && parsedRecId > 0) {
+      if (!explicitRecurringTxByTemplateId.has(parsedRecId)) {
+        explicitRecurringTxByTemplateId.set(parsedRecId, tx);
+        if (tx.id != null) {
+          explicitlyClaimedTxIds.add(tx.id);
+        }
+      }
+    }
+  }
+
+  const consumedTxIds = new Set<number>();
+  const consumedTxRefs = new Set<Transaction>();
+
   const upcoming: UpcomingScheduleItem[] = [];
 
   let monthlyTotal = 0;
@@ -48,42 +73,78 @@ export function buildUpcomingSchedule(
 
     monthlyTotal += expectedUah;
 
-    // Шукаємо, чи була вже транзакція для цього шаблону в поточному періоді
-    const matchedTx = monthExpenses.find((tx) => {
-      // 0. Прямий збіг за ID шаблону в метаданих транзакції
-      const metaRecId = (tx as any).metadata?.recurring_id;
-      if (metaRecId != null && Number(metaRecId) === tmpl.id) {
-        return true;
+    // 0. Прямий збіг за ID шаблону в метаданих транзакції
+    let matchedTx: Transaction | undefined =
+      explicitRecurringTxByTemplateId.get(tmpl.id);
+
+    // 1-2. Якщо явної прив'язки немає — шукаємо серед вільних транзакцій (кожна транзакція матчить максимум 1 шаблон)
+    if (!matchedTx) {
+      const rawTmplLower = tmpl.title.trim().toLowerCase();
+      const cleanTmpl = cleanMerchantRaw(tmpl.title).trim().toLowerCase();
+
+      matchedTx = monthExpenses.find((tx) => {
+        if (consumedTxRefs.has(tx)) return false;
+        if (
+          tx.id != null &&
+          (consumedTxIds.has(tx.id) || explicitlyClaimedTxIds.has(tx.id))
+        ) {
+          return false;
+        }
+        if (tx.metadata?.recurring_id != null) {
+          return Number(tx.metadata.recurring_id) === tmpl.id;
+        }
+
+        const rawTxLower = (tx.merchant_raw || "").trim().toLowerCase();
+
+        // 1. Якщо джерело 'recurring' і збігається непорожня назва
+        if (
+          tx.source === "recurring" &&
+          rawTxLower.length >= 2 &&
+          rawTmplLower.length >= 2 &&
+          (rawTxLower.includes(rawTmplLower) ||
+            rawTmplLower.includes(rawTxLower))
+        ) {
+          return true;
+        }
+
+        // 2. Якщо це звичайна транзакція з подібним мерчантом (мін. 2 символи) і сумою (±15%)
+        const cleanTx = cleanMerchantRaw(tx.merchant_raw || "")
+          .trim()
+          .toLowerCase();
+
+        const cleanNameMatch =
+          cleanTx.length >= 2 &&
+          cleanTmpl.length >= 2 &&
+          (cleanTx.includes(cleanTmpl) || cleanTmpl.includes(cleanTx));
+
+        const rawNameMatch =
+          rawTxLower.length >= 2 &&
+          rawTmplLower.length >= 2 &&
+          (rawTxLower.includes(rawTmplLower) ||
+            rawTmplLower.includes(rawTxLower));
+
+        const amountMatch =
+          Math.abs(Number(tx.amount) - expectedUah) /
+            Math.max(1, expectedUah) <=
+          0.15;
+
+        return (cleanNameMatch || rawNameMatch) && amountMatch;
+      });
+    }
+
+    if (matchedTx) {
+      consumedTxRefs.add(matchedTx);
+      if (matchedTx.id != null) {
+        consumedTxIds.add(matchedTx.id);
       }
-
-      // 1. Якщо джерело 'recurring' і збігається назва
-      if (
-        tx.source === "recurring" &&
-        (tx.merchant_raw.toLowerCase().includes(tmpl.title.toLowerCase()) ||
-          tmpl.title.toLowerCase().includes(tx.merchant_raw.toLowerCase()))
-      ) {
-        return true;
-      }
-
-      // 2. Якщо це звичайна транзакція з подібним мерчантом і сумою (±15%)
-      const cleanTx = cleanMerchantRaw(tx.merchant_raw).toLowerCase();
-      const cleanTmpl = cleanMerchantRaw(tmpl.title).toLowerCase();
-
-      const nameMatch =
-        cleanTx.includes(cleanTmpl) ||
-        cleanTmpl.includes(cleanTx) ||
-        tx.merchant_raw.toLowerCase().includes(tmpl.title.toLowerCase()) ||
-        tmpl.title.toLowerCase().includes(tx.merchant_raw.toLowerCase());
-
-      const amountMatch =
-        Math.abs(Number(tx.amount) - expectedUah) / Math.max(1, expectedUah) <=
-        0.15;
-
-      return nameMatch && amountMatch;
-    });
+    }
 
     let status: ScheduleItemStatus;
-    let daysRemaining = tmpl.day_of_month - currentDay;
+    const clampedCalendarDueDay = Math.min(
+      Math.max(1, tmpl.day_of_month),
+      daysInCurrentMonth
+    );
+    let daysRemaining = clampedCalendarDueDay - currentDay;
 
     if (hasValidCycleStart && parsedCycleStart) {
       const startYear = parsedCycleStart.getFullYear();

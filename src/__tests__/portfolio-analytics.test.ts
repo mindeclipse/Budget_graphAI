@@ -1,9 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   isPiggyBank,
   convertToUah,
   calculateCapitalYieldMetrics,
+  isInvestmentArchivedOrMatured,
 } from "@/lib/portfolio-analytics";
+import { buildWealthSnapshot } from "@/lib/wealth-snapshot";
 import { InvestmentAsset, SavingsGoal } from "@/types/finance";
 
 describe("Portfolio & Capital Analytics (Yield & Annual Profit)", () => {
@@ -222,6 +224,118 @@ describe("Portfolio & Capital Analytics (Yield & Annual Profit)", () => {
       expect(result.investmentsOnlyYieldPercent).toBe(0);
       expect(result.investmentsCount).toBe(0);
       expect(result.savingsCount).toBe(0);
+    });
+
+    it("виключає погашені ОВДП (maturity_date < today) із Net Worth, прибутковості та знімка капіталу", () => {
+      const assetsWithMatured: InvestmentAsset[] = [
+        {
+          id: 1,
+          asset_name: "Погашена ОВДП 2025",
+          asset_type: "bonds",
+          invested_amount: 50000,
+          current_value: 55000,
+          currency: "UAH",
+          yield_percent: 16,
+          maturity_date: "2025-11-10",
+          is_archived: false,
+          created_at: "2025-01-01T00:00:00Z",
+        },
+        {
+          id: 2,
+          asset_name: "Активна ОВДП 2027",
+          asset_type: "bonds",
+          invested_amount: 40000,
+          current_value: 42000,
+          currency: "UAH",
+          yield_percent: 15,
+          maturity_date: "2027-06-01",
+          is_archived: false,
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ];
+
+      expect(
+        isInvestmentArchivedOrMatured(assetsWithMatured[0], "2026-12-23")
+      ).toBe(true);
+      expect(
+        isInvestmentArchivedOrMatured(assetsWithMatured[1], "2026-12-23")
+      ).toBe(false);
+
+      const yieldRes = calculateCapitalYieldMetrics({
+        investments: assetsWithMatured,
+        savingsGoals: [],
+        rates: { USD: 44, EUR: 48, PLN: 11 },
+        todayIso: "2026-12-23",
+      });
+
+      expect(yieldRes.investmentsCount).toBe(1);
+      expect(yieldRes.investmentsValueUah).toBe(42000);
+      expect(yieldRes.projectedAnnualProfitUah).toBe(6300);
+
+      const snapshot = buildWealthSnapshot({
+        investments: assetsWithMatured,
+        savingsGoals: [],
+        rates: { USD: 44, EUR: 48, PLN: 11 },
+        now: new Date("2026-12-23T12:00:00Z"),
+      });
+
+      expect(snapshot.investmentsUah).toBe(42000);
+      expect(snapshot.netWorthUah).toBe(42000);
+      expect(snapshot.assetBreakdown).toHaveLength(1);
+      expect(snapshot.assetBreakdown[0].amountUah).toBe(42000);
+    });
+  });
+
+  describe("Інгресна конвертація валют та метрики Cost-per-Use", () => {
+    it("insertTransaction автоматично конвертує USD транзакцію у UAH зі збереженням original_amount/original_currency", async () => {
+      vi.resetModules();
+      const insertedPayloads: Record<string, unknown>[] = [];
+      const mockCurrencyRate = vi.fn().mockResolvedValue(44.2);
+
+      vi.doMock("@/lib/currency", () => ({
+        getCurrencyRate: mockCurrencyRate,
+      }));
+      vi.doMock("@/lib/budget-alerts", () => ({
+        checkDailyBudgetThreshold: vi.fn().mockResolvedValue(undefined),
+      }));
+
+      const fakeSupabase = {
+        from: () => ({
+          insert: (rows: Record<string, unknown>[]) => {
+            insertedPayloads.push(rows[0]);
+            return {
+              select: () => ({
+                single: async () => ({
+                  data: { id: 1, ...rows[0] },
+                  error: null,
+                }),
+              }),
+            };
+          },
+        }),
+      };
+
+      const { insertTransaction } =
+        await import("@/app/api/transactions/mutations");
+
+      await insertTransaction(
+        fakeSupabase as unknown as Parameters<typeof insertTransaction>[0],
+        {
+          amount: 100,
+          currency: "USD",
+          merchant_raw: "Cloud Service",
+          category_name: "Підписки та сервіси",
+          type: "expense",
+        }
+      );
+
+      expect(mockCurrencyRate).toHaveBeenCalledWith("USD");
+      expect(insertedPayloads[0]).toMatchObject({
+        amount: 4420,
+        currency: "UAH",
+        original_amount: 100,
+        original_currency: "USD",
+      });
     });
   });
 });

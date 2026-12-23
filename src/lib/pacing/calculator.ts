@@ -23,7 +23,11 @@ export function isObligationDueInRemainingCycle(
   const cur = new Date(Date.UTC(sYear, sMonth - 1, sDay));
   const end = new Date(Date.UTC(eYear, eMonth - 1, eDay));
   while (cur <= end) {
-    if (cur.getUTCDate() === dayOfMonth) {
+    const daysInCurMonth = new Date(
+      Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() + 1, 0)
+    ).getUTCDate();
+    const effectiveDueDay = Math.min(dayOfMonth, daysInCurMonth);
+    if (cur.getUTCDate() === effectiveDueDay) {
       return true;
     }
     cur.setUTCDate(cur.getUTCDate() + 1);
@@ -142,9 +146,10 @@ export function calculateWeightedCalendarPacing(
     safeWeekendSpend = Math.round(safeWeekdaySpend * alpha);
   }
 
+  const inclusiveRemainingDays = remainingWeekdays + remainingWeekends;
   const flatDailySpend =
-    daysRemaining > 0
-      ? Math.round(discretionaryRemaining / Math.max(1, daysRemaining))
+    inclusiveRemainingDays > 0 && discretionaryRemaining > 0
+      ? Math.round(discretionaryRemaining / inclusiveRemainingDays)
       : 0;
 
   // Визначення статусу та рекомендації

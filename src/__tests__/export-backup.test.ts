@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { exportFinancialDataToExcel } from "@/lib/export-excel";
-import { fetchAllRowsFromTable } from "@/lib/backup-service";
+import {
+  fetchAllRowsFromTable,
+  generateBackupData,
+} from "@/lib/backup-service";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import * as XLSX from "xlsx";
 import { Transaction, InvestmentAsset, SavingsGoal } from "@/types/finance";
@@ -290,6 +293,63 @@ describe("Excel Export & JSON Backup Integrity", () => {
       const txUpsertPayload = mockUpsert.mock.calls[1][0][0];
       expect(cycleUpsertPayload).not.toHaveProperty("injected_admin_flag");
       expect(txUpsertPayload).not.toHaveProperty("unexpected_column");
+    });
+  });
+
+  describe("generateBackupData receipt base64 stripping", () => {
+    it("зрізає важкий base64 із metadata.receipt у JSON-бекапі, зберігаючи storagePath і hasContent", async () => {
+      vi.mocked(getSupabaseAdmin).mockReturnValueOnce({
+        from: (table: string) => ({
+          select: () => ({
+            order: () => ({
+              range: async (from: number) => {
+                if (from > 0) return { data: [], error: null };
+                if (table === "transactions") {
+                  return {
+                    data: [
+                      {
+                        id: 901,
+                        amount: 500,
+                        currency: "UAH",
+                        merchant_raw: "Petslike",
+                        category_name: "Улюбленці",
+                        source: "telegram_bot",
+                        type: "expense",
+                        metadata: {
+                          receipt: {
+                            fileName: "pet-receipt.pdf",
+                            fileSize: 2048,
+                            mimeType: "application/pdf",
+                            storagePath: "2026/12/uuid-1.pdf",
+                            base64: "JVBERi0xLjQK" + "A".repeat(200),
+                          },
+                        },
+                      },
+                    ],
+                    error: null,
+                  };
+                }
+                return { data: [], error: null };
+              },
+            }),
+          }),
+        }),
+      } as unknown as ReturnType<typeof getSupabaseAdmin>);
+
+      const backup = await generateBackupData();
+      expect(backup.counts.transactions).toBe(1);
+      const tx = backup.data.transactions[0] as {
+        metadata?: {
+          receipt?: {
+            base64?: string;
+            storagePath?: string;
+            hasContent?: boolean;
+          };
+        };
+      };
+      expect(tx.metadata?.receipt?.base64).toBeUndefined();
+      expect(tx.metadata?.receipt?.storagePath).toBe("2026/12/uuid-1.pdf");
+      expect(tx.metadata?.receipt?.hasContent).toBe(true);
     });
   });
 });

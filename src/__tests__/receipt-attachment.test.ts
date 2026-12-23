@@ -402,5 +402,85 @@ describe("Receipt Attachment Validation, API & Metadata Preservation", () => {
         }).success
       ).toBe(true);
     });
+
+    it("Telegram receipt-handler завантажує чек у Storage (receipts) і НЕ записує сирий base64 у metadata.receipt", async () => {
+      vi.resetModules();
+      const insertedPayloads: Record<string, unknown>[] = [];
+      const uploadMock = vi.fn().mockResolvedValue("2026/12/tg-uuid.pdf");
+
+      vi.doMock("@/lib/telegram", () => ({
+        sendTelegramMessage: vi.fn().mockResolvedValue(true),
+        sendTelegramChatAction: vi.fn().mockResolvedValue(true),
+        getTelegramFile: vi.fn().mockResolvedValue({
+          buffer: Buffer.from("%PDF-1.5\nTelegram receipt"),
+          filePath: "documents/file_1.pdf",
+          fileName: "квитанція.pdf",
+        }),
+      }));
+      vi.doMock("@/lib/receipt-storage", () => ({
+        uploadReceiptToStorage: uploadMock,
+      }));
+      vi.doMock("@/lib/telegram-bot", () => ({
+        parseMultimodalReceipt: vi.fn().mockResolvedValue({
+          amount: 320,
+          currency: "UAH",
+          merchant: "Сільпо",
+          suggested_category: "Продукти",
+          type: "expense",
+          date: "2026-12-23T12:00:00Z",
+          bankName: "Monobank",
+          purpose: "Покупка",
+        }),
+        applyMerchantRules: vi
+          .fn()
+          .mockResolvedValue({ merchant: "Сільпо", category: "Продукти" }),
+        recordTelegramTransaction: vi
+          .fn()
+          .mockImplementation(
+            async (_sb: unknown, payload: Record<string, unknown>) => {
+              insertedPayloads.push(payload);
+              return {
+                transaction: { id: 501, ...payload },
+                dailyBudget: null,
+                roundupResult: null,
+              };
+            }
+          ),
+        formatTransactionConfirmation: vi.fn().mockReturnValue({
+          text: "OK",
+          replyMarkup: undefined,
+        }),
+        normalizeCategory: (c: string) => c,
+      }));
+
+      const { handleDocumentReceipt } =
+        await import("@/app/api/webhooks/telegram/handlers/receipt-handler");
+
+      await handleDocumentReceipt(
+        {
+          document: {
+            file_id: "tg-doc-1",
+            file_name: "квитанція.pdf",
+            mime_type: "application/pdf",
+          },
+        },
+        {} as unknown as Parameters<typeof handleDocumentReceipt>[1]
+      );
+
+      expect(uploadMock).toHaveBeenCalledTimes(1);
+      expect(insertedPayloads).toHaveLength(1);
+      const savedReceipt = (
+        insertedPayloads[0].metadata as {
+          receipt?: {
+            storagePath?: string;
+            base64?: string;
+            hasContent?: boolean;
+          };
+        }
+      )?.receipt;
+      expect(savedReceipt?.storagePath).toBe("2026/12/tg-uuid.pdf");
+      expect(savedReceipt?.base64).toBeUndefined();
+      expect(savedReceipt?.hasContent).toBe(true);
+    });
   });
 });

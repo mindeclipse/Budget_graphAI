@@ -221,4 +221,34 @@ describe("Calendar Alerts Cron (/api/cron/calendar-alerts)", () => {
     expect(sentMessage).toContain("Купонна виплата ОВДП: ОВДП Погашення-30");
     expect(sentMessage).toMatch(/4[\s\u00a0]200/);
   });
+
+  it("не надсилає повторно календарний радар без force=true, якщо сьогодні вже був запис у budget_alerts", async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "budget_alerts") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          order: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: { id: 500 },
+            error: null,
+          }),
+        };
+      }
+      return { select: vi.fn().mockReturnThis() };
+    });
+
+    const { sendTelegramMessage } = await import("@/lib/telegram");
+    const req = new NextRequest(
+      "http://localhost:3000/api/cron/calendar-alerts"
+    );
+    const res = await GET(req);
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.sent).toBe(false);
+    expect(json.reason).toBe("already_sent_today");
+    expect(sendTelegramMessage).not.toHaveBeenCalled();
+  });
 });
