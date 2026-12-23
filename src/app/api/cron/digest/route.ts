@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { timingSafeEqual } from "@/lib/security";
-import { verifySessionToken } from "@/lib/session";
+import { isCronOrSessionAuthorized } from "@/lib/api-auth";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import {
   generateWeeklyDigest,
@@ -12,32 +10,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 async function isAuthorized(req: NextRequest): Promise<boolean> {
-  // 1. Перевірка CRON_SECRET у заголовку Authorization
-  const authHeader = req.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  if (
-    cronSecret &&
-    authHeader &&
-    timingSafeEqual(authHeader, `Bearer ${cronSecret}`)
-  ) {
-    return true;
-  }
-
-  // 2. Перевірка сесії користувача (для ручного тестування з інтерфейсу)
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  if (valid) {
-    return true;
-  }
-
-  // У середовищі розробки без секретів дозволяємо запуск
-  if (process.env.NODE_ENV !== "production" && !cronSecret) {
-    return true;
-  }
-
-  return false;
+  return isCronOrSessionAuthorized(req);
 }
 
 export async function GET(req: NextRequest) {
@@ -121,14 +94,16 @@ export async function GET(req: NextRequest) {
         executedActions.length > 0 ? executedActions : "none_scheduled_for_now",
       kyivDay,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[Cron Digest Error]:", error);
     return NextResponse.json(
       {
         error:
           process.env.NODE_ENV === "production"
             ? "Помилка формування регулярного дайджесту"
-            : error?.message,
+            : error instanceof Error
+              ? error.message
+              : "Помилка формування регулярного дайджесту",
       },
       { status: 500 }
     );

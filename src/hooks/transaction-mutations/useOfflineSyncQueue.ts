@@ -16,6 +16,9 @@ export function useOfflineSyncQueue() {
       if (res.synced > 0) {
         queryClient.invalidateQueries({ queryKey: ["transactions"] });
         queryClient.invalidateQueries({ queryKey: ["analytics"] });
+        queryClient.invalidateQueries({ queryKey: ["wealth", "summary"] });
+        queryClient.invalidateQueries({ queryKey: ["recurring", "radar"] });
+        queryClient.invalidateQueries({ queryKey: ["calendar-events"] });
         toast.success("Синхронізація успішна", {
           id: "offline-sync-success",
           description: `Офлайн-операцій збережено на сервері: ${res.synced}`,

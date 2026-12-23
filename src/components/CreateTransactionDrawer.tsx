@@ -12,8 +12,10 @@ import {
 } from "lucide-react";
 import { useTransactionMutations } from "@/hooks/transaction-mutations";
 import { CATEGORIES, INCOME_CATEGORIES } from "@/constants/categories";
+import { TransactionMetadata } from "@/types/finance";
 import { triggerHaptic } from "@/lib/haptics";
 import { ModalShell } from "@/components/ui/ModalShell";
+import { getKyivDateString, kyivDateTimeToUtc } from "@/lib/date-kyiv";
 
 interface CreateTransactionDrawerProps {
   isOpen: boolean;
@@ -50,9 +52,7 @@ export function CreateTransactionDrawer({
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
   const [category, setCategory] = useState("Продукти");
-  const [date, setDate] = useState(
-    () => new Date().toISOString().split("T")[0]
-  );
+  const [date, setDate] = useState(() => getKyivDateString(new Date()));
   const [isEmergency, setIsEmergency] = useState(false);
   const [amortizationMonths, setAmortizationMonths] = useState(1);
 
@@ -71,7 +71,7 @@ export function CreateTransactionDrawer({
           (startingType === "income" ? "Інвестиції" : "Продукти")
       );
       setMerchant(initialMerchant || "");
-      setDate(new Date().toISOString().split("T")[0]);
+      setDate(getKyivDateString(new Date()));
       setIsEmergency(false);
       setAmortizationMonths(1);
     }
@@ -88,11 +88,11 @@ export function CreateTransactionDrawer({
     triggerHaptic("selection");
     setTransactionType(type);
     if (type === "income") {
-      if (!INCOME_CATEGORIES.includes(category as any)) {
+      if (!(INCOME_CATEGORIES as readonly string[]).includes(category)) {
         setCategory("Інвестиції");
       }
     } else {
-      if (!CATEGORIES.includes(category as any)) {
+      if (!(CATEGORIES as readonly string[]).includes(category)) {
         setCategory("Продукти");
       }
     }
@@ -118,7 +118,7 @@ export function CreateTransactionDrawer({
     }
     const cleanMerchant = merchant.trim().slice(0, 255) || defaultMerchant;
 
-    const metadata: Record<string, any> = {};
+    const metadata: TransactionMetadata = {};
     const tags: string[] = [];
 
     if (isCapital) {
@@ -158,18 +158,14 @@ export function CreateTransactionDrawer({
       }
     }
 
-    // Визначаємо точний час операції з урахуванням обраної дати
-    const selectedDate = new Date(date);
+    // Визначаємо точний час операції у Europe/Kyiv з урахуванням обраної дати
     const now = new Date();
-    if (
-      selectedDate.getFullYear() === now.getFullYear() &&
-      selectedDate.getMonth() === now.getMonth() &&
-      selectedDate.getDate() === now.getDate()
-    ) {
-      selectedDate.setHours(now.getHours(), now.getMinutes(), now.getSeconds());
-    } else {
-      selectedDate.setHours(12, 0, 0, 0);
-    }
+    const todayKyivIso = getKyivDateString(now);
+    const [year, month, day] = date.split("-").map(Number);
+    const selectedTimestamp =
+      date === todayKyivIso
+        ? now
+        : kyivDateTimeToUtc(year, month, day, 12, 0, 0, 0);
 
     // Для інвестицій фіксуємо тип investment (щоб вони підтягувалися брокерськими вибірками),
     // для звичайного доходу — income, для витрат — expense.
@@ -193,7 +189,7 @@ export function CreateTransactionDrawer({
       exclude_from_budget: excludeFromBudget,
       tags: tags.length > 0 ? tags : undefined,
       metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
-      created_at: selectedDate.toISOString(),
+      created_at: selectedTimestamp.toISOString(),
     });
 
     setAmount("");
@@ -238,6 +234,7 @@ export function CreateTransactionDrawer({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
         >
           <X size={16} />

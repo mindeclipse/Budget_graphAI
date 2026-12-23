@@ -49,17 +49,24 @@ export function ActionSheetReceiptSection({
           type: currentReceipt.mimeType || "application/pdf",
         });
         const blobUrl = URL.createObjectURL(blob);
-        window.open(blobUrl, "_blank");
+        window.open(blobUrl, "_blank", "noopener,noreferrer");
+        setTimeout(() => {
+          URL.revokeObjectURL(blobUrl);
+        }, 60_000);
         return;
       }
 
       if (currentReceipt && transactionId) {
-        window.open(`/api/transactions/${transactionId}/receipt`, "_blank");
+        window.open(
+          `/api/transactions/${transactionId}/receipt`,
+          "_blank",
+          "noopener,noreferrer"
+        );
         return;
       }
 
       toast.error("Вміст квитанції відсутній");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Помилка відкриття квитанції:", err);
       toast.error("Не вдалося відкрити квитанцію");
     }
@@ -123,9 +130,11 @@ export function ActionSheetReceiptSection({
       triggerHaptic("success");
       toast.success("Квитанцію успішно прикріплено!");
       onReceiptUpdated?.();
-    } catch (err: any) {
+    } catch (err: unknown) {
       triggerHaptic("error");
-      toast.error(err.message || "Помилка прикріплення файлу");
+      toast.error(
+        err instanceof Error ? err.message : "Помилка прикріплення файлу"
+      );
     } finally {
       setIsAttachingReceipt(false);
       if (receiptFileInputRef.current) receiptFileInputRef.current.value = "";
@@ -151,8 +160,8 @@ export function ActionSheetReceiptSection({
       triggerHaptic("selection");
       toast.success("Квитанцію видалено");
       onReceiptUpdated?.();
-    } catch (err: any) {
-      toast.error(err.message || "Помилка");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Помилка");
     } finally {
       setIsAttachingReceipt(false);
     }

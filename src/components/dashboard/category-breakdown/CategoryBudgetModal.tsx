@@ -33,6 +33,7 @@ export const CategoryBudgetModal = React.memo(function CategoryBudgetModal({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="text-zinc-500 hover:text-white"
         >
           <X size={15} />

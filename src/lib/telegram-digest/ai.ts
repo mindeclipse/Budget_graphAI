@@ -2,7 +2,9 @@ import {
   getGeminiClient,
   GEMINI_MODELS,
   getThinkingConfigForModel,
+  getOptionalTemperatureConfig,
 } from "@/lib/gemini";
+import { sanitizePromptText } from "@/lib/ai-context/sanitize";
 import {
   markModelFailure,
   markModelSuccess,
@@ -111,8 +113,8 @@ ${personalMemoryBlock}${historyBlock ? `\n\n${historyBlock}` : ""}
     const prompt = `
 Проаналізуй фінансову поведінку користувача за останні 7 днів:
 • Споживчі витрати за 7 днів: ${formatAmount(params.thisWeekSpent)} ₴ (Динаміка: ${params.wowText})
-• Топ категорії витрат: ${params.sortedCategories.map((c) => `${c.name}: ${formatAmount(c.amount)} ₴ (${c.percent}%)`).join(", ")}
-${params.largestTx ? `• Найбільша окрема витрата: ${params.largestTx.merchant_raw} (${formatAmount(Number(params.largestTx.amount))} ₴)` : ""}
+• Топ категорії витрат: ${params.sortedCategories.map((c) => `${sanitizePromptText(c.name, 50)}: ${formatAmount(c.amount)} ₴ (${c.percent}%)`).join(", ")}
+${params.largestTx ? `• Найбільша окрема витрата: ${sanitizePromptText(params.largestTx.merchant_raw, 70)} (${formatAmount(Number(params.largestTx.amount))} ₴)` : ""}
 ${
   amortizedTxs.length > 0
     ? `• Стратегічні покупки з амортизацією на кілька місяців (планова інвестиція, НЕ марнотратство):
@@ -122,7 +124,7 @@ ${amortizedTxs
     const months = m?.months || 1;
     const monthly =
       m?.monthly_amount || Math.round(Number(t.amount || 0) / months);
-    return `  - ${t.merchant_raw}: сплачено ${formatAmount(Number(t.amount))} ₴, розраховано на ${months} міс (по ~${formatAmount(monthly)} ₴/міс)`;
+    return `  - ${sanitizePromptText(t.merchant_raw, 70)}: сплачено ${formatAmount(Number(t.amount))} ₴, розраховано на ${months} міс (по ~${formatAmount(monthly)} ₴/міс)`;
   })
   .join("\n")}`
     : ""
@@ -131,7 +133,10 @@ ${
   emergencyTxs.length > 0
     ? `• Форс-мажорні та екстрені витрати (вимушена потреба, НЕ марнотратство):
 ${emergencyTxs
-  .map((t) => `  - ${t.merchant_raw}: ${formatAmount(Number(t.amount))} ₴`)
+  .map(
+    (t) =>
+      `  - ${sanitizePromptText(t.merchant_raw, 70)}: ${formatAmount(Number(t.amount))} ₴`
+  )
   .join("\n")}`
     : ""
 }
@@ -180,7 +185,8 @@ ${
           contents: prompt,
           config: {
             systemInstruction,
-            temperature: 0.3,
+            ...getOptionalTemperatureConfig(modelToUse, 0.3),
+            maxOutputTokens: 2048,
             responseMimeType: "application/json",
             responseSchema: behavioralResponseSchema,
             ...(abortSignal ? { abortSignal } : {}),
@@ -270,7 +276,7 @@ export async function generateCycleSummaryConclusion(
 
   const prompt = `
 Ти — особистий фінансовий радник і стратег із управління капіталом. Проаналізуй підсумки завершеного зарплатного циклу:
-- Назва циклу: ${params.cycleName || "Зарплатний цикл"}
+- Назва циклу: ${sanitizePromptText(params.cycleName || "Зарплатний цикл", 60)}
 - Тривалість: ${params.cycleDurationDays} днів
 - Плановий ліміт: ${formatAmount(params.budgetLimit)} ₴
 - Фактичні споживчі витрати: ${formatAmount(params.totalSpent)} ₴
@@ -279,10 +285,10 @@ export async function generateCycleSummaryConclusion(
       ? `Збережено +${formatAmount(params.savedAmount)} ₴ (${params.savedPercent}%)`
       : `Перевитрата -${formatAmount(Math.abs(params.savedAmount))} ₴ (${params.savedPercent}%)`
   }
-- Топ статті витрат: ${params.topCategories.map((c) => `${c.name}: ${formatAmount(c.amount)} ₴ (${c.percent}%)`).join(", ")}
+- Топ статті витрат: ${params.topCategories.map((c) => `${sanitizePromptText(c.name, 50)}: ${formatAmount(c.amount)} ₴ (${c.percent}%)`).join(", ")}
 ${
   params.topPurchases.length > 0
-    ? `- Найбільші окремі витрати: ${params.topPurchases.map((p) => `${p.merchant_raw} (${formatAmount(Number(p.amount))} ₴)`).join(", ")}`
+    ? `- Найбільші окремі витрати: ${params.topPurchases.map((p) => `${sanitizePromptText(p.merchant_raw, 70)} (${formatAmount(Number(p.amount))} ₴)`).join(", ")}`
     : ""
 }
 ${params.totalCycleInvested > 0 ? `- Інвестовано в активи за цикл: ${formatAmount(params.totalCycleInvested)} ₴` : ""}
@@ -323,7 +329,8 @@ ${params.totalCycleSaved > 0 ? `- Відкладено у подушку без�
           model: modelToUse,
           contents: prompt,
           config: {
-            temperature: 0.3,
+            ...getOptionalTemperatureConfig(modelToUse, 0.3),
+            maxOutputTokens: 2048,
             ...(abortSignal ? { abortSignal } : {}),
             httpOptions: { timeout: callTimeoutMs },
             thinkingConfig: getThinkingConfigForModel(modelToUse),

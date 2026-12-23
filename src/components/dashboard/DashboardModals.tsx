@@ -123,7 +123,12 @@ export interface DashboardModalsProps {
     merchant_raw?: string;
     category_name?: string;
     created_at?: string;
-  }) => void;
+    clean_title?: string;
+    tags?: string[];
+    save_as_rule?: boolean;
+    exclude_from_budget?: boolean;
+    metadata?: Record<string, unknown>;
+  }) => void | Promise<unknown>;
 
   // Split transaction modal
   splitTx: Transaction | null;
@@ -311,10 +316,7 @@ export function DashboardModals({
         onOpenSplit={onOpenSplit}
         onOpenTagProject={onOpenTagProject}
         onReceiptUpdated={onReceiptUpdated}
-        onUpdateTransaction={(payload) => {
-          onCloseSelectedTx();
-          onUpdateTransaction(payload);
-        }}
+        onUpdateTransaction={(payload) => onUpdateTransaction(payload)}
       />
 
       {splitTx && (

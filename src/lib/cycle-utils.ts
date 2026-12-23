@@ -32,18 +32,26 @@ export function getRollingHabitBaselineIso(
  * Безпечно застосовує .order("created_at", { ascending: false }) та .limit(maxRows)
  * до Supabase-запиту (сумісно з реальним PostgREST-клієнтом та спрощеними тест-моками).
  */
+interface OrderLimitQuery {
+  order?: (
+    column: string,
+    options?: { ascending?: boolean }
+  ) => OrderLimitQuery;
+  limit?: (count: number) => OrderLimitQuery;
+}
+
 export function applyCreatedAtOrderAndLimit<T>(
   query: T,
   maxRows: number = 1000
 ): T {
-  let q: any = query;
+  let q = query as unknown as OrderLimitQuery | null;
   if (q && typeof q.order === "function") {
     q = q.order("created_at", { ascending: false });
   }
   if (q && typeof q.limit === "function") {
     q = q.limit(maxRows);
   }
-  return q as T;
+  return q as unknown as T;
 }
 
 export interface CycleDateRange {
@@ -57,19 +65,7 @@ export interface CycleDateRange {
  * Отримує YYYY-MM-DD для поточної дати за київським часом
  */
 export function getKyivDateIso(d: Date = new Date()): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Europe/Kyiv",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(d);
-  } catch {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  }
+  return getKyivDateString(d);
 }
 
 export interface EstimatedCycleEndResult {

@@ -19,7 +19,7 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(", ");
 
-let openModalCount = 0;
+const openModalStack: symbol[] = [];
 let savedBodyOverflow: string | null = null;
 
 export function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -115,6 +115,10 @@ export function ModalShell({
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const modalIdRef = useRef<symbol | null>(null);
+  if (modalIdRef.current === null) {
+    modalIdRef.current = Symbol("ModalShell");
+  }
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   const [isClosing, setIsClosing] = useState(false);
 
@@ -142,13 +146,16 @@ export function ModalShell({
   useEffect(() => {
     if (!isOpen) return;
 
+    const modalId = modalIdRef.current!;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
 
-    if (openModalCount === 0) {
+    if (openModalStack.length === 0) {
       savedBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
     }
-    openModalCount += 1;
+    if (!openModalStack.includes(modalId)) {
+      openModalStack.push(modalId);
+    }
 
     // Переводимо фокус усередину діалогу без стрибка прокрутки на iOS/desktop
     const panel = panelRef.current;
@@ -157,6 +164,11 @@ export function ModalShell({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Обробляємо Escape / Tab лише для верхньої модалки у стеку
+      if (openModalStack[openModalStack.length - 1] !== modalId) {
+        return;
+      }
+
       if (e.key === "Escape") {
         e.stopPropagation();
         onCloseRef.current();
@@ -201,8 +213,11 @@ export function ModalShell({
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      openModalCount = Math.max(0, openModalCount - 1);
-      if (openModalCount === 0) {
+      const idx = openModalStack.lastIndexOf(modalId);
+      if (idx !== -1) {
+        openModalStack.splice(idx, 1);
+      }
+      if (openModalStack.length === 0) {
         document.body.style.overflow = savedBodyOverflow ?? "";
         savedBodyOverflow = null;
       }

@@ -113,9 +113,10 @@ export async function storeSharedReceipt(data: {
     const transaction = db.transaction([STORE_NAME], "readwrite");
     const store = transaction.objectStore(STORE_NAME);
     const request = store.add(record);
+    let insertedId = 0;
 
     request.onsuccess = () => {
-      resolve(Number(request.result));
+      insertedId = Number(request.result);
     };
 
     request.onerror = () => {
@@ -126,6 +127,20 @@ export async function storeSharedReceipt(data: {
 
     transaction.oncomplete = () => {
       db.close();
+      resolve(insertedId);
+    };
+
+    transaction.onerror = () => {
+      db.close();
+      reject(
+        transaction.error ||
+          new Error("Помилка транзакції IndexedDB при збереженні")
+      );
+    };
+
+    transaction.onabort = () => {
+      db.close();
+      reject(new Error("Транзакцію IndexedDB перервано"));
     };
   });
 }
@@ -148,11 +163,11 @@ export async function consumeSharedReceipt(): Promise<ConsumedSharedReceipt | nu
     const transaction = db.transaction([STORE_NAME], "readwrite");
     const store = transaction.objectStore(STORE_NAME);
     const request = store.getAll();
+    let result: ConsumedSharedReceipt | null = null;
 
     request.onsuccess = () => {
       const items = (request.result || []) as StoredSharedData[];
       if (items.length === 0) {
-        resolve(null);
         return;
       }
 
@@ -190,7 +205,7 @@ export async function consumeSharedReceipt(): Promise<ConsumedSharedReceipt | nu
         }
       }
 
-      resolve({
+      result = {
         file,
         fileName: latest.fileName,
         fileType: latest.fileType,
@@ -198,7 +213,7 @@ export async function consumeSharedReceipt(): Promise<ConsumedSharedReceipt | nu
         text: latest.text,
         url: latest.url,
         timestamp: latest.timestamp,
-      });
+      };
     };
 
     request.onerror = () => {
@@ -207,6 +222,20 @@ export async function consumeSharedReceipt(): Promise<ConsumedSharedReceipt | nu
 
     transaction.oncomplete = () => {
       db.close();
+      resolve(result);
+    };
+
+    transaction.onerror = () => {
+      db.close();
+      reject(
+        transaction.error ||
+          new Error("Помилка транзакції IndexedDB при отриманні квитанції")
+      );
+    };
+
+    transaction.onabort = () => {
+      db.close();
+      reject(new Error("Транзакцію IndexedDB перервано"));
     };
   });
 }

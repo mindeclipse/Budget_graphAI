@@ -1,6 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { escapeHtml } from "@/lib/security";
 import { renderProgressBar } from "@/lib/bot/formatters";
+import { getKyivCalendarMonthRange } from "@/lib/date-kyiv";
 import { ROUNDUP_GOAL_NAME } from "@/lib/roundup-utils";
 
 interface EmergencyGoalRow {
@@ -77,11 +78,8 @@ export async function handleTelegramEmergencyFundCommand(
     ) / 100;
   const directTransfersCount = directTransfers.length;
 
-  const currentMonthStart = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    1
-  ).toISOString();
+  const currentMonthStart =
+    getKyivCalendarMonthRange(now).startDate.toISOString();
 
   const monthRoundupTxs = roundupTxs.filter(
     (t) =>

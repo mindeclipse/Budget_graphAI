@@ -19,6 +19,7 @@ export function MoMComparison({
   currentMonthLabel,
   previousMonthLabel,
   title = "Порівняння з минулим циклом",
+  isDemoMode = false,
 }: MoMComparisonProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [cpiViewMode, setCpiViewMode] = useState<"cycle" | "yoy">("cycle");
@@ -38,9 +39,9 @@ export function MoMComparison({
     previousMonthLabel,
   ]);
 
-  // 2. Серверний запит для режиму Рік до року / Базовий індекс
+  // 2. Серверний запит для режиму Рік до року / Базовий індекс (вимкнено в Demo Mode)
   const { data: yoyCpiData, isLoading: isLoadingYoy } = usePersonalCpiQuery(
-    cpiViewMode === "yoy"
+    cpiViewMode === "yoy" && !isDemoMode
   );
 
   const activeCpiReport: PersonalCpiReport =

@@ -31,10 +31,19 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+function normalizeTrustedIpToken(candidate: string | null): string | null {
+  if (!candidate) return null;
+  const trimmed = candidate.trim();
+  if (!trimmed || trimmed.length > 64) return null;
+  // Дозволяємо лише IPv4 / IPv6 символи (цифри, a-f/A-F, крапки та двокрапки)
+  if (!/^[0-9a-fA-F:.]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
 /**
  * Надійне вилучення справжнього IP клієнта із заголовків проксі.
  * Пріоритет:
- * 1. x-vercel-forwarded-for (довірений заголовок Vercel Edge)
+ * 1. x-vercel-forwarded-for (довірений заголовок Vercel Edge, не підроблюваний клієнтом)
  * 2. cf-connecting-ip / x-real-ip (встановлюється зворотним проксі)
  * 3. Правий (останній) IP з x-forwarded-for (доданий проксі, а не підробний лівий клієнта)
  */
@@ -43,17 +52,17 @@ export function getClientIp(headers: Headers): string {
   if (vercelForwarded) {
     const parts = vercelForwarded
       .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+      .map((s) => normalizeTrustedIpToken(s))
+      .filter((s): s is string => Boolean(s));
     if (parts.length > 0) return parts[parts.length - 1];
   }
 
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
+  const cfIp = normalizeTrustedIpToken(headers.get("cf-connecting-ip"));
   if (cfIp) {
     return cfIp;
   }
 
-  const realIp = headers.get("x-real-ip")?.trim();
+  const realIp = normalizeTrustedIpToken(headers.get("x-real-ip"));
   if (realIp) {
     return realIp;
   }
@@ -62,8 +71,8 @@ export function getClientIp(headers: Headers): string {
   if (forwardedFor) {
     const parts = forwardedFor
       .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+      .map((s) => normalizeTrustedIpToken(s))
+      .filter((s): s is string => Boolean(s));
     if (parts.length > 0) return parts[parts.length - 1];
   }
 

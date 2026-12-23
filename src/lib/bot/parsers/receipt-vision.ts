@@ -9,6 +9,12 @@ import {
   cleanJsonOutput,
   normalizeKyivReceiptDate,
 } from "@/lib/bot/formatters";
+import { sanitizePromptText } from "@/lib/ai-context/sanitize";
+import {
+  markModelFailure,
+  markModelSuccess,
+  orderModelsByHealth,
+} from "@/lib/gemini-health";
 
 /**
  * Мультимодальний парсинг фото електронного чека (PNG/JPEG/WEBP) або PDF квитанції
@@ -50,12 +56,19 @@ export async function parseMultimodalReceipt(
 - hasMultipleCategories: boolean (true, якщо товари відносяться до різних категорій, наприклад "Продукти" та "Куріння" чи "Покупки").
 `;
 
-  const userPrompt = caption?.trim()
-    ? `Витягни дані з цього чеку / квитанції для фінансового обліку. Користувач надав супровідний коментар: "${caption.trim()}". Враховуй цей коментар при визначенні категорії, опису чи призначення.`
+  const safeCaption = caption?.trim()
+    ? sanitizePromptText(caption.trim(), 300)
+    : "";
+  const userPrompt = safeCaption
+    ? `Витягни дані з цього чеку / квитанції для фінансового обліку. Користувач надав супровідний коментар: "${safeCaption}". Враховуй цей коментар при визначенні категорії, опису чи призначення.`
     : `Витягни дані з цього чеку / квитанції для фінансового обліку.`;
 
-  const { getGeminiClient, GEMINI_FAST_CHAIN, getThinkingConfigForModel } =
-    await import("@/lib/gemini");
+  const {
+    getGeminiClient,
+    GEMINI_FAST_CHAIN,
+    getThinkingConfigForModel,
+    getOptionalTemperatureConfig,
+  } = await import("@/lib/gemini");
   const ai = getGeminiClient();
 
   const candidateModels: SupportedGeminiModel[] = GEMINI_FAST_CHAIN ?? [
@@ -65,13 +78,27 @@ export async function parseMultimodalReceipt(
     "gemini-3.5-flash-lite",
   ];
 
-  for (const model of candidateModels) {
+  const deadlineAt = Date.now() + 26_000;
+  for (const model of orderModelsByHealth(candidateModels)) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 1_500) break;
+    const callTimeoutMs = Math.max(1_000, Math.min(14_000, remainingMs));
+    const abortSignal =
+      typeof AbortSignal !== "undefined" &&
+      typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(callTimeoutMs)
+        : undefined;
+
     try {
-      const config: Record<string, any> = {
+      const config: Record<string, unknown> = {
         systemInstruction,
-        temperature: 0.1,
+        ...(typeof getOptionalTemperatureConfig === "function"
+          ? getOptionalTemperatureConfig(model, 0.1)
+          : {}),
         maxOutputTokens: 4096,
         responseMimeType: "application/json",
+        ...(abortSignal ? { abortSignal } : {}),
+        httpOptions: { timeout: callTimeoutMs },
         ...(typeof getThinkingConfigForModel === "function"
           ? { thinkingConfig: getThinkingConfigForModel(model) }
           : {}),
@@ -111,13 +138,19 @@ export async function parseMultimodalReceipt(
       }
 
       const items: ParsedTelegramReceiptItem[] = Array.isArray(parsed.items)
-        ? parsed.items.map((it: any) => ({
+        ? parsed.items.map((it: Record<string, unknown>) => ({
             name: String(it.name || "Товар").trim(),
             price: Number(it.price) || 0,
             quantity: Number(it.quantity) || 1,
-            suggested_category: normalizeCategory(it.suggested_category),
+            suggested_category: normalizeCategory(
+              typeof it.suggested_category === "string"
+                ? it.suggested_category
+                : undefined
+            ),
           }))
         : [];
+
+      markModelSuccess(model);
 
       return {
         amount,
@@ -133,10 +166,11 @@ export async function parseMultimodalReceipt(
         bankName: parsed.bankName ? String(parsed.bankName).trim() : undefined,
         purpose: parsed.purpose ? String(parsed.purpose).trim() : undefined,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      markModelFailure(model, err);
       console.warn(
         `[Telegram Bot Vision] Model ${model} failed for multimodal receipt:`,
-        err?.message || err
+        err instanceof Error ? err.message : err
       );
       // Продовжуємо до наступної резервної моделі
     }

@@ -2,16 +2,22 @@ import { getSupabaseAdmin } from "./supabase-admin";
 
 /**
  * Довірене визначення WebAuthn rpID та expectedOrigin.
- * Використовує конфігурований APP_URL / WEBAUTHN_RP_ID замість сліпої довіри до X-Forwarded-Host.
+ * Використовує конфігурований APP_URL / WEBAUTHN_RP_ID або системні змінні Vercel замість довіри Host-заголовку.
  */
 export function getWebAuthnRpInfo(req: Request): {
   rpID: string;
   expectedOrigin: string;
 } {
-  const configuredUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
+  const configuredUrl =
+    process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined) ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
   const configuredRpId = process.env.WEBAUTHN_RP_ID;
 
-  // У dev-режимі дозволяємо localhost із заголовка host
+  // У dev/test-режимі дозволяємо localhost із заголовка host
   const rawHost = req.headers.get("host") || "localhost:3000";
   const [hostWithoutPort] = rawHost.split(":");
   const isLocalhost =
@@ -33,8 +39,14 @@ export function getWebAuthnRpInfo(req: Request): {
         expectedOrigin: parsed.origin,
       };
     } catch {
-      // Fallback до host нижче
+      // ignore invalid URL below and fail closed in production
     }
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "WebAuthn origin is not configured (set APP_URL / WEBAUTHN_RP_ID)"
+    );
   }
 
   const proto = isLocalhost ? "http" : "https";
@@ -44,7 +56,7 @@ export function getWebAuthnRpInfo(req: Request): {
   };
 }
 
-// In-memory реєстр одноразово спожитих challenge (захист від replay навіть без БД-таблиці)
+// In-memory реєстр одноразово спожитих challenge (допоміжний dev/local захист від replay)
 const consumedChallenges = new Map<string, number>();
 
 function cleanupConsumedChallenges(nowMs: number): void {
@@ -58,32 +70,40 @@ function cleanupConsumedChallenges(nowMs: number): void {
 }
 
 /**
- * Зберігає WebAuthn challenge у БД (якщо таблиця webauthn_challenges існує) для міжінстансного anti-replay.
+ * Зберігає WebAuthn challenge у БД для міжінстансного anti-replay.
+ * У production падає закрито (fail-closed), якщо запис у БД не вдався.
  */
 export async function storeServerChallenge(
   challenge: string,
   purpose: "login" | "register",
   ttlSeconds: number = 300
 ): Promise<void> {
-  try {
-    const supabase = getSupabaseAdmin();
-    const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
-    const { error } = await supabase.from("webauthn_challenges").insert({
-      challenge,
-      purpose,
-      expires_at: expiresAt,
-    });
-    if (error && error.code !== "42P01") {
-      console.warn("[WebAuthn] Failed to persist challenge:", error.message);
+  const supabase = getSupabaseAdmin();
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+
+  // Принагідно очищуємо прострочені challenge, щоб таблиця не розросталася
+  await Promise.resolve(
+    supabase.from("webauthn_challenges").delete().lt("expires_at", nowIso)
+  ).catch(() => {});
+
+  const { error } = await supabase.from("webauthn_challenges").insert({
+    challenge,
+    purpose,
+    expires_at: expiresAt,
+  });
+
+  if (error) {
+    if (error.code === "42P01" && process.env.NODE_ENV !== "production") {
+      return;
     }
-  } catch {
-    // Graceful fallback: HMAC-cookie + in-memory consumed set залишаються активними
+    throw new Error(`Failed to persist WebAuthn challenge: ${error.message}`);
   }
 }
 
 /**
- * Атомарно споживає WebAuthn challenge (гарантує одноразове використання — захист від Replay).
- * Повертає false, якщо challenge уже був використаний або прострочений.
+ * Атомарно споживає WebAuthn challenge (гарантує одноразове використання — fail-closed anti-replay).
+ * Повертає false, якщо challenge уже використаний, прострочений або БД недоступна.
  */
 export async function consumeServerChallenge(
   challenge: string,
@@ -97,7 +117,7 @@ export async function consumeServerChallenge(
     return false;
   }
 
-  // 2. Атомарне видалення в БД (якщо таблиця webauthn_challenges створена міграцією)
+  // 2. Атомарне видалення в БД (fail-closed при збої або відсутності запису)
   try {
     const supabase = getSupabaseAdmin();
     const nowIso = new Date(nowMs).toISOString();
@@ -109,15 +129,21 @@ export async function consumeServerChallenge(
       .gt("expires_at", nowIso)
       .select("challenge");
 
-    if (!error) {
-      if (!data || data.length === 0) {
-        return false;
+    if (error) {
+      if (error.code === "42P01" && process.env.NODE_ENV !== "production") {
+        consumedChallenges.set(challenge, nowMs + 5 * 60 * 1000);
+        return true;
       }
-    } else if (error.code !== "42P01") {
-      console.warn("[WebAuthn] Challenge consume DB warning:", error.message);
+      console.error("[WebAuthn] Challenge consume DB error:", error.message);
+      return false;
     }
-  } catch {
-    // Якщо таблиця ще не мігрована — покладаємося на in-memory anti-replay + HMAC TTL
+
+    if (!data || data.length === 0) {
+      return false;
+    }
+  } catch (err) {
+    console.error("[WebAuthn] Challenge consume exception:", err);
+    return false;
   }
 
   consumedChallenges.set(challenge, nowMs + 5 * 60 * 1000);

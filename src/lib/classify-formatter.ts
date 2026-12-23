@@ -27,17 +27,9 @@ export interface DailyBudgetInfo {
   isTodayWeekend?: boolean;
 }
 
-/**
- * Повертає дату у часовому поясі Києва (Europe/Kyiv) у форматі YYYY-MM-DD.
- */
-export function getKyivDateString(date: Date | string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Kyiv",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(date));
-}
+import { getKyivDateString } from "@/lib/date-kyiv";
+
+export { getKyivDateString };
 
 const CURRENCY_SYMBOLS: Readonly<Record<string, string>> = {
   UAH: "₴",

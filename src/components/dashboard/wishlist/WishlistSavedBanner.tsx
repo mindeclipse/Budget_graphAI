@@ -28,10 +28,10 @@ export function WishlistSavedBanner({
           </div>
         </div>
       </div>
-      <div className="hidden text-right text-xs text-slate-400 sm:block">
+      <div className="hidden text-right text-xs text-zinc-400 sm:block">
         <div>
           На паузі:{" "}
-          <span className="font-semibold text-slate-200">{coolingCount}</span>
+          <span className="font-semibold text-zinc-200">{coolingCount}</span>
         </div>
         <div>
           До рішення:{" "}

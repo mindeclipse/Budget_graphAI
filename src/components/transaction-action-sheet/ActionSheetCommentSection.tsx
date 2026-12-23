@@ -63,6 +63,7 @@ export function ActionSheetCommentSection({
             <button
               type="button"
               onClick={() => onRemoveTag(tag)}
+              aria-label={`Вилучити тег #${tag}`}
               className="text-sky-400/60 transition-colors hover:text-rose-400"
               title={`Вилучити #${tag}`}
             >

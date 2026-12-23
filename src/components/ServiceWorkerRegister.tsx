@@ -10,7 +10,20 @@ export function ServiceWorkerRegister() {
     }
 
     let hasNotifiedUpdate = false;
-    const notifyUpdateAvailable = () => {
+    let isRefreshing = false;
+
+    const handleControllerChange = () => {
+      if (isRefreshing) return;
+      isRefreshing = true;
+      window.location.reload();
+    };
+
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      handleControllerChange
+    );
+
+    const notifyUpdateAvailable = (waitingWorker?: ServiceWorker | null) => {
       if (hasNotifiedUpdate) return;
       hasNotifiedUpdate = true;
 
@@ -20,7 +33,13 @@ export function ServiceWorkerRegister() {
         duration: 12_000,
         action: {
           label: "Оновити",
-          onClick: () => window.location.reload(),
+          onClick: () => {
+            if (waitingWorker) {
+              waitingWorker.postMessage({ type: "SKIP_WAITING" });
+            } else {
+              window.location.reload();
+            }
+          },
         },
       });
     };
@@ -34,7 +53,7 @@ export function ServiceWorkerRegister() {
 
         // Якщо оновлений SW вже очікує активації
         if (registration.waiting && navigator.serviceWorker.controller) {
-          notifyUpdateAvailable();
+          notifyUpdateAvailable(registration.waiting);
         }
 
         // Перевірка наявності нової версії SW
@@ -49,7 +68,7 @@ export function ServiceWorkerRegister() {
               installingWorker.state === "installed" &&
               navigator.serviceWorker.controller
             ) {
-              notifyUpdateAvailable();
+              notifyUpdateAvailable(registration.waiting || installingWorker);
             }
           });
         });
@@ -58,17 +77,22 @@ export function ServiceWorkerRegister() {
       }
     };
 
-    if (document.readyState === "complete") {
-      void registerSW();
-      return;
-    }
-
     const onLoad = () => {
       void registerSW();
     };
-    window.addEventListener("load", onLoad, { once: true });
+
+    if (document.readyState === "complete") {
+      void registerSW();
+    } else {
+      window.addEventListener("load", onLoad, { once: true });
+    }
+
     return () => {
       window.removeEventListener("load", onLoad);
+      navigator.serviceWorker.removeEventListener(
+        "controllerchange",
+        handleControllerChange
+      );
     };
   }, []);
 

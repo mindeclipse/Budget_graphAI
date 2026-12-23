@@ -9,6 +9,7 @@ import {
   TrendingUp,
   History,
 } from "lucide-react";
+import { toast } from "sonner";
 import { WishlistItem } from "@/types/finance";
 import { ModalShell } from "@/components/ui/ModalShell";
 
@@ -56,12 +57,18 @@ export function UpdatePriceModal({
         }),
       });
 
-      if (!res.ok) throw new Error("Помилка оновлення ціни");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Помилка оновлення ціни");
+      }
 
       await onSuccess();
       onClose();
     } catch (err) {
       console.error(err);
+      toast.error(
+        err instanceof Error ? err.message : "Не вдалося оновити ціну"
+      );
       await onSuccess();
       onClose();
     } finally {
@@ -75,19 +82,20 @@ export function UpdatePriceModal({
       onClose={onClose}
       ariaLabel="Оновити ціну товару"
       containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      panelClassName="relative z-10 flex max-h-[90dvh] min-h-0 w-full max-w-md flex-col overscroll-contain rounded-t-[28px] border border-slate-800 bg-slate-900 shadow-2xl duration-200 sm:max-h-[85vh] sm:rounded-2xl"
+      panelClassName="relative z-10 flex max-h-[90dvh] min-h-0 w-full max-w-md flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-900 shadow-2xl duration-200 sm:max-h-[85vh] sm:rounded-2xl"
     >
-      <div className="mx-auto mt-3 h-1.5 w-11 shrink-0 rounded-full bg-slate-700/50 sm:hidden" />
+      <div className="mx-auto mt-3 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/50 sm:hidden" />
 
-      <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5 sm:px-6 sm:py-4">
-        <h3 className="flex items-center gap-2 text-base font-semibold text-slate-100">
+      <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5 sm:px-6 sm:py-4">
+        <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
           <DollarSign className="h-5 w-5 text-emerald-400" />
           Оновити ціну товару
         </h3>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+          aria-label="Закрити"
+          className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
         >
           <X className="h-5 w-5" />
         </button>
@@ -98,12 +106,12 @@ export function UpdatePriceModal({
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
-          <div className="rounded-xl border border-slate-800 bg-slate-800/40 p-3">
-            <div className="text-xs text-slate-400">Товар</div>
-            <div className="font-semibold text-slate-100">{item.title}</div>
-            <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-800/40 p-3">
+            <div className="text-xs text-zinc-400">Товар</div>
+            <div className="font-semibold text-zinc-100">{item.title}</div>
+            <div className="mt-2 flex items-center justify-between text-xs text-zinc-400">
               <span>Стартова ціна:</span>
-              <span className="font-medium text-slate-200">
+              <span className="font-medium text-zinc-200">
                 {initialPrice.toLocaleString("uk-UA")} {item.currency}
               </span>
             </div>
@@ -119,7 +127,7 @@ export function UpdatePriceModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Актуальна вартість ({item.currency}) *
             </label>
             <input
@@ -128,7 +136,7 @@ export function UpdatePriceModal({
               required
               value={newPrice}
               onChange={(e) => setNewPrice(e.target.value)}
-              className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2.5 text-base font-semibold text-slate-100 placeholder-slate-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-sm"
+              className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2.5 text-base font-semibold text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-sm"
             />
           </div>
 
@@ -160,7 +168,7 @@ export function UpdatePriceModal({
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Примітка до зміни (опціонально)
             </label>
             <input
@@ -168,7 +176,7 @@ export function UpdatePriceModal({
               placeholder="напр. Знижка на вихідні / новий курс"
               value={priceNotes}
               onChange={(e) => setPriceNotes(e.target.value)}
-              className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none"
+              className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2 text-base text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-xs"
             />
           </div>
 
@@ -176,15 +184,15 @@ export function UpdatePriceModal({
           {Array.isArray(item.price_history) &&
             item.price_history.length > 0 && (
               <div>
-                <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-400">
+                <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-400">
                   <History className="h-3.5 w-3.5" />
                   Історія змін вартості
                 </div>
-                <div className="max-h-28 space-y-1 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/40 p-2">
+                <div className="max-h-28 space-y-1 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950/40 p-2">
                   {item.price_history.map((pt, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between text-[11px] text-slate-400"
+                      className="flex items-center justify-between text-[11px] text-zinc-400"
                     >
                       <span>
                         {new Date(pt.date).toLocaleDateString("uk-UA", {
@@ -193,7 +201,7 @@ export function UpdatePriceModal({
                         })}
                         {pt.notes ? ` (${pt.notes})` : ""}
                       </span>
-                      <span className="font-semibold text-slate-200">
+                      <span className="font-semibold text-zinc-200">
                         {Number(pt.price).toLocaleString("uk-UA")}{" "}
                         {item.currency}
                       </span>
@@ -204,11 +212,11 @@ export function UpdatePriceModal({
             )}
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-800 px-5 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-zinc-800 px-5 py-3.5 sm:px-6 sm:py-4">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-100"
+            className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100"
           >
             Скасувати
           </button>

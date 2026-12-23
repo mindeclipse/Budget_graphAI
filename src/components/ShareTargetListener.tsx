@@ -2,14 +2,17 @@
 
 import { useEffect, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { consumeSharedReceipt } from "@/lib/share-target";
 
 interface ShareTargetListenerProps {
   onOpenReceipt: (file: File) => void;
+  onOpenSharedText?: (text: string) => void;
 }
 
 export function ShareTargetListener({
   onOpenReceipt,
+  onOpenSharedText,
 }: ShareTargetListenerProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -17,6 +20,8 @@ export function ShareTargetListener({
 
   useEffect(() => {
     const action = searchParams.get("action");
+    const fallbackSharedText = searchParams.get("shared_text") || "";
+    const fallbackSharedUrl = searchParams.get("shared_url") || "";
 
     const checkSharedReceipt = async () => {
       if (isCheckingRef.current) return;
@@ -27,13 +32,28 @@ export function ShareTargetListener({
 
         if (shared?.file) {
           onOpenReceipt(shared.file);
-        } else if (shared?.text) {
-          // Якщо передано текстовий опис/номер чека, конвертуємо у текстовий файл
-          const textBlob = new Blob([shared.text], { type: "text/plain" });
-          const textFile = new File([textBlob], "shared-receipt.txt", {
-            type: "text/plain",
-          });
-          onOpenReceipt(textFile);
+        } else {
+          const textParts = [
+            shared?.title,
+            shared?.text,
+            shared?.url,
+            fallbackSharedText,
+            fallbackSharedUrl,
+          ]
+            .map((v) => (v || "").trim())
+            .filter(Boolean);
+          const uniqueParts = Array.from(new Set(textParts));
+
+          if (uniqueParts.length > 0) {
+            const combinedText = uniqueParts.join("\n");
+            if (onOpenSharedText) {
+              onOpenSharedText(combinedText);
+            } else {
+              toast.info("Отримано текст через Share Target", {
+                description: combinedText.slice(0, 120),
+              });
+            }
+          }
         }
 
         if (action === "shared_receipt") {
@@ -52,7 +72,7 @@ export function ShareTargetListener({
     if (action === "shared_receipt") {
       checkSharedReceipt();
     }
-  }, [searchParams, onOpenReceipt, router]);
+  }, [searchParams, onOpenReceipt, onOpenSharedText, router]);
 
   return null;
 }

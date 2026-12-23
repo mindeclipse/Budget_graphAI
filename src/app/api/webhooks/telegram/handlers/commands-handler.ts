@@ -1,3 +1,4 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import {
   sendTelegramMessage,
   sendTelegramPhoto,
@@ -67,7 +68,7 @@ export async function handleStartHelpCommand(): Promise<void> {
 
 export async function handleBotInquiry(
   text: string,
-  supabaseAdmin: any
+  supabaseAdmin: Pick<SupabaseClient, "from"> | SupabaseClient
 ): Promise<boolean> {
   const appUrl = getAppUrl();
   const trimmed = text.trim();
@@ -180,17 +181,24 @@ export async function handleBotInquiry(
     }
 
     const burn = snap.avgCycleSpendUah > 0 ? snap.avgCycleSpendUah : 35000;
+    const baseAnnualYieldPct =
+      snap.investmentsOnlyYieldPct > 0
+        ? snap.investmentsOnlyYieldPct
+        : snap.weightedYieldPct > 0
+          ? snap.weightedYieldPct
+          : 12;
+
     const hold12m = simulateCapitalProjection({
       currentInvestmentsUah: snap.investmentsUah,
       currentSavingsUah: snap.savingsUah,
-      baseAnnualYieldPct: snap.weightedYieldPct || 14,
+      baseAnnualYieldPct,
       months: 12,
       monthlyContributionUah: 0,
     });
     const stress6m = simulateCapitalProjection({
       currentInvestmentsUah: snap.investmentsUah,
       currentSavingsUah: snap.savingsUah,
-      baseAnnualYieldPct: snap.weightedYieldPct || 14,
+      baseAnnualYieldPct,
       months: 6,
       monthlyContributionUah: -burn,
     });

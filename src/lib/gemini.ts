@@ -56,3 +56,21 @@ export function getThinkingConfigForModel(model: string): {
   }
   return { thinkingLevel: ThinkingLevel.LOW };
 }
+
+/**
+ * Gemini 4 / Flash-Lite або thinking-моделі не потребують або не підтримують
+ * занижений temperature — передаємо параметр лише там, де це коректно.
+ */
+export function getOptionalTemperatureConfig(
+  model: string,
+  temperature?: number
+): { temperature: number } | Record<string, never> {
+  if (
+    temperature === undefined ||
+    model.includes("gemini-4") ||
+    model.includes("lite")
+  ) {
+    return {};
+  }
+  return { temperature };
+}

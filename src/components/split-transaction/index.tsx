@@ -119,9 +119,13 @@ export function SplitTransactionModal({
 
       onSplitSuccess();
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Split error:", err);
-      setErrorMsg(err.message || "Сталася помилка при збереженні спліту");
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Сталася помилка при збереженні спліту"
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -156,7 +160,9 @@ export function SplitTransactionModal({
           </div>
         </div>
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white"
         >
           <X size={16} />

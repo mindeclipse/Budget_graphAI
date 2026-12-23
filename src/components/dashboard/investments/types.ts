@@ -1,10 +1,19 @@
 import { InvestmentAsset } from "@/types/finance";
+import { getKyivDateString } from "@/lib/date-kyiv";
 
 export interface InvestmentsCardProps {
   investments: InvestmentAsset[];
   rates?: { USD: number; EUR: number; PLN: number };
   onRefresh: () => void | Promise<void>;
-  onUpsertOptimistic?: (asset: any) => void;
+  onUpsertOptimistic?: (
+    asset: Partial<InvestmentAsset> & {
+      asset_name: string;
+      current_value: number;
+      invested_amount: number;
+      currency: string;
+      asset_type: InvestmentAsset["asset_type"];
+    }
+  ) => void;
   onDeleteOptimistic?: (assetId: number) => void;
 }
 
@@ -72,7 +81,7 @@ export function sortInvestments(assets: InvestmentAsset[]): InvestmentAsset[] {
  * Отримує сьогоднішню дату у форматі YYYY-MM-DD для часового поясу Києва.
  */
 export function getKyivTodayIso(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Kyiv" });
+  return getKyivDateString(new Date());
 }
 
 /**

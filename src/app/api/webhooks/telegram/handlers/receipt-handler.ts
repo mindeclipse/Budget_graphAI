@@ -32,9 +32,20 @@ interface TelegramDocumentItem {
 }
 
 export interface TelegramReceiptMessage {
+  message_id?: number;
+  chat?: { id?: number | string };
   caption?: string;
   photo?: TelegramPhotoItem[];
   document?: TelegramDocumentItem;
+}
+
+function buildTelegramExternalId(
+  message: TelegramReceiptMessage
+): string | undefined {
+  if (message.chat?.id && message.message_id) {
+    return `tg_${message.chat.id}_${message.message_id}`;
+  }
+  return undefined;
 }
 
 function parseCaption(captionText?: string): {
@@ -165,6 +176,7 @@ export async function handlePhotoReceipt(
       category: finalCategory,
       type: receipt.type,
       date: receipt.date,
+      external_id: buildTelegramExternalId(message),
       tags: captionTags.length > 0 ? captionTags : undefined,
       metadata: {
         source_type: "photo_receipt",
@@ -280,6 +292,7 @@ export async function handleDocumentReceipt(
       category: finalCategory,
       type: receipt.type,
       date: receipt.date,
+      external_id: buildTelegramExternalId(message),
       tags: captionTags.length > 0 ? captionTags : undefined,
       metadata: {
         source_type: "document_receipt",

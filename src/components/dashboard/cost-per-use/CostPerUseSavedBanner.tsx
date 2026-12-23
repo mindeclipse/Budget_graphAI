@@ -26,11 +26,10 @@ export function CostPerUseSavedBanner({
           </div>
         </div>
       </div>
-      <div className="hidden text-right text-xs text-slate-400 sm:block">
+      <div className="hidden text-right text-xs text-zinc-400 sm:block">
         <div>
           На обліку:{" "}
-          <span className="font-semibold text-slate-200">{itemCount}</span>{" "}
-          речей
+          <span className="font-semibold text-zinc-200">{itemCount}</span> речей
         </div>
         <div>Ціна падає з кожним днем ⚡</div>
       </div>

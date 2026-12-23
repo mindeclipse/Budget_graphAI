@@ -4,19 +4,21 @@ import {
   InvestmentAsset,
   SavingsGoal,
 } from "@/types/finance";
+import { UpdateTransactionPayload } from "@/hooks/transaction-mutations";
+import { toast } from "sonner";
 
 interface UseDashboardOperationsProps {
   activeCycle?: BudgetCycle | null;
   updateActiveCycleLimitOptimistic: (newLimit: number) => void;
-  invalidateCycles: () => void;
+  invalidateCycles: () => void | Promise<unknown>;
   updateCategoryBudgetOptimistic: (categoryName: string, limit: number) => void;
   deleteCategoryBudgetOptimistic: (categoryName: string) => void;
-  invalidateWealth: () => void;
-  invalidateTransactions: () => void;
+  invalidateWealth: () => void | Promise<unknown>;
+  invalidateTransactions: () => void | Promise<unknown>;
   selectedTx: Transaction | null;
   setSelectedTx: (tx: Transaction | null) => void;
-  updateTransaction: (payload: any) => void;
-  deleteTransaction: (id: number, options?: any) => void;
+  updateTransaction: (payload: UpdateTransactionPayload) => Promise<unknown>;
+  deleteTransaction: (id: number) => Promise<unknown>;
   transactions: Transaction[];
   investments: InvestmentAsset[];
   savingsGoals: SavingsGoal[];
@@ -50,33 +52,39 @@ export function useDashboardOperations({
       if (!res.ok) throw new Error("Не вдалося оновити ліміт на сервері");
     } catch (error) {
       console.error("Помилка збереження бюджету:", error);
-      invalidateCycles();
+      toast.error("Не вдалося оновити ліміт бюджету");
+      await invalidateCycles();
     }
   };
 
-  const handleUpdateCategory = (
+  const handleUpdateCategory = async (
     txId: number,
     newCategory: string,
     cleanTitle?: string,
     saveAsRule?: boolean
   ) => {
-    setSelectedTx(null);
-    updateTransaction({
-      id: txId,
-      category_name: newCategory,
-      merchant_raw: selectedTx?.merchant_raw,
-      clean_title: cleanTitle,
-      save_as_rule: saveAsRule,
-    });
+    try {
+      await updateTransaction({
+        id: txId,
+        category_name: newCategory,
+        merchant_raw: selectedTx?.merchant_raw,
+        clean_title: cleanTitle,
+        save_as_rule: saveAsRule,
+      });
+      setSelectedTx(null);
+    } catch (err) {
+      console.error("Помилка оновлення категорії:", err);
+      throw err;
+    }
   };
 
-  const handleDeleteTransaction = (txId: number) => {
+  const handleDeleteTransaction = async (txId: number) => {
     setSelectedTx(null);
-    deleteTransaction(txId, {
-      onError: (err: any) => {
-        console.error("Помилка видалення транзакції:", err);
-      },
-    });
+    try {
+      await deleteTransaction(txId);
+    } catch (err) {
+      console.error("Помилка видалення транзакції:", err);
+    }
   };
 
   const handleSaveCategoryBudget = async (
@@ -85,7 +93,7 @@ export function useDashboardOperations({
   ) => {
     updateCategoryBudgetOptimistic(categoryName, limit);
     try {
-      await fetch("/api/category-budgets", {
+      const res = await fetch("/api/category-budgets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -93,22 +101,32 @@ export function useDashboardOperations({
           monthly_limit: limit,
         }),
       });
+      if (!res.ok) {
+        throw new Error("Не вдалося зберегти ліміт категорії");
+      }
+      await invalidateWealth();
     } catch (err) {
       console.error("Помилка збереження ліміту категорії:", err);
-      invalidateWealth();
+      toast.error("Не вдалося зберегти ліміт категорії");
+      await invalidateWealth();
     }
   };
 
   const handleDeleteCategoryBudget = async (categoryName: string) => {
     deleteCategoryBudgetOptimistic(categoryName);
     try {
-      await fetch(
+      const res = await fetch(
         `/api/category-budgets?category_name=${encodeURIComponent(categoryName)}`,
         { method: "DELETE" }
       );
+      if (!res.ok) {
+        throw new Error("Не вдалося видалити ліміт категорії");
+      }
+      await invalidateWealth();
     } catch (err) {
       console.error("Помилка видалення ліміту категорії:", err);
-      invalidateWealth();
+      toast.error("Не вдалося видалити ліміт категорії");
+      await invalidateWealth();
     }
   };
 
@@ -126,15 +144,15 @@ export function useDashboardOperations({
   };
 
   const handleRestoreSuccess = async () => {
-    invalidateCycles();
-    invalidateWealth();
-    window.location.reload();
+    await Promise.all([
+      invalidateCycles(),
+      invalidateWealth(),
+      invalidateTransactions(),
+    ]);
   };
 
   const handleSplitSuccess = async () => {
-    invalidateWealth();
-    invalidateTransactions();
-    window.location.reload();
+    await Promise.all([invalidateWealth(), invalidateTransactions()]);
   };
 
   return {

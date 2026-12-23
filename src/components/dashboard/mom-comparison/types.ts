@@ -6,6 +6,7 @@ export interface MoMComparisonProps {
   currentMonthLabel: string;
   previousMonthLabel: string;
   title?: string;
+  isDemoMode?: boolean;
 }
 
 export interface CategoryDiff {

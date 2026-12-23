@@ -1,8 +1,15 @@
 import { CATEGORIES } from "@/constants/categories";
 import { SupportedGeminiModel } from "@/types/ai";
 import { ParsedTelegramExpense } from "@/lib/bot/types";
+import { TransactionMetadata } from "@/types/finance";
 import { normalizeCategory, cleanJsonOutput } from "@/lib/bot/formatters";
 import { extractTagsAndComment } from "@/lib/tag-utils";
+import { sanitizePromptText } from "@/lib/ai-context/sanitize";
+import {
+  markModelFailure,
+  markModelSuccess,
+  orderModelsByHealth,
+} from "@/lib/gemini-health";
 import { tryFastNaturalLanguageParse } from "./fast-heuristics";
 
 const PET_RELATED_REGEX =
@@ -46,9 +53,13 @@ ${CATEGORIES.map((c) => `  - "${c}"`).join("\n")}
 Повертай ВИКЛЮЧНО валідний JSON-об'єкт із цими полями без markdown чи лапок.
 `;
 
-  const prompt = `Повідомлення користувача: "${text}"`;
-  const { getGeminiClient, GEMINI_FAST_CHAIN, getThinkingConfigForModel } =
-    await import("@/lib/gemini");
+  const prompt = `Повідомлення користувача: "${sanitizePromptText(text, 500)}"`;
+  const {
+    getGeminiClient,
+    GEMINI_FAST_CHAIN,
+    getThinkingConfigForModel,
+    getOptionalTemperatureConfig,
+  } = await import("@/lib/gemini");
   const ai = getGeminiClient();
 
   const candidateModels: SupportedGeminiModel[] = GEMINI_FAST_CHAIN ?? [
@@ -58,30 +69,46 @@ ${CATEGORIES.map((c) => `  - "${c}"`).join("\n")}
     "gemini-3.5-flash-lite",
   ];
 
+  const deadlineAt = Date.now() + 20_000;
   let rawAiText = "";
-  for (const model of candidateModels) {
+  for (const model of orderModelsByHealth(candidateModels)) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 1_500) break;
+    const callTimeoutMs = Math.max(1_000, Math.min(10_000, remainingMs));
+    const abortSignal =
+      typeof AbortSignal !== "undefined" &&
+      typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(callTimeoutMs)
+        : undefined;
+
     try {
       const response = await ai.models.generateContent({
         model,
         contents: prompt,
         config: {
           systemInstruction,
-          temperature: 0.1,
-          maxOutputTokens: 1024,
+          ...(typeof getOptionalTemperatureConfig === "function"
+            ? getOptionalTemperatureConfig(model, 0.1)
+            : {}),
+          maxOutputTokens: 2048,
           responseMimeType: "application/json",
+          ...(abortSignal ? { abortSignal } : {}),
+          httpOptions: { timeout: callTimeoutMs },
           ...(typeof getThinkingConfigForModel === "function"
             ? { thinkingConfig: getThinkingConfigForModel(model) }
             : {}),
         },
       });
       if (response.text) {
+        markModelSuccess(model);
         rawAiText = response.text;
         break;
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      markModelFailure(model, err);
       console.warn(
         `[Telegram Bot AI] Model ${model} failed for text:`,
-        err?.message || err
+        err instanceof Error ? err.message : err
       );
     }
   }
@@ -154,7 +181,7 @@ ${CATEGORIES.map((c) => `  - "${c}"`).join("\n")}
     const txDate = parsed.date || isoNow;
     const { tags: extractedTags } = extractTagsAndComment(text);
     const tagsSet = new Set<string>(extractedTags);
-    const metadata: Record<string, any> = {};
+    const metadata: TransactionMetadata = {};
 
     if (isEmergency) {
       tagsSet.add("форсмажор");

@@ -2,14 +2,20 @@
 
 import { useState } from "react";
 import { Clock, X, Loader2, PiggyBank, Calendar } from "lucide-react";
-import { SavingsGoal } from "@/types/finance";
+import { toast } from "sonner";
+import { SavingsGoal, WishlistItem } from "@/types/finance";
 import { ModalShell } from "@/components/ui/ModalShell";
 
 interface AddWishlistModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => Promise<void> | void;
-  onAddOptimistic?: (item: any) => void;
+  onAddOptimistic?: (
+    item: Partial<WishlistItem> & {
+      title: string;
+      estimated_price: number;
+    }
+  ) => void;
   savingsGoals?: SavingsGoal[];
 }
 
@@ -119,11 +125,17 @@ export function AddWishlistModal({
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error("Помилка додавання бажання");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Помилка додавання бажання");
+      }
 
       await onSuccess();
     } catch (err) {
       console.error(err);
+      toast.error(
+        err instanceof Error ? err.message : "Не вдалося додати бажання"
+      );
       await onSuccess();
     } finally {
       setIsSubmitting(false);
@@ -136,20 +148,21 @@ export function AddWishlistModal({
       onClose={onClose}
       ariaLabel="Нове бажання та трекер ціни"
       containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      panelClassName="relative z-10 flex max-h-[92dvh] min-h-0 w-full max-w-lg flex-col overscroll-contain rounded-t-[28px] border border-slate-800 bg-slate-900 shadow-2xl duration-200 sm:max-h-[85vh] sm:rounded-2xl"
+      panelClassName="relative z-10 flex max-h-[92dvh] min-h-0 w-full max-w-lg flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-900 shadow-2xl duration-200 sm:max-h-[85vh] sm:rounded-2xl"
     >
       {/* Mobile handle indicator */}
-      <div className="mx-auto mt-3 h-1.5 w-11 shrink-0 rounded-full bg-slate-700/50 sm:hidden" />
+      <div className="mx-auto mt-3 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/50 sm:hidden" />
 
-      <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5 sm:px-6 sm:py-4">
-        <h3 className="flex items-center gap-2 text-base font-semibold text-slate-100">
+      <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5 sm:px-6 sm:py-4">
+        <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
           <Clock className="h-5 w-5 text-violet-400" />
           Нове бажання & Трекер ціни
         </h3>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+          aria-label="Закрити"
+          className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
         >
           <X className="h-5 w-5" />
         </button>
@@ -161,7 +174,7 @@ export function AddWishlistModal({
       >
         <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Що хочеться купити? *
             </label>
             <input
@@ -170,13 +183,13 @@ export function AddWishlistModal({
               placeholder="напр. MacBook Pro 16 M4 Max"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2.5 text-base text-slate-100 placeholder-slate-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-sm"
+              className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2.5 text-base text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-sm"
             />
           </div>
 
           {/* Посилання на товар */}
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Посилання на товар (опціонально)
             </label>
             <input
@@ -184,13 +197,13 @@ export function AddWishlistModal({
               placeholder="https://rozetka.com.ua/... або stylus.ua/..."
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2 text-base text-slate-100 placeholder-slate-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-xs"
+              className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2 text-base text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-xs"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
                 Поточна ціна *
               </label>
               <input
@@ -200,17 +213,17 @@ export function AddWishlistModal({
                 placeholder="0.00"
                 value={estimatedPrice}
                 onChange={(e) => setEstimatedPrice(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2.5 text-base text-slate-100 placeholder-slate-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-sm"
+                className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2.5 text-base text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-sm"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
                 Валюта
               </label>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3 py-2.5 text-base text-slate-100 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-sm"
+                className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3 py-2.5 text-base text-zinc-100 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-sm"
               >
                 <option value="UAH">UAH ₴</option>
                 <option value="USD">USD $</option>
@@ -231,22 +244,22 @@ export function AddWishlistModal({
               placeholder="напр. купити, якщо ціна впаде до..."
               value={targetPrice}
               onChange={(e) => setTargetPrice(e.target.value)}
-              className="w-full rounded-xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2 text-base text-slate-100 placeholder-amber-500/40 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 focus:outline-none sm:text-xs"
+              className="w-full rounded-xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2 text-base text-zinc-100 placeholder-amber-500/40 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 focus:outline-none sm:text-xs"
             />
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-1 text-[11px] text-zinc-400">
               Додаток сповістить, коли ціна опуститься до цієї позначки або
               нижче.
             </p>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Категорія
             </label>
             <select
               value={categoryName}
               onChange={(e) => setCategoryName(e.target.value)}
-              className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2 text-base text-slate-100 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-xs"
+              className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2 text-base text-zinc-100 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-xs"
             >
               <option value="Гаджети">Гаджети та техніка</option>
               <option value="Одяг">Одяг та взуття</option>
@@ -262,7 +275,7 @@ export function AddWishlistModal({
           {/* Період охолодження: розширений вибір до 6 місяців */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label className="block text-xs font-medium text-slate-300">
+              <label className="block text-xs font-medium text-zinc-300">
                 Період охолодження / горизонт очікування
               </label>
               <button
@@ -290,7 +303,7 @@ export function AddWishlistModal({
                     className={`rounded-xl border py-2 text-center text-xs font-medium transition-all ${
                       coolingDays === p.days
                         ? "border-violet-500 bg-violet-600/30 text-violet-200 shadow-md shadow-violet-500/10"
-                        : "border-slate-700 bg-slate-800/40 text-slate-400 hover:border-slate-600"
+                        : "border-zinc-700 bg-zinc-800/40 text-zinc-400 hover:border-zinc-600"
                     }`}
                   >
                     {p.label}
@@ -304,9 +317,9 @@ export function AddWishlistModal({
                   min={new Date().toISOString().split("T")[0]}
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="w-full rounded-xl border border-violet-500/50 bg-slate-800/60 px-3.5 py-2 text-xs text-slate-100 focus:border-violet-500 focus:outline-none"
+                  className="w-full rounded-xl border border-violet-500/50 bg-zinc-800/60 px-3.5 py-2 text-base text-zinc-100 focus:border-violet-500 focus:outline-none sm:text-xs"
                 />
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-zinc-400">
                   Оберіть точну дату, до якої відкласти рішення (наприклад,
                   Black Friday або День народження).
                 </p>
@@ -315,12 +328,12 @@ export function AddWishlistModal({
           </div>
 
           {/* Зв'язок зі Скарбничкою */}
-          <div className="rounded-xl border border-slate-800 bg-slate-800/30 p-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-800/30 p-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
               <PiggyBank className="h-4 w-4 text-pink-400" />
               Місток до накопичення
             </div>
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-1 text-[11px] text-zinc-400">
               Поки діє період охолодження, ви можете системно відкладати кошти
               на цю покупку.
             </p>
@@ -328,13 +341,13 @@ export function AddWishlistModal({
             <div className="mt-2.5 space-y-2">
               {savingsGoals.length > 0 && !autoCreateGoal && (
                 <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">
+                  <label className="mb-1 block text-[11px] text-zinc-400">
                     Прив'язати до існуючої скарбнички:
                   </label>
                   <select
                     value={selectedGoalId}
                     onChange={(e) => setSelectedGoalId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700/60 bg-slate-800 px-3 py-1.5 text-xs text-slate-100 focus:border-pink-500 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-700/60 bg-zinc-800 px-3 py-1.5 text-base text-zinc-100 focus:border-pink-500 focus:outline-none sm:text-xs"
                   >
                     <option value="">Не прив'язувати</option>
                     {savingsGoals.map((g) => (
@@ -349,7 +362,7 @@ export function AddWishlistModal({
                 </div>
               )}
 
-              <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-slate-300">
+              <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-zinc-300">
                 <input
                   type="checkbox"
                   checked={autoCreateGoal}
@@ -357,7 +370,7 @@ export function AddWishlistModal({
                     setAutoCreateGoal(e.target.checked);
                     if (e.target.checked) setSelectedGoalId("");
                   }}
-                  className="h-4 w-4 rounded border-slate-700 bg-slate-800 text-pink-500 focus:ring-0"
+                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-800 text-pink-500 focus:ring-0"
                 />
                 <span>Створити нову Скарбничку автоматично під цей товар</span>
               </label>
@@ -365,7 +378,7 @@ export function AddWishlistModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Чому виникло це бажання? (Емоція / Тригер)
             </label>
             <input
@@ -373,16 +386,16 @@ export function AddWishlistModal({
               placeholder="напр. Потрібен для роботи та монтажу 4K відео"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2 text-base text-slate-100 placeholder-slate-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-xs"
+              className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2 text-base text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 focus:outline-none sm:text-xs"
             />
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-800 px-5 py-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:pb-4">
+        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-zinc-800 px-5 py-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:pb-4">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-100"
+            className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100"
           >
             Скасувати
           </button>

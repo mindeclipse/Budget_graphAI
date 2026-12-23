@@ -1,45 +1,17 @@
 import { BehavioralMetrics } from "@/types/ai";
+import {
+  getKyivDateString,
+  getKyivDayOfWeek,
+  getKyivHour,
+} from "@/lib/date-kyiv";
 
-/**
- * Повертає дату у форматі YYYY-MM-DD за київським часом (Europe/Kyiv)
- */
-export function getKyivDateString(date: Date | string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Kyiv",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(date));
-}
+export { getKyivDateString, getKyivDayOfWeek, getKyivHour };
 
 /**
  * Форматує число як суму в гривнях (округлення до цілого, український розділювач тисяч)
  */
 export function formatAmount(num: number): string {
   return Math.round(num).toLocaleString("uk-UA");
-}
-
-/**
- * Повертає годину (0-23) за київським часом (Europe/Kyiv)
- */
-export function getKyivHour(date: Date | string): number {
-  const d = typeof date === "string" ? new Date(date) : date;
-  const hourStr = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Kyiv",
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).format(d);
-  return parseInt(hourStr, 10);
-}
-
-/**
- * Повертає день тижня (0 = неділя, 1 = понеділок, ..., 6 = субота) за київським часом
- */
-export function getKyivDayOfWeek(date: Date | string): number {
-  const d = typeof date === "string" ? new Date(date) : date;
-  const kyivDate = getKyivDateString(d);
-  const [year, month, day] = kyivDate.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day, 12, 0, 0)).getUTCDay();
 }
 
 /**

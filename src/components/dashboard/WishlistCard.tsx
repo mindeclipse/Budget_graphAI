@@ -93,22 +93,22 @@ export const WishlistCard = memo(function WishlistCard({
   };
 
   return (
-    <div className="flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-slate-900/60 p-6 shadow-xl backdrop-blur-xl">
+    <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl backdrop-blur-xl">
       <div>
         {/* Заголовок */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/60 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/60 pb-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-500/20 bg-violet-500/10 text-violet-400">
               <Clock className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-100">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
                 Лист очікування (Анти-імпульс)
                 {readyItems.length > 0 && (
                   <span className="flex h-2 w-2 animate-pulse rounded-full bg-amber-400" />
                 )}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-zinc-400">
                 Таймер охолодження проти спонтанних покупок
               </p>
             </div>
@@ -131,7 +131,7 @@ export const WishlistCard = memo(function WishlistCard({
         />
 
         {/* Фільтри */}
-        <div className="mt-4 flex flex-wrap gap-1.5 border-b border-slate-800/60 pb-3">
+        <div className="mt-4 flex flex-wrap gap-1.5 border-b border-zinc-800/60 pb-3">
           {(
             [
               { key: "all", label: `Всі (${items.length})` },
@@ -153,7 +153,7 @@ export const WishlistCard = memo(function WishlistCard({
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 filter === t.key
                   ? "border border-violet-500/30 bg-violet-600/20 text-violet-300"
-                  : "text-slate-400 hover:bg-slate-800/40 hover:text-slate-200"
+                  : "text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200"
               }`}
             >
               {t.label}
@@ -164,7 +164,7 @@ export const WishlistCard = memo(function WishlistCard({
         {/* Список бажань */}
         <div className="mt-4 max-h-[380px] space-y-3 overflow-y-auto pr-1">
           {filteredItems.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500">
+            <div className="py-8 text-center text-xs text-zinc-500">
               {filter === "all"
                 ? "Лист бажань порожній. Додайте спонтанне бажання на охолодження!"
                 : "Немає бажань у цьому статусі."}

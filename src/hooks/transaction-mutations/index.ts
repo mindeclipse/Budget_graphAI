@@ -11,8 +11,11 @@ export function useTransactionMutations() {
 
   return {
     updateTransaction: updateMutation.mutate,
+    updateTransactionAsync: updateMutation.mutateAsync,
     createTransaction: createMutation.mutate,
+    createTransactionAsync: createMutation.mutateAsync,
     deleteTransaction: deleteMutation.mutate,
+    deleteTransactionAsync: deleteMutation.mutateAsync,
     syncQueue: handleSyncQueue,
     isSyncing,
   };

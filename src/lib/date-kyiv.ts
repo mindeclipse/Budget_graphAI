@@ -35,14 +35,14 @@ export function getKyivDateString(date: Date | string = new Date()): string {
 /**
  * Повертає ключ місяця YYYY-MM у часовому поясі Europe/Kyiv.
  */
-export function getKyivMonthKey(date: Date = new Date()): string {
+export function getKyivMonthKey(date: Date | string = new Date()): string {
   return getKyivDateString(date).slice(0, 7);
 }
 
 /**
  * Повертає день тижня (0 = Нд .. 6 = Сб) у часовому поясі Europe/Kyiv.
  */
-export function getKyivDayOfWeek(date: Date = new Date()): number {
+export function getKyivDayOfWeek(date: Date | string = new Date()): number {
   const [y, m, d] = getKyivDateString(date).split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
@@ -115,6 +115,77 @@ export function getKyivCalendarMonthRange(date: Date = new Date()): {
 } {
   const [year, month] = getKyivMonthKey(date).split("-").map(Number);
   return getKyivCalendarMonthRangeForYearMonth(year, month);
+}
+
+/**
+ * Повертає годину (0-23) за київським часом (Europe/Kyiv).
+ */
+export function getKyivHour(date: Date | string = new Date()): number {
+  const parsed = typeof date === "string" ? new Date(date) : date;
+  const hourStr = new Intl.DateTimeFormat("en-GB", {
+    timeZone: KYIV_TIMEZONE,
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).format(parsed);
+  return parseInt(hourStr, 10);
+}
+
+/**
+ * Повертає сформатовану дату та час у Europe/Kyiv (dd.MM.yyyy HH:mm).
+ */
+export function formatKyivDateTime(dateStr: string | Date): string {
+  try {
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return String(dateStr);
+    return new Intl.DateTimeFormat("uk-UA", {
+      timeZone: KYIV_TIMEZONE,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(d);
+  } catch {
+    return String(dateStr);
+  }
+}
+
+/**
+ * Повертає сформатовану дату у Europe/Kyiv (dd.MM.yyyy).
+ */
+export function formatKyivDate(dateStr: string | Date): string {
+  try {
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return String(dateStr);
+    return new Intl.DateTimeFormat("uk-UA", {
+      timeZone: KYIV_TIMEZONE,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(d);
+  } catch {
+    return String(dateStr);
+  }
+}
+
+/**
+ * Визначає часовий зсув Europe/Kyiv (наприклад +03:00 влітку або +02:00 взимку) для вказаної дати та часу.
+ */
+export function getKyivTimezoneOffset(
+  year: number,
+  month: number,
+  day: number,
+  hour = 12,
+  minute = 0
+): string {
+  const utcEstimate = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: KYIV_TIMEZONE,
+    timeZoneName: "longOffset",
+  });
+  const parts = formatter.formatToParts(utcEstimate);
+  const tz = parts.find((p) => p.type === "timeZoneName")?.value || "+03:00";
+  return tz.replace("GMT", "");
 }
 
 /**

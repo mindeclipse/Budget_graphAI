@@ -1,4 +1,6 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import { CategoryType } from "@/constants/categories";
+import { TransactionMetadata } from "@/types/finance";
 import {
   computeSafeDailyBudget,
   DailyBudgetInfo,
@@ -10,7 +12,7 @@ import { checkDailyBudgetThreshold } from "@/lib/budget-alerts";
  * Записує транзакцію в Supabase та обробляє автоокруглення й сповіщення
  */
 export async function recordTelegramTransaction(
-  supabaseAdmin: any,
+  supabaseAdmin: Pick<SupabaseClient, "from"> | SupabaseClient,
   params: {
     amount: number;
     currency?: string;
@@ -19,37 +21,58 @@ export async function recordTelegramTransaction(
     type: "expense" | "income" | "investment";
     date?: string;
     exclude_from_budget?: boolean;
+    external_id?: string;
     tags?: string[];
-    metadata?: Record<string, any>;
+    metadata?: TransactionMetadata;
   }
 ): Promise<{
-  transaction: any;
+  transaction: Record<string, unknown> & { id: number };
   dailyBudget: DailyBudgetInfo | null;
-  roundupResult: any;
+  roundupResult: Awaited<ReturnType<typeof processExpenseRoundup>> | null;
 }> {
   const currency = params.currency || "UAH";
   const createdAt = params.date || new Date().toISOString();
   const excludeFromBudget = Boolean(params.exclude_from_budget);
 
-  // 1. Вставка в transactions
+  // 1. Вставка в transactions із захистом від повторних доставок Telegram webhook
+  const insertPayload: Record<string, unknown> = {
+    amount: params.amount,
+    currency,
+    merchant_raw: params.merchant,
+    category_name: params.category,
+    source: "telegram_bot",
+    type: params.type,
+    created_at: createdAt,
+    exclude_from_budget: excludeFromBudget,
+    tags: params.tags || [],
+    metadata: params.metadata || {},
+  };
+  if (params.external_id) {
+    insertPayload.external_id = params.external_id;
+  }
+
   const { data: transaction, error } = await supabaseAdmin
     .from("transactions")
-    .insert({
-      amount: params.amount,
-      currency,
-      merchant_raw: params.merchant,
-      category_name: params.category,
-      source: "telegram_bot",
-      type: params.type,
-      created_at: createdAt,
-      exclude_from_budget: excludeFromBudget,
-      tags: params.tags || [],
-      metadata: params.metadata || {},
-    })
+    .insert(insertPayload)
     .select()
     .single();
 
   if (error || !transaction) {
+    if (error?.code === "23505" && params.external_id) {
+      const { data: existingTx } = await supabaseAdmin
+        .from("transactions")
+        .select()
+        .eq("external_id", params.external_id)
+        .maybeSingle();
+
+      if (existingTx) {
+        return {
+          transaction: existingTx as Record<string, unknown> & { id: number },
+          dailyBudget: null,
+          roundupResult: null,
+        };
+      }
+    }
     console.error("[Telegram Bot] Supabase insert transaction error:", error);
     throw new Error("Не вдалося зберегти транзакцію в базі даних");
   }

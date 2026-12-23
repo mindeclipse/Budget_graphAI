@@ -3,6 +3,7 @@ import { getUsdRate } from "@/lib/currency";
 import {
   getCycleDateRange,
   calculateCycleDaysRemaining,
+  getRollingHabitBaselineIso,
   DEFAULT_BUDGET_LIMIT,
 } from "@/lib/cycle-utils";
 import { buildUpcomingSchedule } from "@/lib/subscription-radar";
@@ -46,11 +47,7 @@ export async function fetchWeeklyCyclePacing(
   const cycleRange = getCycleDateRange(activeCycle, now);
   const daysRemaining = calculateCycleDaysRemaining(activeCycle, now, now);
 
-  const habitBaselineIso = "2026-08-15T00:00:00.000Z";
-  const fetchStart =
-    cycleRange.startDate.toISOString() < habitBaselineIso
-      ? cycleRange.startDate.toISOString()
-      : habitBaselineIso;
+  const fetchStart = getRollingHabitBaselineIso(cycleRange.startDate, now);
 
   const { data: allTxs } = await supabase
     .from("transactions")

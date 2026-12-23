@@ -171,7 +171,7 @@ export function AICard({
                 onChange={(e) =>
                   onModelChange(e.target.value as SupportedGeminiModel)
                 }
-                className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 focus:ring-1 focus:ring-purple-500 focus:outline-none"
+                className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-base font-medium text-zinc-300 focus:ring-1 focus:ring-purple-500 focus:outline-none sm:text-[11px]"
               >
                 {GEMINI_MODEL_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -293,7 +293,7 @@ export function AICard({
             value={quickInput}
             onChange={(e) => setQuickInput(e.target.value)}
             placeholder="Запитати радника про бюджет..."
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-2 text-xs text-zinc-200 placeholder-zinc-500 focus:border-purple-500 focus:bg-zinc-900 focus:outline-none"
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-2 text-base text-zinc-200 placeholder-zinc-500 focus:border-purple-500 focus:bg-zinc-900 focus:outline-none sm:text-xs"
           />
           <button
             type="submit"

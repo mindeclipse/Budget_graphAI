@@ -69,6 +69,7 @@ export const transactionCreateSchema = z.object({
   original_amount: z.number().positive().optional().nullable(),
   original_currency: z.string().optional().nullable(),
   exclude_from_budget: z.boolean().optional(),
+  external_id: z.string().trim().min(1).max(200).optional().nullable(),
   tags: z
     .array(z.string().trim().min(1).max(50))
     .max(30, "Максимум 30 тегів")

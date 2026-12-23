@@ -8,10 +8,14 @@ import { timingSafeEqual } from "./security";
  * Єдина точка перевірки замість 15+ дублюючих копій checkAuthSession().
  */
 export async function checkAuthSession(): Promise<boolean> {
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  return valid;
+  try {
+    const cookieStore = await cookies();
+    const session = cookieStore.get("finance_session")?.value;
+    const { valid } = await verifySessionToken(session);
+    return valid;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -84,9 +88,9 @@ export function getSafeErrorMessage(
     error &&
     typeof error === "object" &&
     "message" in error &&
-    typeof (error as any).message === "string"
+    typeof (error as { message?: unknown }).message === "string"
   ) {
-    return (error as any).message;
+    return (error as { message: string }).message;
   }
   return fallback;
 }

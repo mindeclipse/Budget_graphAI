@@ -87,6 +87,31 @@ export function getPersistentReplyKeyboard(): TelegramReplyMarkup {
   };
 }
 
+export function splitTelegramMessage(text: string, maxLength = 4000): string[] {
+  if (text.length <= maxLength) return [text];
+
+  const chunks: string[] = [];
+  let remaining = text;
+
+  while (remaining.length > maxLength) {
+    let splitIdx = remaining.lastIndexOf("\n", maxLength);
+    if (splitIdx < maxLength * 0.4) {
+      splitIdx = remaining.lastIndexOf(" ", maxLength);
+    }
+    if (splitIdx <= 0) {
+      splitIdx = maxLength;
+    }
+
+    chunks.push(remaining.slice(0, splitIdx).trimEnd());
+    remaining = remaining.slice(splitIdx).trimStart();
+  }
+
+  if (remaining.length > 0) {
+    chunks.push(remaining);
+  }
+  return chunks;
+}
+
 export async function sendTelegramMessage(
   text: string,
   replyMarkup?: TelegramReplyMarkup
@@ -97,33 +122,43 @@ export async function sendTelegramMessage(
     return false;
   }
 
-  const payload: Record<string, unknown> = {
-    chat_id: creds.chatId,
-    text,
-    parse_mode: "HTML",
-    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-  };
+  const chunks = splitTelegramMessage(text, 4000);
+  let allOk = true;
 
-  const res = await telegramApiRequest("sendMessage", payload, {
-    token: creds.token,
-    logLabel: "sendMessage",
-  });
+  for (let i = 0; i < chunks.length; i++) {
+    const chunkText = chunks[i];
+    const isLast = i === chunks.length - 1;
 
-  if (!res.ok && res.errorText?.includes("can't parse entities")) {
-    const plainText = text.replace(/<[^>]*>/g, "");
-    const fallback = await telegramApiRequest(
-      "sendMessage",
-      {
-        chat_id: creds.chatId,
-        text: plainText,
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-      },
-      { token: creds.token, logLabel: "sendMessage (plain fallback)" }
-    );
-    return fallback.ok;
+    const payload: Record<string, unknown> = {
+      chat_id: creds.chatId,
+      text: chunkText,
+      parse_mode: "HTML",
+      ...(isLast && replyMarkup ? { reply_markup: replyMarkup } : {}),
+    };
+
+    const res = await telegramApiRequest("sendMessage", payload, {
+      token: creds.token,
+      logLabel: "sendMessage",
+    });
+
+    if (!res.ok && res.errorText?.includes("can't parse entities")) {
+      const plainText = chunkText.replace(/<[^>]*>/g, "");
+      const fallback = await telegramApiRequest(
+        "sendMessage",
+        {
+          chat_id: creds.chatId,
+          text: plainText,
+          ...(isLast && replyMarkup ? { reply_markup: replyMarkup } : {}),
+        },
+        { token: creds.token, logLabel: "sendMessage (plain fallback)" }
+      );
+      if (!fallback.ok) allOk = false;
+    } else if (!res.ok) {
+      allOk = false;
+    }
   }
 
-  return res.ok;
+  return allOk;
 }
 
 export async function answerTelegramCallbackQuery(

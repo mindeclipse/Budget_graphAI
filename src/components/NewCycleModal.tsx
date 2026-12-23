@@ -112,6 +112,7 @@ export function NewCycleModal({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
         >
           <X size={16} />

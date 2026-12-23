@@ -21,24 +21,24 @@ export function CostPerUseItemRow({
     calculateItemCpuMetrics(item);
 
   return (
-    <div className="group relative rounded-xl border border-slate-800/70 bg-slate-800/30 p-3.5 transition-all hover:border-slate-700">
+    <div className="group relative rounded-xl border border-zinc-800/70 bg-zinc-800/30 p-3.5 transition-all hover:border-zinc-700">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium text-slate-100">
+            <span className="truncate text-sm font-medium text-zinc-100">
               {item.item_name}
             </span>
-            <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-400">
+            <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
               {item.category_name}
             </span>
           </div>
 
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-zinc-400">
             <span>
               Куплено: {price.toLocaleString("uk-UA")} {item.currency}
             </span>
             <span>•</span>
-            <span className="font-semibold text-slate-200">
+            <span className="font-semibold text-zinc-200">
               {uses}{" "}
               {uses === 1
                 ? "використання"
@@ -51,7 +51,7 @@ export function CostPerUseItemRow({
 
         {/* Поточна вартість за раз */}
         <div className="text-right">
-          <div className="text-xs text-slate-400">Ціна за 1 раз:</div>
+          <div className="text-xs text-zinc-400">Ціна за 1 раз:</div>
           <div className="text-base font-bold text-cyan-400">
             {currentCost.toLocaleString("uk-UA")} {item.currency}
           </div>
@@ -60,8 +60,8 @@ export function CostPerUseItemRow({
 
       {/* Окупність та Бенчмарк */}
       {item.benchmark_cost_per_use && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/60 pt-2 text-[11px]">
-          <div className="flex items-center gap-1.5 text-slate-300">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/60 pt-2 text-[11px]">
+          <div className="flex items-center gap-1.5 text-zinc-300">
             <Coffee className="h-3 w-3 text-amber-400" />
             <span>
               Аналог:{" "}
@@ -96,7 +96,7 @@ export function CostPerUseItemRow({
 
         <button
           onClick={() => onDelete(item.id)}
-          className="p-1 text-slate-500 transition-colors hover:text-rose-400"
+          className="p-1 text-zinc-500 transition-colors hover:text-rose-400"
           title="Видалити з трекера"
         >
           <Trash2 className="h-3.5 w-3.5" />

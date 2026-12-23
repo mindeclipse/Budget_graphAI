@@ -35,7 +35,7 @@ export async function GET() {
         },
       }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[API cycles GET error]:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
@@ -82,31 +82,38 @@ export async function POST(req: Request) {
       (typeof name === "string" ? name.trim().slice(0, 100) : "") ||
       "Новий цикл";
 
-    // 1. Знаходимо попередній активний цикл для підсумкового дайджесту
-    const { data: previousCycle } = await supabase
+    // 1. Знаходимо попередні активні цикли для безпечного закриття (з rollback при збої вставки)
+    const { data: activeCycles } = await supabase
       .from("budget_cycles")
-      .select("id")
-      .eq("is_active", true)
-      .maybeSingle();
-
-    // 2. Закриваємо попередній активний цикл із обов'язковою перевіркою результату
-    const { error: closeError } = await supabase
-      .from("budget_cycles")
-      .update({
-        is_active: false,
-        end_date: cycleStart,
-      })
+      .select("id, end_date")
       .eq("is_active", true);
 
-    if (closeError) {
-      console.error(
-        "[API cycles POST] Error closing previous cycle:",
-        closeError
-      );
-      throw closeError;
+    const previousCycle = activeCycles?.[0] ?? null;
+    const previousEndDate = new Date(
+      new Date(cycleStart).getTime() - 1
+    ).toISOString();
+
+    // 2. Закриваємо попередні активні цикли з 1 мс зміщенням до cycleStart,
+    // щоб транзакції на межі не потрапляли у два цикли одночасно
+    if (activeCycles && activeCycles.length > 0) {
+      const { error: closeError } = await supabase
+        .from("budget_cycles")
+        .update({
+          is_active: false,
+          end_date: previousEndDate,
+        })
+        .eq("is_active", true);
+
+      if (closeError) {
+        console.error(
+          "[API cycles POST] Error closing previous cycle:",
+          closeError
+        );
+        throw closeError;
+      }
     }
 
-    // 3. Створюємо новий активний цикл
+    // 3. Створюємо новий активний цикл (при збої відновлюємо попередній активний стан)
     const { data: newCycle, error: insertError } = await supabase
       .from("budget_cycles")
       .insert([
@@ -114,6 +121,7 @@ export async function POST(req: Request) {
           name: cleanName,
           budget_limit: parsedLimit,
           start_date: cycleStart,
+          end_date: null,
           is_active: true,
         },
       ])
@@ -121,6 +129,14 @@ export async function POST(req: Request) {
       .single();
 
     if (insertError) {
+      if (activeCycles && activeCycles.length > 0) {
+        for (const prev of activeCycles) {
+          await supabase
+            .from("budget_cycles")
+            .update({ is_active: true, end_date: prev.end_date ?? null })
+            .eq("id", prev.id);
+        }
+      }
       console.error(
         "[API cycles POST] Error inserting new cycle:",
         insertError
@@ -148,7 +164,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ success: true, cycle: newCycle });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[API cycles POST error]:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
@@ -195,7 +211,7 @@ export async function PATCH(req: Request) {
     }
 
     return NextResponse.json({ success: true, limit: numericLimit });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[API cycles PATCH error]:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },

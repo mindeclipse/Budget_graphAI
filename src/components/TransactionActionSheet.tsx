@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Transaction, TransactionReceiptMetadata } from "@/types/finance";
+import {
+  Transaction,
+  TransactionMetadata,
+  TransactionReceiptMetadata,
+} from "@/types/finance";
 import { ModalShell } from "@/components/ui/ModalShell";
 import { triggerHaptic } from "@/lib/haptics";
 import { toast } from "sonner";
@@ -39,8 +43,8 @@ export interface TransactionActionSheetProps {
     tags?: string[];
     save_as_rule?: boolean;
     exclude_from_budget?: boolean;
-    metadata?: Record<string, any>;
-  }) => void | Promise<void>;
+    metadata?: TransactionMetadata;
+  }) => void | Promise<unknown>;
 }
 
 export function TransactionActionSheet({
@@ -104,7 +108,6 @@ export function TransactionActionSheet({
       setInitialCommentFormatted(formatted);
 
       const emergencyInit = Boolean(
-        incomingTransaction.exclude_from_budget ||
         incomingTransaction.metadata?.is_emergency ||
         (Array.isArray(incomingTransaction.tags) &&
           incomingTransaction.tags.includes("форсмажор"))
@@ -145,7 +148,7 @@ export function TransactionActionSheet({
       triggerHaptic("success");
 
       const existingMetadata = transaction.metadata || {};
-      const newMetadata: Record<string, any> = { ...existingMetadata };
+      const newMetadata: TransactionMetadata = { ...existingMetadata };
       // Не перезаписуємо серверну квитанцію клієнтською версією без base64
       delete newMetadata.receipt;
 
@@ -184,6 +187,10 @@ export function TransactionActionSheet({
         newMetadata.note = null;
       }
 
+      const preservedExcludeFromBudget = Boolean(
+        transaction.exclude_from_budget
+      );
+
       if (onUpdateTransaction) {
         await onUpdateTransaction({
           id: transaction.id,
@@ -192,11 +199,11 @@ export function TransactionActionSheet({
           merchant_raw: transaction.merchant_raw,
           save_as_rule: saveAsRule,
           tags: updatedTags,
-          exclude_from_budget: false,
+          exclude_from_budget: preservedExcludeFromBudget,
           metadata: newMetadata,
         });
       } else {
-        await fetch("/api/transactions", {
+        const res = await fetch("/api/transactions", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -206,10 +213,14 @@ export function TransactionActionSheet({
             merchant_raw: transaction.merchant_raw,
             save_as_rule: saveAsRule,
             tags: updatedTags,
-            exclude_from_budget: false,
+            exclude_from_budget: preservedExcludeFromBudget,
             metadata: newMetadata,
           }),
         });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || "Помилка оновлення транзакції");
+        }
         await onUpdateCategory(
           transaction.id,
           targetCategory,

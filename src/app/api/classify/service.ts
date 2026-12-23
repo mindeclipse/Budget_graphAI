@@ -1,6 +1,12 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { cleanMerchantRaw, matchMerchantRule } from "@/lib/normalize";
-import { getGeminiClient, GEMINI_MODELS } from "@/lib/gemini";
+import {
+  getGeminiClient,
+  GEMINI_MODELS,
+  getThinkingConfigForModel,
+  getOptionalTemperatureConfig,
+} from "@/lib/gemini";
+import { sanitizePromptText } from "@/lib/ai-context/sanitize";
 import { CATEGORIES, INCOME_CATEGORIES } from "@/constants/categories";
 import { getFastMerchantMatch } from "./heuristics";
 import { classifySchema, CLASSIFY_SYSTEM_INSTRUCTION } from "./schemas";
@@ -66,21 +72,37 @@ export async function classifyMerchant(
   }
 
   // --- ЕШЕЛОН 2: Gemini API, якщо правило не спрацювало ---
-  const prompt = `Мерчант: "${rawMerchant}". Очищений вигляд: "${cleaned}". Сума: ${amount || 0} ₴`;
+  const safeRawMerchant = sanitizePromptText(rawMerchant, 150);
+  const safeCleaned = sanitizePromptText(cleaned, 150);
+  const prompt = `Мерчант: "${safeRawMerchant}". Очищений вигляд: "${safeCleaned}". Сума: ${amount || 0} ₴`;
 
   try {
     const ai = getGeminiClient();
+    const callTimeoutMs = 10_000;
+    const buildConfig = (model: string) => {
+      const abortSignal =
+        typeof AbortSignal !== "undefined" &&
+        typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(callTimeoutMs)
+          : undefined;
+      return {
+        systemInstruction: CLASSIFY_SYSTEM_INSTRUCTION,
+        responseMimeType: "application/json",
+        responseSchema: classifySchema,
+        ...getOptionalTemperatureConfig(model, 0.1),
+        maxOutputTokens: 1024,
+        ...(abortSignal ? { abortSignal } : {}),
+        httpOptions: { timeout: callTimeoutMs },
+        thinkingConfig: getThinkingConfigForModel(model),
+      };
+    };
+
     let response;
     try {
       response = await ai.models.generateContent({
         model: GEMINI_MODELS.CLASSIFICATION,
         contents: prompt,
-        config: {
-          systemInstruction: CLASSIFY_SYSTEM_INSTRUCTION,
-          responseMimeType: "application/json",
-          responseSchema: classifySchema,
-          temperature: 0.1,
-        },
+        config: buildConfig(GEMINI_MODELS.CLASSIFICATION),
       });
     } catch (primaryErr) {
       console.warn(
@@ -90,19 +112,14 @@ export async function classifyMerchant(
       response = await ai.models.generateContent({
         model: GEMINI_MODELS.NEXT_GEN,
         contents: prompt,
-        config: {
-          systemInstruction: CLASSIFY_SYSTEM_INSTRUCTION,
-          responseMimeType: "application/json",
-          responseSchema: classifySchema,
-          temperature: 0.1,
-        },
+        config: buildConfig(GEMINI_MODELS.NEXT_GEN),
       });
     }
 
     const parsed = JSON.parse(response.text || "{}");
     const rawCleanTitle =
       typeof parsed.cleanTitle === "string" && parsed.cleanTitle.trim()
-        ? parsed.cleanTitle.trim().slice(0, 150)
+        ? sanitizePromptText(parsed.cleanTitle, 150) || cleaned
         : cleaned;
     const rawCategoryName =
       typeof parsed.categoryName === "string" ? parsed.categoryName.trim() : "";

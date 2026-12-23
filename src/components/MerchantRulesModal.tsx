@@ -66,9 +66,9 @@ export function MerchantRulesModal({
       resetForm();
       queryClient.invalidateQueries({ queryKey: ["merchant-rules"] });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       triggerHaptic("error");
-      toast.error(err.message || "Помилка збереження");
+      toast.error(err instanceof Error ? err.message : "Помилка збереження");
     },
   });
 
@@ -92,9 +92,9 @@ export function MerchantRulesModal({
       toast.success("Правило видалено");
       queryClient.invalidateQueries({ queryKey: ["merchant-rules"] });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       triggerHaptic("error");
-      toast.error(err.message || "Помилка видалення");
+      toast.error(err instanceof Error ? err.message : "Помилка видалення");
     },
   });
 
@@ -173,10 +173,12 @@ export function MerchantRulesModal({
           </div>
         </div>
         <button
+          type="button"
           onClick={() => {
             triggerHaptic("light");
             onClose();
           }}
+          aria-label="Закрити"
           className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
         >
           <X size={18} />

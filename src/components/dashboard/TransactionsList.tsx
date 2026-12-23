@@ -137,12 +137,13 @@ export function TransactionsList({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Пошук за мерчантом, сумою чи категорією..."
-            className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 py-2.5 pr-9 pl-9 text-xs text-white placeholder-zinc-500 transition-all focus:border-zinc-700 focus:bg-zinc-900 focus:outline-none"
+            className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 py-2.5 pr-9 pl-9 text-base text-white placeholder-zinc-500 transition-all focus:border-zinc-700 focus:bg-zinc-900 focus:outline-none sm:text-xs"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange("")}
+              aria-label="Очистити пошук"
               className="absolute right-3 rounded-lg p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300"
             >
               <X size={14} />

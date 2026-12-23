@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X, Loader2, CheckCircle2, Plus } from "lucide-react";
+import { toast } from "sonner";
 import { SavingsGoal } from "@/types/finance";
 import { parseFlexibleNumber } from "@/lib/normalize";
 import { ModalShell } from "@/components/ui/ModalShell";
@@ -11,7 +12,9 @@ export interface SavingsGoalFormModalProps {
   goal?: SavingsGoal | null;
   onClose: () => void;
   onRefresh: () => void | Promise<void>;
-  onUpsertOptimistic?: (goal: any) => void;
+  onUpsertOptimistic?: (
+    goal: Partial<SavingsGoal> & { name: string; current_amount: number }
+  ) => void;
 }
 
 export function SavingsGoalFormModal({
@@ -135,8 +138,11 @@ export function SavingsGoalFormModal({
       }
 
       await onRefresh();
-    } catch (err: any) {
-      setError(err.message || "Помилка збереження скарбнички");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Помилка збереження скарбнички";
+      setError(msg);
+      toast.error(msg);
       await onRefresh();
     } finally {
       setIsSubmitting(false);
@@ -161,6 +167,7 @@ export function SavingsGoalFormModal({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
         >
           <X size={18} />

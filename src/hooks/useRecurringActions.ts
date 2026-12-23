@@ -89,12 +89,15 @@ export function useRecurringActions({
     closeRecurringModal();
 
     try {
-      await fetch(`/api/recurring?id=${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/recurring?id=${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Не вдалося видалити регулярний платіж");
       await invalidateRecurring();
       await invalidateRadar();
     } catch (err) {
       console.error("Помилка видалення регулярного платежу:", err);
+      toast.error("Не вдалося видалити регулярний платіж");
       await invalidateRecurring();
+      await invalidateRadar();
     }
   };
 

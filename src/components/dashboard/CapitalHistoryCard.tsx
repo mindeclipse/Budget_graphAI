@@ -80,7 +80,7 @@ export function CapitalHistoryCard({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Пошук активу (Inzhur REIT, ОВДП), операції чи суми..."
-            className="w-full rounded-xl border border-zinc-800/80 bg-zinc-900/50 py-1.5 pr-3 pl-8 text-xs text-zinc-200 placeholder-zinc-500 transition-all outline-none focus:border-emerald-500/50 focus:bg-zinc-900"
+            className="w-full rounded-xl border border-zinc-800/80 bg-zinc-900/50 py-1.5 pr-3 pl-8 text-base text-zinc-200 placeholder-zinc-500 transition-all outline-none focus:border-emerald-500/50 focus:bg-zinc-900 sm:text-xs"
           />
         </div>
       )}

@@ -1,7 +1,11 @@
 import { Content, GoogleGenAI } from "@google/genai";
 import { SupabaseClient } from "@supabase/supabase-js";
 import { SupportedGeminiModel } from "@/types/ai";
-import { GEMINI_MODELS, getThinkingConfigForModel } from "@/lib/gemini";
+import {
+  GEMINI_MODELS,
+  getThinkingConfigForModel,
+  getOptionalTemperatureConfig,
+} from "@/lib/gemini";
 import {
   markModelFailure,
   markModelSuccess,
@@ -71,7 +75,7 @@ export async function runGeminiToolLoop({
   systemInstruction,
   initialContents,
   temperature = 0.3,
-  maxOutputTokens = 1400,
+  maxOutputTokens = 2048,
   maxToolRounds = 2,
   enableTools = true,
   perCallTimeoutMs = 20_000,
@@ -151,7 +155,9 @@ export async function runGeminiToolLoop({
           contents: conversation,
           config: {
             systemInstruction: effectiveSystemInstruction,
-            temperature,
+            ...(typeof getOptionalTemperatureConfig === "function"
+              ? getOptionalTemperatureConfig(model, temperature)
+              : {}),
             maxOutputTokens,
             ...(abortSignal ? { abortSignal } : {}),
             httpOptions: { timeout: callTimeoutMs },
@@ -179,7 +185,7 @@ export async function runGeminiToolLoop({
 
           // Паралельне виконання read-only інструментів
           const toolParts = await Promise.all(
-            calls.map(async (fc) => {
+            calls.map(async (fc, callIdx) => {
               const name = fc.name || "unknown";
               const label = AI_TOOL_LABELS[name] || name;
               if (AI_TOOL_LABELS[name])
@@ -195,7 +201,8 @@ export async function runGeminiToolLoop({
                 if (AI_TOOL_LABELS[name]) {
                   usedToolLabels.add(AI_TOOL_LABELS[name]);
                 }
-                collectedToolResultsMap.set(name, { name, label, result });
+                const resultKey = `${name}:${JSON.stringify(fc.args || {})}#${callIdx}`;
+                collectedToolResultsMap.set(resultKey, { name, label, result });
               }
 
               return {

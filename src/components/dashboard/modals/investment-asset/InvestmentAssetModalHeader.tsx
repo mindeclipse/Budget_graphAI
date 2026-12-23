@@ -23,6 +23,7 @@ export const InvestmentAssetModalHeader: React.FC<
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
         >
           <X size={18} />

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { timingSafeEqual, escapeHtml } from "@/lib/security";
-import { verifySessionToken } from "@/lib/session";
+import { escapeHtml } from "@/lib/security";
+import { isCronOrSessionAuthorized } from "@/lib/api-auth";
 import { sendTelegramMessage } from "@/lib/telegram";
 import { calculateEstimatedCycleEnd } from "@/lib/cycle-utils";
 import { hasRecordedBudgetAlert, recordBudgetAlert } from "@/lib/budget-alerts";
@@ -10,33 +9,7 @@ import { hasRecordedBudgetAlert, recordBudgetAlert } from "@/lib/budget-alerts";
 export const dynamic = "force-dynamic";
 
 async function isAuthorized(req: NextRequest): Promise<boolean> {
-  const authHeader = req.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  if (
-    cronSecret &&
-    authHeader &&
-    timingSafeEqual(authHeader, `Bearer ${cronSecret}`)
-  ) {
-    return true;
-  }
-
-  // Перевірка активної сесії для тестування з інтерфейсу або браузера
-  try {
-    const cookieStore = await cookies();
-    const session = cookieStore.get("finance_session")?.value;
-    const { valid } = await verifySessionToken(session);
-    if (valid) return true;
-  } catch {
-    // ignore
-  }
-
-  // Якщо локальне середовище розробки і cronSecret не налаштовано — дозволити для тестів
-  if (process.env.NODE_ENV !== "production" && !cronSecret) {
-    return true;
-  }
-
-  return false;
+  return isCronOrSessionAuthorized(req);
 }
 
 function formatUah(amount: number): string {

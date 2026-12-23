@@ -7,6 +7,7 @@ import {
   GEMINI_MODELS,
   GEMINI_FALLBACK_CHAIN,
   getThinkingConfigForModel,
+  getOptionalTemperatureConfig,
 } from "@/lib/gemini";
 import {
   markModelFailure,
@@ -211,7 +212,8 @@ export async function POST(req: NextRequest) {
             systemInstruction,
             responseMimeType: "application/json",
             responseSchema: analysisSchema,
-            temperature: 0.2,
+            ...getOptionalTemperatureConfig(modelName, 0.2),
+            maxOutputTokens: 4096,
             ...(abortSignal ? { abortSignal } : {}),
             httpOptions: { timeout: callTimeoutMs },
             thinkingConfig: getThinkingConfigForModel(modelName),

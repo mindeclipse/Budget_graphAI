@@ -25,7 +25,13 @@ const ConfirmContext = createContext<ConfirmFn | null>(null);
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
+  const [displayedOptions, setDisplayedOptions] =
+    useState<ConfirmOptions | null>(null);
   const resolverRef = useRef<((value: boolean) => void) | null>(null);
+
+  if (options && options !== displayedOptions) {
+    setDisplayedOptions(options);
+  }
 
   const confirm = useCallback<ConfirmFn>((nextOptions) => {
     // Якщо попередній діалог ще відкритий, скасовуємо його
@@ -53,7 +59,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     resolve?.(result);
   }, []);
 
-  const isDanger = options?.variant === "danger";
+  const activeOptions = options ?? displayedOptions;
+  const isDanger = activeOptions?.variant === "danger";
 
   return (
     <ConfirmContext.Provider value={confirm}>
@@ -61,7 +68,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       <ModalShell
         isOpen={Boolean(options)}
         onClose={() => handleClose(false)}
-        ariaLabel={options?.title || "Підтвердження дії"}
+        ariaLabel={activeOptions?.title || "Підтвердження дії"}
         containerClassName="fixed inset-0 z-[60] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
         panelClassName="relative z-10 w-full max-w-sm overflow-hidden rounded-t-[28px] border border-zinc-800 bg-zinc-950 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:p-6 sm:pb-6"
       >
@@ -78,10 +85,12 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             {isDanger ? <AlertTriangle size={18} /> : <HelpCircle size={18} />}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-bold text-white">{options?.title}</h3>
-            {options?.description && (
+            <h3 className="text-base font-bold text-white">
+              {activeOptions?.title}
+            </h3>
+            {activeOptions?.description && (
               <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-                {options.description}
+                {activeOptions.description}
               </p>
             )}
           </div>
@@ -93,7 +102,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             onClick={() => handleClose(false)}
             className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 py-2.5 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
           >
-            {options?.cancelLabel || "Скасувати"}
+            {activeOptions?.cancelLabel || "Скасувати"}
           </button>
           <button
             type="button"
@@ -104,7 +113,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 : "bg-sky-600 hover:bg-sky-500"
             }`}
           >
-            {options?.confirmLabel || (isDanger ? "Видалити" : "Підтвердити")}
+            {activeOptions?.confirmLabel ||
+              (isDanger ? "Видалити" : "Підтвердити")}
           </button>
         </div>
       </ModalShell>

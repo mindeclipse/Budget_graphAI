@@ -203,7 +203,7 @@ export function ReceiptVerificationView({
         <div className="border-zinc-850 flex items-center justify-between rounded-xl border bg-zinc-900/50 px-3 py-2 text-xs">
           <div className="flex items-center gap-1.5 text-zinc-400">
             <Sparkles size={13} className="text-emerald-400" />
-            <span>Розпізнано Gemini 3.5 Flash</span>
+            <span>Розпізнано Gemini AI</span>
           </div>
           {parsedReceipt.bankName && (
             <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-400">

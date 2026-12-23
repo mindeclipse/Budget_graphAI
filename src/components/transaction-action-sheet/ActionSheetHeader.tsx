@@ -54,6 +54,7 @@ export const ActionSheetHeader: React.FC<ActionSheetHeaderProps> = ({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
         >
           <X size={16} />

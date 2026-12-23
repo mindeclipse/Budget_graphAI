@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { TrendingDown, X, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { CostPerUseItem } from "@/types/finance";
 import { ModalShell } from "@/components/ui/ModalShell";
 
@@ -10,7 +11,12 @@ interface AddCostPerUseModalProps {
   onClose: () => void;
   onSuccess: () => Promise<void> | void;
   prefillItem?: Partial<CostPerUseItem> | null;
-  onAddOptimistic?: (item: any) => void;
+  onAddOptimistic?: (
+    item: Partial<CostPerUseItem> & {
+      item_name: string;
+      purchase_price: number;
+    }
+  ) => void;
 }
 
 export function AddCostPerUseModal({
@@ -88,11 +94,15 @@ export function AddCostPerUseModal({
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error("Помилка додавання речі");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Не вдалося додати річ");
+      }
 
       await onSuccess();
     } catch (err) {
       console.error(err);
+      toast.error(err instanceof Error ? err.message : "Не вдалося додати річ");
       await onSuccess();
     } finally {
       setIsSubmitting(false);
@@ -105,20 +115,21 @@ export function AddCostPerUseModal({
       onClose={onClose}
       ariaLabel="Нова річ для трекера окупності"
       containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      panelClassName="relative z-10 flex max-h-[90dvh] min-h-0 w-full max-w-md flex-col overscroll-contain rounded-t-[28px] border border-slate-800 bg-slate-900 shadow-2xl duration-200 sm:max-h-[85vh] sm:rounded-2xl"
+      panelClassName="relative z-10 flex max-h-[90dvh] min-h-0 w-full max-w-md flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-900 shadow-2xl duration-200 sm:max-h-[85vh] sm:rounded-2xl"
     >
       {/* Mobile handle indicator */}
-      <div className="mx-auto mt-3 h-1.5 w-11 shrink-0 rounded-full bg-slate-700/50 sm:hidden" />
+      <div className="mx-auto mt-3 h-1.5 w-11 shrink-0 rounded-full bg-zinc-700/50 sm:hidden" />
 
-      <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5 sm:px-6 sm:py-4">
-        <h3 className="flex items-center gap-2 text-base font-semibold text-slate-100">
+      <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5 sm:px-6 sm:py-4">
+        <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
           <TrendingDown className="h-5 w-5 text-cyan-400" />
           Нова річ для трекера окупності
         </h3>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+          aria-label="Закрити"
+          className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
         >
           <X className="h-5 w-5" />
         </button>
@@ -130,7 +141,7 @@ export function AddCostPerUseModal({
       >
         <div className="flex-1 [scrollbar-width:thin] space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Назва речі / обладнання *
             </label>
             <input
@@ -139,13 +150,13 @@ export function AddCostPerUseModal({
               placeholder="напр. Кавоварка DeLonghi або Зимова куртка"
               value={itemName}
               onChange={(e) => setItemName(e.target.value)}
-              className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2.5 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
+              className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2.5 text-base text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
                 Вартість покупки *
               </label>
               <input
@@ -155,17 +166,17 @@ export function AddCostPerUseModal({
                 placeholder="0.00"
                 value={purchasePrice}
                 onChange={(e) => setPurchasePrice(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2.5 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
+                className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2.5 text-base text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
                 Валюта
               </label>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3 py-2.5 text-base text-slate-100 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
+                className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3 py-2.5 text-base text-zinc-100 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
               >
                 <option value="UAH">UAH ₴</option>
                 <option value="USD">USD $</option>
@@ -177,13 +188,13 @@ export function AddCostPerUseModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
                 Категорія
               </label>
               <select
                 value={categoryName}
                 onChange={(e) => setCategoryName(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2.5 text-base text-slate-100 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
+                className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2.5 text-base text-zinc-100 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
               >
                 <option value="Гаджети">Гаджети та техніка</option>
                 <option value="Одяг">Одяг та взуття</option>
@@ -196,7 +207,7 @@ export function AddCostPerUseModal({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
                 Поточна к-ть використань
               </label>
               <input
@@ -204,13 +215,13 @@ export function AddCostPerUseModal({
                 min="1"
                 value={totalUses}
                 onChange={(e) => setTotalUses(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2.5 text-base text-slate-100 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
+                className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2.5 text-base text-zinc-100 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Альтернативна вартість послуги / разового використання
             </label>
             <div className="relative">
@@ -220,33 +231,33 @@ export function AddCostPerUseModal({
                 placeholder="напр. 70 ₴ за каву в кав'ярні чи 250 ₴ за зал"
                 value={benchmarkCost}
                 onChange={(e) => setBenchmarkCost(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2 text-base text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-xs"
+                className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2 text-base text-zinc-100 placeholder-zinc-500 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-xs"
               />
             </div>
-            <p className="mt-1 text-[10px] text-slate-400">
+            <p className="mt-1 text-[10px] text-zinc-400">
               Допомагає розрахувати чисту грошову економію та окупність у
               відсотках.
             </p>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
               Дата покупки
             </label>
             <input
               type="date"
               value={purchaseDate}
               onChange={(e) => setPurchaseDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-700/60 bg-slate-800/50 px-3.5 py-2 text-base text-slate-100 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-xs"
+              className="w-full rounded-xl border border-zinc-700/60 bg-zinc-800/50 px-3.5 py-2 text-base text-zinc-100 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 focus:outline-none sm:text-xs"
             />
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-800 px-5 py-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:pb-4">
+        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-zinc-800 px-5 py-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:pb-4">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-100"
+            className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-100"
           >
             Скасувати
           </button>

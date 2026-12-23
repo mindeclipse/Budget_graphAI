@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { timingSafeEqual } from "@/lib/security";
-import { verifySessionToken } from "@/lib/session";
+import { isCronOrSessionAuthorized } from "@/lib/api-auth";
 import { sendBackupToTelegram } from "@/lib/backup-service";
 
 export const dynamic = "force-dynamic";
@@ -10,29 +8,7 @@ let lastBackupTimestamp = 0;
 const BACKUP_COOLDOWN_MS = 30 * 1000; // 30 секунд захисту від спаму/флуду
 
 async function isAuthorized(req: NextRequest): Promise<boolean> {
-  const authHeader = req.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  if (
-    cronSecret &&
-    authHeader &&
-    timingSafeEqual(authHeader, `Bearer ${cronSecret}`)
-  ) {
-    return true;
-  }
-
-  const cookieStore = await cookies();
-  const session = cookieStore.get("finance_session")?.value;
-  const { valid } = await verifySessionToken(session);
-  if (valid) {
-    return true;
-  }
-
-  if (process.env.NODE_ENV !== "production" && !cronSecret) {
-    return true;
-  }
-
-  return false;
+  return isCronOrSessionAuthorized(req);
 }
 
 export async function POST(req: NextRequest) {

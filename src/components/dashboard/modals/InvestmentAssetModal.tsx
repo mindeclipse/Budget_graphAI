@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { toast } from "sonner";
 import { InvestmentAsset, BondCoupon } from "@/types/finance";
 import { parseFlexibleNumber } from "@/lib/normalize";
 import { ModalShell } from "@/components/ui/ModalShell";
@@ -19,7 +20,15 @@ export interface InvestmentAssetModalProps {
   asset?: InvestmentAsset | null;
   onClose: () => void;
   onRefresh: () => void | Promise<void>;
-  onUpsertOptimistic?: (asset: any) => void;
+  onUpsertOptimistic?: (
+    asset: Partial<InvestmentAsset> & {
+      asset_name: string;
+      current_value: number;
+      invested_amount: number;
+      currency: string;
+      asset_type: InvestmentAsset["asset_type"];
+    }
+  ) => void;
 }
 
 export function InvestmentAssetModal({
@@ -189,8 +198,11 @@ export function InvestmentAssetModal({
       }
 
       await onRefresh();
-    } catch (err: any) {
-      setFormError(err.message || "Помилка сервера при збереженні");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Помилка сервера при збереженні";
+      setFormError(msg);
+      toast.error(msg);
       await onRefresh();
     } finally {
       setIsSubmitting(false);

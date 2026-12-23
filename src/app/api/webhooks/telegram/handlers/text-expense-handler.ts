@@ -1,3 +1,4 @@
+import { SupabaseClient } from "@supabase/supabase-js";
 import { sendTelegramMessage, sendTelegramChatAction } from "@/lib/telegram";
 import {
   parseNaturalLanguageExpense,
@@ -10,7 +11,8 @@ import {
 
 export async function handleTextMessage(
   text: string,
-  supabaseAdmin: any
+  supabaseAdmin: Pick<SupabaseClient, "from"> | SupabaseClient,
+  externalId?: string
 ): Promise<void> {
   // 1. Розумні фінансові запити природною мовою через AI
   if (isFinancialInquiry(text)) {
@@ -60,6 +62,7 @@ export async function handleTextMessage(
       type: parsed.type,
       date: parsed.date,
       exclude_from_budget: parsed.exclude_from_budget,
+      external_id: externalId,
       tags: parsed.tags,
       metadata: {
         source_type: "natural_language_text",

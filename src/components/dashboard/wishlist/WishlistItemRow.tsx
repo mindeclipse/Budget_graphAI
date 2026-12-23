@@ -78,19 +78,19 @@ export function WishlistItemRow({
           : isSaved
             ? "border-emerald-500/20 bg-emerald-500/5"
             : isPurchased
-              ? "border-slate-800 bg-slate-800/20 opacity-70"
+              ? "border-zinc-800 bg-zinc-800/20 opacity-70"
               : isTargetReached
                 ? "border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-500/60"
-                : "border-slate-800/70 bg-slate-800/30 hover:border-slate-700"
+                : "border-zinc-800/70 bg-zinc-800/30 hover:border-zinc-700"
       }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-sm font-medium text-slate-100">
+            <span className="truncate text-sm font-medium text-zinc-100">
               {item.title}
             </span>
-            <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-400">
+            <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
               {item.category_name}
             </span>
             {item.url &&
@@ -100,7 +100,7 @@ export function WishlistItemRow({
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-slate-500 hover:text-slate-300"
+                  className="text-zinc-500 hover:text-zinc-300"
                   title="Перейти до товару"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -109,7 +109,7 @@ export function WishlistItemRow({
           </div>
 
           {item.notes && (
-            <p className="mt-1 line-clamp-1 text-xs text-slate-400 italic">
+            <p className="mt-1 line-clamp-1 text-xs text-zinc-400 italic">
               «{item.notes}»
             </p>
           )}
@@ -182,7 +182,7 @@ export function WishlistItemRow({
         {/* Права колонка: ціна та кнопка оновлення */}
         <div className="flex flex-col items-end gap-1">
           <div className="flex items-center gap-1">
-            <span className="text-sm font-bold text-slate-100">
+            <span className="text-sm font-bold text-zinc-100">
               {currentPrice.toLocaleString("uk-UA")} {item.currency}
             </span>
             {(isCooling || isReady) && (
@@ -190,7 +190,7 @@ export function WishlistItemRow({
                 type="button"
                 onClick={() => setIsPriceModalOpen(true)}
                 title="Оновити ціну"
-                className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
               >
                 <Edit2 className="h-3 w-3" />
               </button>
@@ -198,7 +198,7 @@ export function WishlistItemRow({
           </div>
 
           {initialPrice > 0 && Math.abs(priceDelta) > 0.01 && (
-            <span className="text-[10px] text-slate-500 line-through">
+            <span className="text-[10px] text-zinc-500 line-through">
               {initialPrice.toLocaleString("uk-UA")} {item.currency}
             </span>
           )}
@@ -208,7 +208,7 @@ export function WishlistItemRow({
       {/* Стан: Охолодження */}
       {isCooling && (
         <div className="mt-3">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-400">
             <span className="flex items-center gap-1 font-medium text-violet-400">
               <Clock className="h-3 w-3" />
               Залишилось: {diffDays} дн ({progressPercent}%)
@@ -216,28 +216,28 @@ export function WishlistItemRow({
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => onResolve(item.id, "extend", 7)}
-                className="rounded-md border border-slate-700/50 bg-slate-800/40 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-violet-300"
+                className="rounded-md border border-zinc-700/50 bg-zinc-800/40 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-violet-300"
                 title="Відкласти на тиждень"
               >
                 +7дн
               </button>
               <button
                 onClick={() => onResolve(item.id, "extend", 30)}
-                className="rounded-md border border-slate-700/50 bg-slate-800/40 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-violet-300"
+                className="rounded-md border border-zinc-700/50 bg-zinc-800/40 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-violet-300"
                 title="Відкласти на місяць"
               >
                 +30дн
               </button>
               <button
                 onClick={() => onDelete(item.id)}
-                className="rounded p-1 text-slate-500 hover:text-rose-400"
+                className="rounded p-1 text-zinc-500 hover:text-rose-400"
                 title="Видалити"
               >
                 <Trash2 className="h-3 w-3" />
               </button>
             </div>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
             <div
               className="h-full rounded-full bg-linear-to-r from-violet-600 to-indigo-400 transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
@@ -270,7 +270,7 @@ export function WishlistItemRow({
             </button>
             <button
               onClick={() => onResolve(item.id, "extend", 30)}
-              className="ml-auto rounded-md border border-slate-700/50 bg-slate-800/40 px-2 py-1 text-[10px] font-medium text-slate-400 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-200"
+              className="ml-auto rounded-md border border-zinc-700/50 bg-zinc-800/40 px-2 py-1 text-[10px] font-medium text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-200"
             >
               +30 дн подумати
             </button>
@@ -287,7 +287,7 @@ export function WishlistItemRow({
           </span>
           <button
             onClick={() => onDelete(item.id)}
-            className="text-slate-500 hover:text-rose-400"
+            className="text-zinc-500 hover:text-rose-400"
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -296,14 +296,14 @@ export function WishlistItemRow({
 
       {/* Стан: Куплено */}
       {isPurchased && (
-        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
           <span className="flex items-center gap-1">
             <ShoppingBag className="h-3.5 w-3.5 text-indigo-400" />
             Придбано усвідомлено
           </span>
           <button
             onClick={() => onDelete(item.id)}
-            className="text-slate-500 hover:text-rose-400"
+            className="text-zinc-500 hover:text-rose-400"
           >
             <Trash2 className="h-3 w-3" />
           </button>

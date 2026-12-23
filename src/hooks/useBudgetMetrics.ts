@@ -21,9 +21,9 @@ import {
 
 function getPreviousMonthKey(monthKey: string): string {
   const [year, month] = monthKey.split("-").map(Number);
-  const prevDate = new Date(year, month - 2, 1);
-  const prevYear = prevDate.getFullYear();
-  const prevMonth = String(prevDate.getMonth() + 1).padStart(2, "0");
+  const prevDate = new Date(Date.UTC(year, month - 2, 15, 12, 0, 0));
+  const prevYear = prevDate.getUTCFullYear();
+  const prevMonth = String(prevDate.getUTCMonth() + 1).padStart(2, "0");
   return `${prevYear}-${prevMonth}`;
 }
 

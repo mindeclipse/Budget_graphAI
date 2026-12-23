@@ -14,6 +14,7 @@ import { Transaction } from "@/types/finance";
 import { triggerHaptic } from "@/lib/haptics";
 import { toast } from "sonner";
 import { ModalShell } from "@/components/ui/ModalShell";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 interface TrashModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ interface TrashModalProps {
 
 export function TrashModal({ isOpen, onClose }: TrashModalProps) {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const [confirmClear, setConfirmClear] = useState(false);
 
   // Отримання списку транзакцій у кошику
@@ -58,9 +60,9 @@ export function TrashModal({ isOpen, onClose }: TrashModalProps) {
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["analytics"] });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       triggerHaptic("error");
-      toast.error(err.message || "Помилка відновлення");
+      toast.error(err instanceof Error ? err.message : "Помилка відновлення");
     },
   });
 
@@ -78,9 +80,9 @@ export function TrashModal({ isOpen, onClose }: TrashModalProps) {
       toast.success("Видалено остаточно");
       queryClient.invalidateQueries({ queryKey: ["trash"] });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       triggerHaptic("error");
-      toast.error(err.message || "Помилка видалення");
+      toast.error(err instanceof Error ? err.message : "Помилка видалення");
     },
   });
 
@@ -99,9 +101,11 @@ export function TrashModal({ isOpen, onClose }: TrashModalProps) {
       toast.success("Кошик очищено");
       queryClient.invalidateQueries({ queryKey: ["trash"] });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       triggerHaptic("error");
-      toast.error(err.message || "Помилка очищення кошика");
+      toast.error(
+        err instanceof Error ? err.message : "Помилка очищення кошика"
+      );
     },
   });
 
@@ -146,10 +150,12 @@ export function TrashModal({ isOpen, onClose }: TrashModalProps) {
           </div>
         </div>
         <button
+          type="button"
           onClick={() => {
             triggerHaptic("light");
             onClose();
           }}
+          aria-label="Закрити"
           className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
         >
           <X size={18} />
@@ -224,9 +230,21 @@ export function TrashModal({ isOpen, onClose }: TrashModalProps) {
                   {/* Кнопка Безповоротне видалення */}
                   <button
                     type="button"
-                    onClick={() => permanentDeleteMutation.mutate(item.id)}
+                    onClick={async () => {
+                      const accepted = await confirm({
+                        title: "Видалити безповоротно?",
+                        description: `Операція «${item.merchant_raw}» (${Number(item.amount).toFixed(2)} ${item.currency || "₴"}) буде стерта назавжди без можливості відновлення.`,
+                        confirmLabel: "Видалити назавжди",
+                        cancelLabel: "Скасувати",
+                        variant: "danger",
+                      });
+                      if (accepted) {
+                        permanentDeleteMutation.mutate(item.id);
+                      }
+                    }}
                     disabled={permanentDeleteMutation.isPending}
                     className="flex h-8 w-8 items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-rose-500/20 hover:text-rose-400 active:scale-95 disabled:opacity-50"
+                    aria-label="Видалити безповоротно"
                     title="Видалити безповоротно"
                   >
                     <Trash2 size={14} />

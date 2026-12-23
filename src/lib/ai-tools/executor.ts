@@ -291,10 +291,14 @@ async function execSimulateCapitalProjection(
   const portfolioInvestmentsYield =
     snapshot?.investmentsOnlyYieldPct && snapshot.investmentsOnlyYieldPct > 0
       ? snapshot.investmentsOnlyYieldPct
-      : snapshot?.weightedYieldPct || 14;
+      : snapshot?.weightedYieldPct && snapshot.weightedYieldPct > 0
+        ? snapshot.weightedYieldPct
+        : 12;
 
   const baseAnnualYieldPct =
-    args.annualYieldPct !== undefined && Number(args.annualYieldPct) >= 0
+    args.annualYieldPct != null &&
+    Number.isFinite(Number(args.annualYieldPct)) &&
+    Number(args.annualYieldPct) >= 0
       ? Number(args.annualYieldPct)
       : portfolioInvestmentsYield;
 

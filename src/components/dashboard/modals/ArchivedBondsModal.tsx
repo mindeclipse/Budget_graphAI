@@ -23,7 +23,15 @@ export interface ArchivedBondsModalProps {
   onClose: () => void;
   archivedAssets: InvestmentAsset[];
   onRefresh: () => void | Promise<void>;
-  onUpsertOptimistic?: (asset: any) => void;
+  onUpsertOptimistic?: (
+    asset: Partial<InvestmentAsset> & {
+      asset_name: string;
+      current_value: number;
+      invested_amount: number;
+      currency: string;
+      asset_type: InvestmentAsset["asset_type"];
+    }
+  ) => void;
   onDeleteOptimistic?: (assetId: number) => void;
 }
 
@@ -115,6 +123,7 @@ export function ArchivedBondsModal({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="rounded-xl p-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
         >
           <X size={18} />

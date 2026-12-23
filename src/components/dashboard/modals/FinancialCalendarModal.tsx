@@ -116,6 +116,7 @@ export function FinancialCalendarModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Закрити"
             className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/80 text-zinc-400 transition-colors hover:border-zinc-700 hover:text-white active:scale-95"
           >
             <X size={16} />
@@ -363,8 +364,12 @@ export function FinancialCalendarModal({
                 <label className="mb-1 block text-zinc-400">Тип події</label>
                 <select
                   value={newType}
-                  onChange={(e) => setNewType(e.target.value as any)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-white focus:border-emerald-500/60 focus:outline-none"
+                  onChange={(e) =>
+                    setNewType(
+                      e.target.value as "expense" | "income" | "reminder"
+                    )
+                  }
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-base text-white focus:border-emerald-500/60 focus:outline-none sm:text-xs"
                 >
                   <option value="expense">Списання / Витрата</option>
                   <option value="income">Надходження / Дохід</option>

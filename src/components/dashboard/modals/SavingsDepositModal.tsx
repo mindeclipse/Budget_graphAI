@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X, Loader2, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
 import { SavingsGoal } from "@/types/finance";
 import { ModalShell } from "@/components/ui/ModalShell";
 
@@ -45,10 +46,16 @@ export function SavingsDepositModal({
         }),
       });
 
-      if (!res.ok) throw new Error("Помилка поповнення");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Помилка поповнення");
+      }
       await onRefresh();
     } catch (err) {
       console.error("Помилка поповнення скарбнички:", err);
+      toast.error(
+        err instanceof Error ? err.message : "Не вдалося поповнити скарбничку"
+      );
       await onRefresh();
     } finally {
       setIsSubmitting(false);
@@ -76,6 +83,7 @@ export function SavingsDepositModal({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
         >
           <X size={18} />

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { verifySessionToken } from "@/lib/session";
+import { checkAuthSession } from "@/lib/api-auth";
 import * as XLSX from "xlsx";
 import {
   parseInzhurStatementRows,
@@ -68,11 +67,7 @@ function isCompatibleInzhurMatch(
 
 export async function POST(req: Request) {
   try {
-    const cookieStore = await cookies();
-    const session = cookieStore.get("finance_session")?.value;
-    const { valid } = await verifySessionToken(session);
-
-    if (!valid) {
+    if (!(await checkAuthSession())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -379,14 +374,7 @@ export async function POST(req: Request) {
   } catch (error: unknown) {
     console.error("[API transactions/import-inzhur POST error]:", error);
     return NextResponse.json(
-      {
-        error:
-          process.env.NODE_ENV === "production"
-            ? "Помилка обробки файлу"
-            : error instanceof Error
-              ? error.message
-              : "Помилка сервера",
-      },
+      { error: "Помилка обробки файлу" },
       { status: 500 }
     );
   }

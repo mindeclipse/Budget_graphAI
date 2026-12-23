@@ -13,6 +13,7 @@ import { useCapitalTransactions } from "@/hooks/useCapitalTransactions";
 import { useRecurringActions } from "@/hooks/useRecurringActions";
 import { useCycleComparison } from "@/hooks/useCycleComparison";
 import { useDashboardOperations } from "@/hooks/useDashboardOperations";
+import { getKyivMonthKey } from "@/lib/date-kyiv";
 
 import { PinAuthScreen } from "@/components/auth/PinAuthScreen";
 import { OfflineBanner } from "@/components/dashboard/OfflineBanner";
@@ -174,7 +175,10 @@ export function DashboardClient({
   const [activeTab, setActiveTab] = useState<"overview" | "wealth" | "history">(
     "overview"
   );
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const [year, month] = getKyivMonthKey(new Date()).split("-").map(Number);
+    return new Date(Date.UTC(year, month - 1, 15, 12, 0, 0));
+  });
 
   // 4. Стан капіталу з TanStack Query
   const savingsGoals = useMemo<SavingsGoal[]>(() => {
@@ -287,9 +291,9 @@ export function DashboardClient({
 
   // 6. Оптимістичні мутації транзакцій
   const {
-    updateTransaction,
+    updateTransactionAsync,
     createTransaction,
-    deleteTransaction,
+    deleteTransactionAsync,
     syncQueue,
     isSyncing,
   } = useTransactionMutations();
@@ -405,8 +409,8 @@ export function DashboardClient({
     invalidateTransactions,
     selectedTx,
     setSelectedTx,
-    updateTransaction,
-    deleteTransaction,
+    updateTransaction: updateTransactionAsync,
+    deleteTransaction: deleteTransactionAsync,
     transactions,
     investments,
     savingsGoals,
@@ -481,17 +485,19 @@ export function DashboardClient({
 
   const handlePrevMonth = () => {
     startTransition(() => {
-      setSelectedDate(
-        (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
-      );
+      setSelectedDate((prev) => {
+        const [y, m] = getKyivMonthKey(prev).split("-").map(Number);
+        return new Date(Date.UTC(y, m - 2, 15, 12, 0, 0));
+      });
     });
   };
 
   const handleNextMonth = () => {
     startTransition(() => {
-      setSelectedDate(
-        (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
-      );
+      setSelectedDate((prev) => {
+        const [y, m] = getKyivMonthKey(prev).split("-").map(Number);
+        return new Date(Date.UTC(y, m, 15, 12, 0, 0));
+      });
     });
   };
 
@@ -565,6 +571,11 @@ export function DashboardClient({
         <QuickActionsListener onAddExpense={openCreateExpense} />
         <ShareTargetListener
           onOpenReceipt={(file) => openImportModal("expense", file)}
+          onOpenSharedText={(text) =>
+            openAiDrawer(
+              `Розпізнай витрату з цього тексту або посилання:\n${text}`
+            )
+          }
         />
       </Suspense>
 
@@ -646,6 +657,7 @@ export function DashboardClient({
             handleRunAiAnalysis(model, undefined, true);
           }}
           onRunAiAnalysis={handleRunAiAnalysis}
+          isDemoMode={isDemoMode}
         />
       )}
 
@@ -732,10 +744,7 @@ export function DashboardClient({
           invalidateTransactions();
           invalidateInvestmentTransactions();
         }}
-        onUpdateTransaction={(payload) => {
-          setSelectedTx(null);
-          updateTransaction(payload);
-        }}
+        onUpdateTransaction={(payload) => updateTransactionAsync(payload)}
         splitTx={splitTx}
         onCloseSplit={() => setSplitTx(null)}
         onSplitSuccess={handleSplitSuccess}

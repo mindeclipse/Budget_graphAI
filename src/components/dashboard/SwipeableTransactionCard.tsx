@@ -258,15 +258,6 @@ export const SwipeableTransactionCard = memo(function SwipeableTransactionCard({
 
       {/* Основна картка транзакції */}
       <div
-        role="button"
-        tabIndex={0}
-        onClick={handleClick}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleClick();
-          }
-        }}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -283,7 +274,13 @@ export const SwipeableTransactionCard = memo(function SwipeableTransactionCard({
             : "cursor-pointer hover:border-zinc-700/80 hover:bg-zinc-900 active:bg-zinc-800/80"
         }`}
       >
-        <div className="flex min-w-0 items-center space-x-3 pr-2">
+        <button
+          type="button"
+          onClick={handleClick}
+          aria-label={`Відкрити операцію: ${transaction.merchant_raw}`}
+          className="absolute inset-0 z-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+        />
+        <div className="pointer-events-none relative z-10 flex min-w-0 items-center space-x-3 pr-2">
           <div
             className="shrink-0 rounded-lg p-2 transition-transform duration-150 group-hover:scale-110"
             style={{
@@ -343,7 +340,7 @@ export const SwipeableTransactionCard = memo(function SwipeableTransactionCard({
                         onOpenTagProject?.(tag);
                       }}
                       title={`Аналітика проєкту #${tag} за всі періоди`}
-                      className="rounded bg-zinc-800/90 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 transition-colors hover:bg-sky-500/20 hover:text-sky-300"
+                      className="pointer-events-auto relative z-20 rounded bg-zinc-800/90 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 transition-colors hover:bg-sky-500/20 hover:text-sky-300"
                     >
                       #{tag}
                     </button>
@@ -352,7 +349,7 @@ export const SwipeableTransactionCard = memo(function SwipeableTransactionCard({
           </div>
         </div>
 
-        <div className="ml-2 flex flex-col items-end">
+        <div className="pointer-events-none relative z-10 ml-2 flex flex-col items-end">
           <span
             className={`font-mono text-sm font-bold tracking-tight whitespace-nowrap tabular-nums ${
               isIncome ? "text-emerald-400" : "text-white"

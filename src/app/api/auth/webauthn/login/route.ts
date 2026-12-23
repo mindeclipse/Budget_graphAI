@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import {
+  AuthenticationResponseJSON,
+  AuthenticatorTransport,
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
@@ -10,11 +12,6 @@ import {
   sealChallengeToken,
   verifyChallengeToken,
 } from "@/lib/session";
-import {
-  getCachedCredentials,
-  setCachedCredentials,
-  updateCachedCredentialCounter,
-} from "@/lib/webauthn-cache";
 import { getClientIp } from "@/lib/security";
 import {
   checkRateLimit,
@@ -27,15 +24,33 @@ import {
   consumeServerChallenge,
 } from "@/lib/webauthn-rp";
 
+interface WebAuthnCredentialRow {
+  id: string;
+  transports: AuthenticatorTransport[] | null;
+  public_key: string;
+  counter: number;
+}
+
 // GET: запит параметрів для виклику сканера Face ID / Touch ID
 export async function GET(req: Request) {
-  const { rpID } = getWebAuthnRpInfo(req);
-  const supabase = getSupabaseAdmin();
+  const ip = getClientIp(new Headers(req.headers));
+  const rateKey = `webauthn_get_${ip}`;
+  const limitStatus = await checkRateLimit(rateKey);
+  if (!limitStatus.allowed) {
+    return NextResponse.json(
+      {
+        error: `Забагато запитів біометричного входу. Спробуйте через ${limitStatus.waitMinutes || 15} хв.`,
+      },
+      { status: 429 }
+    );
+  }
+  await recordFailedAttempt(rateKey);
 
-  let credentials = getCachedCredentials();
+  try {
+    const { rpID } = getWebAuthnRpInfo(req);
+    const supabase = getSupabaseAdmin();
 
-  if (!credentials) {
-    const { data: dbData, error } = await supabase
+    const { data: credentials, error } = await supabase
       .from("webauthn_credentials")
       .select("id, transports, public_key, counter");
 
@@ -47,46 +62,54 @@ export async function GET(req: Request) {
       );
     }
 
-    if (!dbData || dbData.length === 0) {
+    if (!credentials || credentials.length === 0) {
       return NextResponse.json(
         { error: "Не знайдено прив'язаних пристроїв" },
         { status: 404 }
       );
     }
 
-    credentials = dbData;
-    setCachedCredentials(dbData);
+    const typedCredentials = credentials as WebAuthnCredentialRow[];
+    const options = await generateAuthenticationOptions({
+      rpID,
+      allowCredentials: typedCredentials.map((c) => ({
+        id: c.id,
+        transports: c.transports || undefined,
+      })),
+      userVerification: "required",
+    });
+
+    // Зберігаємо challenge на сервері для атомарного anti-replay (fail-closed)
+    await storeServerChallenge(options.challenge, "login", 300);
+
+    // Запечатуємо лише challenge у доменно-відокремлений HMAC cookie
+    const sealedChallenge = await sealChallengeToken(
+      options.challenge,
+      [],
+      300
+    );
+
+    const cookieStore = await cookies();
+    cookieStore.set("webauthn_auth_challenge", sealedChallenge, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge: 300,
+      path: "/",
+    });
+
+    return NextResponse.json(options, {
+      headers: {
+        "Cache-Control": "private, no-store, no-cache, must-revalidate",
+      },
+    });
+  } catch (err) {
+    console.error("[WebAuthn Login GET] Unexpected error:", err);
+    return NextResponse.json(
+      { error: "Не вдалося ініціювати біометричний вхід" },
+      { status: 500 }
+    );
   }
-
-  const options = await generateAuthenticationOptions({
-    rpID,
-    allowCredentials: credentials.map((c) => ({
-      id: c.id,
-      transports: c.transports,
-    })),
-    userVerification: "required",
-  });
-
-  // Зберігаємо challenge на сервері для атомарного anti-replay
-  await storeServerChallenge(options.challenge, "login", 300);
-
-  // Запечатуємо лише challenge у доменно-відокремлений HMAC cookie (без витоку public_key у cookie)
-  const sealedChallenge = await sealChallengeToken(options.challenge, [], 300);
-
-  const cookieStore = await cookies();
-  cookieStore.set("webauthn_auth_challenge", sealedChallenge, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    maxAge: 300,
-    path: "/",
-  });
-
-  return NextResponse.json(options, {
-    headers: {
-      "Cache-Control": "private, no-store, no-cache, must-revalidate",
-    },
-  });
 }
 
 // POST: верифікація підпису Face ID / Touch ID із захистом від Replay та перебору
@@ -123,9 +146,9 @@ export async function POST(req: Request) {
 
   const expectedChallenge = payload.challenge;
 
-  let body: any;
+  let body: AuthenticationResponseJSON;
   try {
-    body = await req.json();
+    body = (await req.json()) as AuthenticationResponseJSON;
   } catch {
     return NextResponse.json({ error: "Некоректний запит" }, { status: 400 });
   }
@@ -137,7 +160,7 @@ export async function POST(req: Request) {
     );
   }
 
-  // Одноразове атомарне споживання challenge (захист від Replay-атаки)
+  // Одноразове атомарне споживання challenge (fail-closed anti-replay)
   const challengeConsumed = await consumeServerChallenge(
     expectedChallenge,
     "login"
@@ -152,14 +175,11 @@ export async function POST(req: Request) {
     );
   }
 
-  const { rpID, expectedOrigin } = getWebAuthnRpInfo(req);
-  const supabase = getSupabaseAdmin();
+  try {
+    const { rpID, expectedOrigin } = getWebAuthnRpInfo(req);
+    const supabase = getSupabaseAdmin();
 
-  // Шукаємо обліковий запис у кеші або БД
-  const cachedCredentials = getCachedCredentials();
-  let dbCredential = cachedCredentials?.find((c) => c.id === body.id) || null;
-
-  if (!dbCredential) {
+    // Завжди зчитуємо актуальний ключ та counter із БД (жодного застарілого кешу)
     const { data: fetchCredential, error: fetchError } = await supabase
       .from("webauthn_credentials")
       .select("id, transports, public_key, counter")
@@ -173,10 +193,9 @@ export async function POST(req: Request) {
         { status: 404 }
       );
     }
-    dbCredential = fetchCredential;
-  }
 
-  try {
+    const dbCredential = fetchCredential as WebAuthnCredentialRow;
+
     const verification = await verifyAuthenticationResponse({
       response: body,
       expectedChallenge,
@@ -187,7 +206,7 @@ export async function POST(req: Request) {
         id: dbCredential.id,
         publicKey: Buffer.from(dbCredential.public_key, "base64url"),
         counter: Number(dbCredential.counter),
-        transports: dbCredential.transports,
+        transports: dbCredential.transports || undefined,
       },
     });
 
@@ -200,9 +219,9 @@ export async function POST(req: Request) {
     }
 
     await resetRateLimit(rateKey);
+    await resetRateLimit(`webauthn_get_${ip}`);
 
     const newCounter = verification.authenticationInfo.newCounter;
-    updateCachedCredentialCounter(dbCredential.id, newCounter);
 
     const sessionToken = await createSessionToken("owner");
     cookieStore.set("finance_session", sessionToken, {

@@ -90,19 +90,19 @@ export const CostPerUseCard = memo(function CostPerUseCard({
   };
 
   return (
-    <div className="flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-slate-900/60 p-6 shadow-xl backdrop-blur-xl">
+    <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl backdrop-blur-xl">
       <div>
         {/* Заголовок */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/60 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/60 pb-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10 text-cyan-400">
               <TrendingDown className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-100">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
                 Окупність речей (Cost-per-Use)
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-zinc-400">
                 Вартість за 1 використання зменшується щодня
               </p>
             </div>
@@ -126,7 +126,7 @@ export const CostPerUseCard = memo(function CostPerUseCard({
         {/* Список речей на обліку */}
         <div className="mt-4 max-h-[430px] space-y-3 overflow-y-auto pr-1">
           {items.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500">
+            <div className="py-8 text-center text-xs text-zinc-500">
               Ще немає речей на обліку. Додайте кофемашину, куртку чи робочі
               інструменти!
             </div>

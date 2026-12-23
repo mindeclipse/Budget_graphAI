@@ -1,9 +1,60 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Transaction } from "@/types/finance";
+import { Transaction, TransactionMetadata } from "@/types/finance";
 import { triggerHaptic } from "@/lib/haptics";
-import { enqueueTransaction } from "@/lib/offline-queue";
+import {
+  enqueueTransaction,
+  QueuedTransactionPayload,
+} from "@/lib/offline-queue";
 import { UpdateTransactionPayload, CreateTransactionPayload } from "./types";
+
+class HttpRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "HttpRequestError";
+    this.status = status;
+  }
+}
+
+function toQueuedPayload(
+  payload: CreateTransactionPayload,
+  externalId?: string
+): QueuedTransactionPayload {
+  return {
+    amount: payload.amount,
+    currency: payload.currency || "UAH",
+    merchant_raw: payload.merchant_raw,
+    category_name: payload.category_name || "Інше",
+    source: payload.source || "manual",
+    type: payload.type || "expense",
+    created_at: payload.created_at || new Date().toISOString(),
+    exclude_from_budget: payload.exclude_from_budget ?? false,
+    external_id: externalId,
+    tags: payload.tags,
+    metadata: payload.metadata ?? null,
+  };
+}
+
+function createOptimisticTransaction(
+  tempId: number,
+  payload: CreateTransactionPayload
+): Transaction {
+  return {
+    id: tempId,
+    amount: payload.amount,
+    currency: payload.currency || "UAH",
+    merchant_raw: payload.merchant_raw,
+    category_name: payload.category_name || "Інше",
+    source: payload.source || "manual",
+    type: payload.type || "expense",
+    created_at: payload.created_at || new Date().toISOString(),
+    exclude_from_budget: payload.exclude_from_budget ?? false,
+    tags: payload.tags || [],
+    metadata: payload.metadata || null,
+  };
+}
 
 export function useCrudMutations() {
   const queryClient = useQueryClient();
@@ -50,9 +101,9 @@ export function useCrudMutations() {
                     newTxData.metadata !== undefined
                       ? (() => {
                           if (newTxData.metadata === null) return null;
-                          const merged = {
+                          const merged: TransactionMetadata = {
                             ...newTxData.metadata,
-                          } as Record<string, any>;
+                          };
                           if (merged.receipt === null) {
                             delete merged.receipt;
                           } else if (
@@ -96,64 +147,69 @@ export function useCrudMutations() {
         queryKey: ["wealth", "summary"],
         refetchType: "all",
       });
+      queryClient.invalidateQueries({
+        queryKey: ["recurring", "radar"],
+        refetchType: "all",
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["calendar-events"],
+        refetchType: "all",
+      });
     },
   });
 
-  // 2. Створення нової транзакції з оптимістичним оновленням
+  // 2. Створення транзакції (з підтримкою офлайн-черги лише при реальній втраті мережі)
   const createMutation = useMutation({
     // networkMode: "always" гарантує виконання mutationFn навіть при navigator.onLine === false,
     // щоб офлайн-черга (enqueueTransaction) спрацьовувала замість паузи TanStack Query.
     networkMode: "always",
     mutationFn: async (payload: CreateTransactionPayload) => {
-      // Якщо офлайн — додаємо в чергу
+      const tempId = -Date.now();
+      const idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? `tx_${crypto.randomUUID()}`
+          : `tx_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      const queuedPayload = toQueuedPayload(payload, idempotencyKey);
+
+      // Якщо браузер гарантовано офлайн — одразу додаємо в локальну чергу
       if (typeof window !== "undefined" && !navigator.onLine) {
-        const tempId = -Date.now();
-        const queuedTx: Transaction = {
-          id: tempId,
-          amount: payload.amount,
-          currency: payload.currency || "UAH",
-          merchant_raw: payload.merchant_raw,
-          category_name: payload.category_name || "Інше",
-          source: payload.source || "manual",
-          type: payload.type || "expense",
-          created_at: payload.created_at || new Date().toISOString(),
-          exclude_from_budget: payload.exclude_from_budget ?? false,
-          tags: payload.tags || [],
-          metadata: payload.metadata || null,
+        const item = enqueueTransaction(queuedPayload, tempId);
+        return {
+          success: true,
+          transaction: createOptimisticTransaction(item.tempId, payload),
+          isOffline: true,
         };
-        enqueueTransaction(queuedTx as any);
-        return { success: true, transaction: queuedTx, isOffline: true };
       }
 
       try {
         const res = await fetch("/api/transactions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            ...payload,
+            external_id: idempotencyKey,
+          }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || "Не вдалося створити транзакцію");
+          throw new HttpRequestError(
+            err.error || "Не вдалося створити транзакцію",
+            res.status
+          );
         }
         return res.json();
-      } catch {
-        // Fallback в офлайн-чергу у випадку збою мережі
-        const tempId = -Date.now();
-        const queuedTx: Transaction = {
-          id: tempId,
-          amount: payload.amount,
-          currency: payload.currency || "UAH",
-          merchant_raw: payload.merchant_raw,
-          category_name: payload.category_name || "Інше",
-          source: payload.source || "manual",
-          type: payload.type || "expense",
-          created_at: payload.created_at || new Date().toISOString(),
-          exclude_from_budget: payload.exclude_from_budget ?? false,
-          tags: payload.tags || [],
-          metadata: payload.metadata || null,
+      } catch (err) {
+        // Серверні 4xx/5xx помилки НЕ маскуємо під офлайн-збереження
+        if (err instanceof HttpRequestError) {
+          throw err;
+        }
+        // Fallback в офлайн-чергу лише у випадку реального мережевого збою (TypeError / offline)
+        const item = enqueueTransaction(queuedPayload, tempId);
+        return {
+          success: true,
+          transaction: createOptimisticTransaction(item.tempId, payload),
+          isOffline: true,
         };
-        enqueueTransaction(queuedTx as any);
-        return { success: true, transaction: queuedTx, isOffline: true };
       }
     },
     onMutate: async (newTx) => {
@@ -164,31 +220,21 @@ export function useCrudMutations() {
       });
 
       const tempId = -Date.now();
-      const optimisticTx: Transaction = {
-        id: tempId,
-        amount: newTx.amount,
-        currency: newTx.currency || "UAH",
-        merchant_raw: newTx.merchant_raw,
-        category_name: newTx.category_name || "Інше",
-        source: newTx.source || "manual",
-        type: newTx.type || "expense",
-        created_at: newTx.created_at || new Date().toISOString(),
-        exclude_from_budget: newTx.exclude_from_budget ?? false,
-        tags: newTx.tags || [],
-        metadata: newTx.metadata || null,
-      };
+      const optimisticTx = createOptimisticTransaction(tempId, newTx);
+      const txType = newTx.type || "expense";
 
       queryClient.setQueriesData<Transaction[]>(
-        { queryKey: ["transactions"] },
+        {
+          queryKey: ["transactions"],
+          predicate: (query) => {
+            if (query.queryKey[1] === "investment") {
+              return txType === "investment";
+            }
+            return true;
+          },
+        },
         (old = []) => [optimisticTx, ...old]
       );
-
-      if (newTx.type === "investment") {
-        queryClient.setQueriesData<Transaction[]>(
-          { queryKey: ["transactions", "investment"] },
-          (old = []) => [optimisticTx, ...old]
-        );
-      }
 
       triggerHaptic("success");
       return { previousData };
@@ -212,13 +258,13 @@ export function useCrudMutations() {
           err instanceof Error ? err.message : "Не вдалося зберегти транзакцію",
       });
     },
-    onSettled: () => {
+    onSettled: (data) => {
+      // Не перезаписуємо оптимістичний офлайн-запис рефетчем, поки черга не синхронізована
+      if (data?.isOffline) {
+        return;
+      }
       queryClient.invalidateQueries({
         queryKey: ["transactions"],
-        refetchType: "all",
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["transactions", "investment"],
         refetchType: "all",
       });
       queryClient.invalidateQueries({
@@ -227,6 +273,14 @@ export function useCrudMutations() {
       });
       queryClient.invalidateQueries({
         queryKey: ["wealth", "summary"],
+        refetchType: "all",
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["recurring", "radar"],
+        refetchType: "all",
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["calendar-events"],
         refetchType: "all",
       });
     },
@@ -281,6 +335,15 @@ export function useCrudMutations() {
               triggerHaptic("success");
               queryClient.invalidateQueries({ queryKey: ["transactions"] });
               queryClient.invalidateQueries({ queryKey: ["analytics"] });
+              queryClient.invalidateQueries({
+                queryKey: ["wealth", "summary"],
+              });
+              queryClient.invalidateQueries({
+                queryKey: ["recurring", "radar"],
+              });
+              queryClient.invalidateQueries({
+                queryKey: ["calendar-events"],
+              });
               toast.success("Транзакцію успішно відновлено");
             } catch {
               toast.error("Помилка відновлення транзакції");
@@ -303,6 +366,9 @@ export function useCrudMutations() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      queryClient.invalidateQueries({ queryKey: ["wealth", "summary"] });
+      queryClient.invalidateQueries({ queryKey: ["recurring", "radar"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar-events"] });
     },
   });
 

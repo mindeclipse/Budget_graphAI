@@ -143,7 +143,7 @@ export function BankStatementModal({
       // ── Сценарій 1: Квитанція PDF або фото/скріншот чека (AI-аналіз Gemini) ──────
       if (isPdf || isImage) {
         setIsLoading(true);
-        setLoadingText("ШІ аналізує квитанцію (Gemini 3.5)...");
+        setLoadingText("ШІ аналізує квитанцію (Gemini AI)...");
 
         const formData = new FormData();
         formData.append("file", file);

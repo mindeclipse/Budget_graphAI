@@ -36,10 +36,9 @@ export function RecurringModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
-  const resetKey = isOpen ? (item?.id ?? "new") : null;
-  const [prevResetKey, setPrevResetKey] = useState<string | number | null>(
-    null
-  );
+  const isEditing = Boolean(item && item.id > 0);
+  const resetKey = isOpen ? (item ? `${item.id}:${item.title}` : "new") : null;
+  const [prevResetKey, setPrevResetKey] = useState<string | null>(null);
 
   if (resetKey !== prevResetKey) {
     setPrevResetKey(resetKey);
@@ -79,7 +78,7 @@ export function RecurringModal({
     setIsSubmitting(true);
     try {
       await onSave({
-        id: item?.id,
+        id: isEditing ? item?.id : undefined,
         title: title.trim().slice(0, 150),
         amount: parsedAmount,
         currency,
@@ -98,7 +97,7 @@ export function RecurringModal({
     <ModalShell
       isOpen={isOpen}
       onClose={onClose}
-      ariaLabel={item ? "Редагування витрати" : "Новий постійний платіж"}
+      ariaLabel={isEditing ? "Редагування витрати" : "Новий постійний платіж"}
       containerClassName="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       panelClassName="relative z-10 flex max-h-[90vh] min-h-0 w-full max-w-md flex-col overscroll-contain rounded-t-[28px] border border-zinc-800 bg-zinc-950 p-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85vh] sm:rounded-3xl sm:p-6 sm:pb-6"
     >
@@ -112,13 +111,14 @@ export function RecurringModal({
             <CalendarClock size={16} />
           </div>
           <h3 className="text-base font-bold text-white">
-            {item ? "Редагування витрати" : "Новий постійний платіж"}
+            {isEditing ? "Редагування витрати" : "Новий постійний платіж"}
           </h3>
         </div>
 
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
         >
           <X size={16} />
@@ -203,7 +203,7 @@ export function RecurringModal({
           </div>
         </div>
 
-        {isConfirmingDelete ? (
+        {isConfirmingDelete && isEditing ? (
           <div className="flex shrink-0 items-center gap-2 pt-3">
             <button
               type="button"
@@ -215,7 +215,7 @@ export function RecurringModal({
             <button
               type="button"
               onClick={() => {
-                if (item && item.id !== undefined) {
+                if (item && item.id > 0) {
                   onDelete(item.id);
                 }
               }}
@@ -227,11 +227,12 @@ export function RecurringModal({
           </div>
         ) : (
           <div className="flex shrink-0 items-center gap-2 pt-3">
-            {item && item.id !== undefined && (
+            {isEditing && (
               <button
                 type="button"
                 onClick={() => setIsConfirmingDelete(true)}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-900/40 bg-rose-950/20 text-rose-400 transition-all hover:bg-rose-900/30 active:scale-95"
+                aria-label="Видалити платіж"
                 title="Видалити платіж"
               >
                 <Trash2 size={16} />
@@ -251,7 +252,7 @@ export function RecurringModal({
             >
               {isSubmitting ? (
                 <Loader2 size={14} className="animate-spin" />
-              ) : item ? (
+              ) : isEditing ? (
                 "Оновити"
               ) : (
                 "Зберегти"

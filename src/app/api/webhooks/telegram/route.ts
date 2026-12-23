@@ -90,12 +90,16 @@ export async function POST(req: NextRequest) {
       }
 
       // Д. Запис витрати природною мовою або AI асистент
-      await handleTextMessage(text, supabaseAdmin);
+      const externalId =
+        chatId && message.message_id
+          ? `tg_${chatId}_${message.message_id}`
+          : undefined;
+      await handleTextMessage(text, supabaseAdmin, externalId);
       return NextResponse.json({ ok: true });
     }
 
     return NextResponse.json({ ok: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[Telegram Webhook Error]:", error);
     // Завжди повертаємо 200 Telegram, щоб запобігти шторму повторних запитів
     return NextResponse.json({ ok: true });

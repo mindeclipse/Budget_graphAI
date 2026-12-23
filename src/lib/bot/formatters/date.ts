@@ -1,54 +1,10 @@
-export function formatKyivDateTime(dateStr: string | Date): string {
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return String(dateStr);
-    return new Intl.DateTimeFormat("uk-UA", {
-      timeZone: "Europe/Kyiv",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(d);
-  } catch {
-    return String(dateStr);
-  }
-}
+import {
+  formatKyivDate,
+  formatKyivDateTime,
+  getKyivTimezoneOffset,
+} from "@/lib/date-kyiv";
 
-export function formatKyivDate(dateStr: string | Date): string {
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return String(dateStr);
-    return new Intl.DateTimeFormat("uk-UA", {
-      timeZone: "Europe/Kyiv",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    }).format(d);
-  } catch {
-    return String(dateStr);
-  }
-}
-
-/**
- * Визначає часовий зсув Europe/Kyiv (наприклад +03:00 влітку або +02:00 взимку) для вказаної дати та часу
- */
-export function getKyivTimezoneOffset(
-  year: number,
-  month: number,
-  day: number,
-  hour = 12,
-  minute = 0
-): string {
-  const utcEstimate = new Date(Date.UTC(year, month - 1, day, hour, minute));
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Kyiv",
-    timeZoneName: "longOffset",
-  });
-  const parts = formatter.formatToParts(utcEstimate);
-  const tz = parts.find((p) => p.type === "timeZoneName")?.value || "+03:00";
-  return tz.replace("GMT", "");
-}
+export { formatKyivDate, formatKyivDateTime, getKyivTimezoneOffset };
 
 /**
  * Нормалізує дату та час чеку чи квитанції з урахуванням місцевого часу Києва (Europe/Kyiv).

@@ -5,6 +5,7 @@ import { X, HelpCircle, Receipt } from "lucide-react";
 import { Transaction } from "@/types/finance";
 import { CATEGORY_ICONS, CATEGORY_COLORS } from "@/constants/categories";
 import { ModalShell } from "@/components/ui/ModalShell";
+import { KYIV_TIMEZONE } from "@/lib/date-kyiv";
 
 interface CategoryDetailModalProps {
   categoryName: string | null;
@@ -48,6 +49,7 @@ export function CategoryDetailModal({
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return new Intl.DateTimeFormat("uk-UA", {
+      timeZone: KYIV_TIMEZONE,
       day: "numeric",
       month: "short",
       hour: "2-digit",
@@ -97,6 +99,7 @@ export function CategoryDetailModal({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрити"
           className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white active:scale-95"
         >
           <X size={16} />

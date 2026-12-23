@@ -43,6 +43,20 @@ export async function insertTransaction(
     .single();
 
   if (error) {
+    if (
+      error.code === "23505" &&
+      typeof payloadToInsert.external_id === "string"
+    ) {
+      const { data: existing, error: fetchError } = await supabase
+        .from("transactions")
+        .select()
+        .eq("external_id", payloadToInsert.external_id)
+        .maybeSingle();
+
+      if (!fetchError && existing) {
+        return existing;
+      }
+    }
     console.error("[API transactions POST] DB error:", error);
     throw error;
   }

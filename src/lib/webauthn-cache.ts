@@ -1,46 +1,28 @@
-// In-memory кеш ключів пристрою (TTL 5 хв) для усунення затримок при частих запитах
+import type { AuthenticatorTransport } from "@simplewebauthn/server";
 
+// Вимкнений/миттєво протухаючий кеш для гарантії негайної синхронізації
+// видалених ключів та оновлених counter між інстансами.
 export interface CachedCredential {
   id: string;
-  transports: any;
+  transports: AuthenticatorTransport[] | null;
   public_key: string;
   counter: number;
 }
 
-let credentialsCache: {
-  data: CachedCredential[];
-  timestamp: number;
-} | null = null;
-
-const CACHE_TTL_MS = 5 * 60 * 1000;
-
 export function getCachedCredentials(): CachedCredential[] | null {
-  if (
-    credentialsCache &&
-    Date.now() - credentialsCache.timestamp < CACHE_TTL_MS
-  ) {
-    return credentialsCache.data;
-  }
   return null;
 }
 
-export function setCachedCredentials(data: CachedCredential[]): void {
-  credentialsCache = {
-    data,
-    timestamp: Date.now(),
-  };
+export function setCachedCredentials(_data: CachedCredential[]): void {
+  void _data;
 }
 
 export function updateCachedCredentialCounter(
-  id: string,
-  counter: number
+  _id: string,
+  _counter: number
 ): void {
-  if (credentialsCache) {
-    const cached = credentialsCache.data.find((c) => c.id === id);
-    if (cached) cached.counter = counter;
-  }
+  void _id;
+  void _counter;
 }
 
-export function invalidateWebAuthnCache(): void {
-  credentialsCache = null;
-}
+export function invalidateWebAuthnCache(): void {}

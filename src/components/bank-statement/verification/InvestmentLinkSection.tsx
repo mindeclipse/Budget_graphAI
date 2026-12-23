@@ -35,7 +35,7 @@ export const InvestmentLinkSection: React.FC<InvestmentLinkSectionProps> = ({
         <select
           value={selectedAssetId}
           onChange={(e) => onChangeAssetId(e.target.value)}
-          className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white outline-none focus:border-emerald-500/50"
+          className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-base text-white outline-none focus:border-emerald-500/50 sm:text-xs"
         >
           <option value="none">
             Без прив&apos;язки (тільки операція в капіталі)

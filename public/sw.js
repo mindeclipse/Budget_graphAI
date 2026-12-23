@@ -75,22 +75,20 @@ async function trimCache(cacheName, maxEntries) {
 }
 
 // Встановлення Service Worker: кешуємо App Shell
+// Без автоматичного skipWaiting() — даємо користувачу застосувати оновлення через toast
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) =>
-        Promise.all([
-          cache.addAll(APP_SHELL_ASSETS).catch((err) => {
-            console.warn(
-              "[SW] Попереднє кешування деяких ресурсів пропущено:",
-              err
-            );
-          }),
-          cacheUnauthenticatedRootShell(),
-        ])
-      )
-      .then(() => self.skipWaiting())
+    caches.open(STATIC_CACHE).then((cache) =>
+      Promise.all([
+        cache.addAll(APP_SHELL_ASSETS).catch((err) => {
+          console.warn(
+            "[SW] Попереднє кешування деяких ресурсів пропущено:",
+            err
+          );
+        }),
+        cacheUnauthenticatedRootShell(),
+      ])
+    )
   );
 });
 
@@ -115,8 +113,13 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Повідомлення від клієнта (наприклад очищення чутливого кешу при logout / auto-lock)
+// Повідомлення від клієнта (активація оновлення або очищення чутливого кешу при logout / auto-lock)
 self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+    return;
+  }
+
   if (event.data && event.data.type === "CLEAR_DATA_CACHE") {
     event.waitUntil(
       Promise.all([
@@ -325,16 +328,29 @@ self.addEventListener("fetch", (event) => {
         if (cachedResponse) {
           return cachedResponse;
         }
-        return fetch(request).then((networkResponse) => {
-          if (networkResponse.ok) {
-            const clone = networkResponse.clone();
-            caches.open(STATIC_CACHE).then(async (cache) => {
-              await cache.put(request, clone);
-              await trimCache(STATIC_CACHE, MAX_STATIC_ENTRIES);
-            });
-          }
-          return networkResponse;
-        });
+        return fetch(request)
+          .then((networkResponse) => {
+            if (networkResponse.ok) {
+              const clone = networkResponse.clone();
+              event.waitUntil(
+                caches
+                  .open(STATIC_CACHE)
+                  .then(async (cache) => {
+                    await cache.put(request, clone);
+                    await trimCache(STATIC_CACHE, MAX_STATIC_ENTRIES);
+                  })
+                  .catch(() => {})
+              );
+            }
+            return networkResponse;
+          })
+          .catch(
+            () =>
+              new Response("Offline", {
+                status: 503,
+                headers: { "Content-Type": "text/plain; charset=utf-8" },
+              })
+          );
       })
     );
     return;
@@ -352,13 +368,26 @@ self.addEventListener("fetch", (event) => {
         if (cachedResponse) {
           return cachedResponse;
         }
-        return fetch(request).then((networkResponse) => {
-          if (networkResponse.ok) {
-            const clone = networkResponse.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, clone));
-          }
-          return networkResponse;
-        });
+        return fetch(request)
+          .then((networkResponse) => {
+            if (networkResponse.ok) {
+              const clone = networkResponse.clone();
+              event.waitUntil(
+                caches
+                  .open(STATIC_CACHE)
+                  .then((cache) => cache.put(request, clone))
+                  .catch(() => {})
+              );
+            }
+            return networkResponse;
+          })
+          .catch(
+            () =>
+              new Response("Offline", {
+                status: 503,
+                headers: { "Content-Type": "text/plain; charset=utf-8" },
+              })
+          );
       })
     );
     return;
@@ -371,10 +400,15 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response.ok) {
             const clone = response.clone();
-            caches.open(DATA_CACHE).then(async (cache) => {
-              await cache.put(request, clone);
-              await trimCache(DATA_CACHE, MAX_DATA_ENTRIES);
-            });
+            event.waitUntil(
+              caches
+                .open(DATA_CACHE)
+                .then(async (cache) => {
+                  await cache.put(request, clone);
+                  await trimCache(DATA_CACHE, MAX_DATA_ENTRIES);
+                })
+                .catch(() => {})
+            );
           }
           return response;
         })
@@ -400,7 +434,12 @@ self.addEventListener("fetch", (event) => {
       .then((response) => {
         if (response.ok) {
           const clone = response.clone();
-          caches.open(STATIC_CACHE).then((cache) => cache.put(request, clone));
+          event.waitUntil(
+            caches
+              .open(STATIC_CACHE)
+              .then((cache) => cache.put(request, clone))
+              .catch(() => {})
+          );
         }
         return response;
       })

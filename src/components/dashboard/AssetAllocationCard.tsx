@@ -162,19 +162,19 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
   }, [categoryTotals, totalCapitalUah, targetAllocation]);
 
   return (
-    <div className="flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-slate-900/60 p-6 shadow-xl backdrop-blur-xl">
+    <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/80 bg-zinc-900/60 p-6 shadow-xl backdrop-blur-xl">
       <div>
         {/* Шапка картки */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/60 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/60 pb-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/20 bg-cyan-500/10 text-cyan-400">
               <Scale className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-slate-100">
+              <h3 className="text-base font-semibold text-zinc-100">
                 Алокація капіталу & Ребалансування
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-zinc-400">
                 Розподіл за класами активів та валютами
               </p>
             </div>
@@ -184,7 +184,7 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
           {onOpenCostPerUse && (
             <button
               onClick={onOpenCostPerUse}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-800/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition-all hover:border-slate-600 hover:bg-slate-800 hover:text-white active:scale-95"
+              className="flex items-center gap-1.5 rounded-xl border border-zinc-700/80 bg-zinc-800/60 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-all hover:border-zinc-600 hover:bg-zinc-800 hover:text-white active:scale-95"
               title="Відкрити окупність речей (Cost-per-Use)"
             >
               <TrendingDown className="h-4 w-4 text-cyan-400" />
@@ -200,10 +200,10 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
 
         {/* Перемикач інвестиційної стратегії */}
         <div className="mt-4 flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-400">
+          <span className="text-xs font-medium text-zinc-400">
             Цільовий профіль:
           </span>
-          <div className="flex rounded-xl border border-slate-800 bg-slate-950/40 p-0.5">
+          <div className="flex rounded-xl border border-zinc-800 bg-zinc-950/40 p-0.5">
             {[
               { id: "balanced", label: "Збалансований" },
               { id: "conservative", label: "Консервативний" },
@@ -214,8 +214,8 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
                 onClick={() => setStrategy(p.id as StrategyPreset)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
                   strategy === p.id
-                    ? "bg-slate-800 text-cyan-300 shadow-sm"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-zinc-800 text-cyan-300 shadow-sm"
+                    : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
                 {p.label}
@@ -227,7 +227,7 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
         {/* Загальний стек-бар активів */}
         {totalCapitalUah > 0 && (
           <div className="mt-4">
-            <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-800 p-0.5">
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-zinc-800 p-0.5">
               {allocationList.map((item) => (
                 <div
                   key={item.catKey}
@@ -249,24 +249,24 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
             return (
               <div
                 key={item.catKey}
-                className="flex items-center justify-between rounded-xl border border-slate-800/60 bg-slate-800/20 px-3 py-2 text-xs"
+                className="flex items-center justify-between rounded-xl border border-zinc-800/60 bg-zinc-800/20 px-3 py-2 text-xs"
               >
                 <div className="flex items-center gap-2">
                   <span className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
                   <div>
-                    <span className="font-medium text-slate-200">
+                    <span className="font-medium text-zinc-200">
                       {item.label}
                     </span>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[11px] text-zinc-400">
                       {Math.round(item.amountUah).toLocaleString("uk-UA")} ₴
                     </div>
                   </div>
                 </div>
 
                 <div className="text-right">
-                  <div className="font-semibold text-slate-100">
+                  <div className="font-semibold text-zinc-100">
                     {item.actualPct.toFixed(1)}%{" "}
-                    <span className="text-[11px] font-normal text-slate-400">
+                    <span className="text-[11px] font-normal text-zinc-400">
                       (ціль {item.targetPct}%)
                     </span>
                   </div>
@@ -299,7 +299,7 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
               <span className="font-semibold text-amber-300">
                 Куди інвестувати наступні кошти?
               </span>
-              <p className="mt-0.5 text-slate-300">
+              <p className="mt-0.5 text-zinc-300">
                 Клас{" "}
                 <strong className="text-white">{rebalancingTip.name}</strong>{" "}
                 відстає від цільової стратегії на{" "}
@@ -325,8 +325,8 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
 
         {/* Валютна диверсифікація */}
         {totalCapitalUah > 0 && (
-          <div className="mt-4 border-t border-slate-800/60 pt-3">
-            <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
+          <div className="mt-4 border-t border-zinc-800/60 pt-3">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-400">
               <span>Валютна диверсифікація:</span>
               <div className="flex gap-2">
                 {Object.entries(currencyTotals)
@@ -334,7 +334,7 @@ export const AssetAllocationCard = memo(function AssetAllocationCard({
                   .map(([cur, amt]) => {
                     const pct = ((amt / totalCapitalUah) * 100).toFixed(0);
                     return (
-                      <span key={cur} className="font-medium text-slate-300">
+                      <span key={cur} className="font-medium text-zinc-300">
                         {cur}: {pct}%
                       </span>
                     );

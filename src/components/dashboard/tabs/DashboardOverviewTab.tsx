@@ -5,6 +5,11 @@ import { CategoryBreakdown } from "@/components/dashboard/category-breakdown";
 import { SubscriptionRadar } from "@/components/dashboard/SubscriptionRadar";
 import { AICard } from "@/components/dashboard/AICard";
 import { Transaction, BudgetCycle, RecurringItem } from "@/types/finance";
+import {
+  DailyStatItem,
+  CategoryStatItem,
+  BudgetMetricsResult,
+} from "@/hooks/useBudgetMetrics";
 import { AIAnalysisResponse, SupportedGeminiModel } from "@/types/ai";
 import {
   DetectedSubscription,
@@ -44,9 +49,9 @@ const MoMComparison = dynamic(
 );
 
 export interface DashboardOverviewTabProps {
-  dailyStats: any[];
+  dailyStats: DailyStatItem[];
   onSelectDay?: (dateKey: string) => void;
-  categoryStats: any[];
+  categoryStats: CategoryStatItem[];
   categoryBudgets: Record<string, number>;
   onSelectCategory: (category: string) => void;
   onSaveCategoryBudget: (categoryName: string, limit: number) => Promise<void>;
@@ -75,13 +80,14 @@ export interface DashboardOverviewTabProps {
   cyclePreviousLabel: string;
   aiAnalysis: AIAnalysisResponse | null;
   isAiLoading: boolean;
-  budgetMetrics: any;
+  budgetMetrics: BudgetMetricsResult;
   selectedAiModel: SupportedGeminiModel;
   onModelChange: (model: SupportedGeminiModel) => void;
   onRunAiAnalysis: (
     model?: SupportedGeminiModel,
     initialPrompt?: string
   ) => void;
+  isDemoMode?: boolean;
 }
 
 export function DashboardOverviewTab({
@@ -116,6 +122,7 @@ export function DashboardOverviewTab({
   selectedAiModel,
   onModelChange,
   onRunAiAnalysis,
+  isDemoMode = false,
 }: DashboardOverviewTabProps) {
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
@@ -173,6 +180,7 @@ export function DashboardOverviewTab({
               ? "Порівняння з минулим циклом"
               : "Порівняння з минулим місяцем"
           }
+          isDemoMode={isDemoMode}
         />
 
         <AICard

@@ -5,11 +5,11 @@ export interface TransactionAmortizationMetadata {
 }
 
 export interface TransactionMetadata {
-  comment?: string;
-  note?: string;
+  comment?: string | null;
+  note?: string | null;
   is_emergency?: boolean;
-  amortization?: TransactionAmortizationMetadata;
-  receipt?: TransactionReceiptMetadata;
+  amortization?: TransactionAmortizationMetadata | null;
+  receipt?: TransactionReceiptMetadata | null;
   recurring_id?: number;
   [key: string]: unknown;
 }

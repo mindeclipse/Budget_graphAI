@@ -1,3 +1,5 @@
+import { TransactionMetadata } from "@/types/finance";
+
 export interface QueuedTransactionPayload {
   amount: number;
   currency?: "UAH" | "USD" | "EUR" | "PLN";
@@ -9,11 +11,18 @@ export interface QueuedTransactionPayload {
     | "recurring"
     | "csv"
     | "inzhur_statement"
-    | "bank_receipt_pdf";
-  type?: "expense" | "income" | "investment";
+    | "bank_receipt_pdf"
+    | "privatbank_statement"
+    | "apple_pay";
+  type?: "expense" | "income" | "investment" | "transfer";
   created_at?: string;
+  parent_transaction_id?: number | null;
+  original_amount?: number | null;
+  original_currency?: string | null;
   exclude_from_budget?: boolean;
-  metadata?: Record<string, any> | null;
+  external_id?: string;
+  tags?: string[];
+  metadata?: TransactionMetadata | null;
 }
 
 export interface QueuedTransaction {
@@ -23,14 +32,34 @@ export interface QueuedTransaction {
   retryCount: number;
 }
 
+export const MAX_OFFLINE_RETRY_COUNT = 10;
 const STORAGE_KEY = "budget_offline_transaction_queue";
+const SYNC_LOCK_NAME = "budget_offline_queue_sync";
+
+function dispatchQueueChanged(count: number): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("offline_queue_changed", {
+      detail: { count },
+    })
+  );
+}
+
+function buildOfflineExternalId(tempId: number): string {
+  const randomSuffix =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `offline_${Math.abs(tempId)}_${randomSuffix}`;
+}
 
 export function getOfflineQueue(): QueuedTransaction[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -40,14 +69,30 @@ export function saveOfflineQueue(queue: QueuedTransaction[]): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
-    window.dispatchEvent(
-      new CustomEvent("offline_queue_changed", {
-        detail: { count: queue.length },
-      })
-    );
+    dispatchQueueChanged(queue.length);
   } catch (err) {
     console.error("[OfflineQueue] Failed to save queue to localStorage:", err);
   }
+}
+
+/**
+ * Атомарно оновлює або видаляє окремий елемент черги поверх найсвіжішого стану localStorage,
+ * щоб не затерти транзакції, додані паралельно під час мережевого запиту.
+ */
+function updateQueueItemInStorage(
+  tempId: number,
+  action: { type: "remove" } | { type: "retry"; nextRetryCount: number }
+): void {
+  const latestQueue = getOfflineQueue();
+  const nextQueue =
+    action.type === "remove"
+      ? latestQueue.filter((item) => item.tempId !== tempId)
+      : latestQueue.map((item) =>
+          item.tempId === tempId
+            ? { ...item, retryCount: action.nextRetryCount }
+            : item
+        );
+  saveOfflineQueue(nextQueue);
 }
 
 let queueCounter = 0;
@@ -58,9 +103,13 @@ export function enqueueTransaction(
 ): QueuedTransaction {
   const queue = getOfflineQueue();
   const id = tempId || -(Date.now() * 1000 + (++queueCounter % 1000));
+  const payloadWithIdempotency: QueuedTransactionPayload = {
+    ...payload,
+    external_id: payload.external_id || buildOfflineExternalId(id),
+  };
   const item: QueuedTransaction = {
     tempId: id,
-    payload,
+    payload: payloadWithIdempotency,
     timestamp: Date.now(),
     retryCount: 0,
   };
@@ -77,85 +126,157 @@ export function removeQueuedTransaction(tempId: number): void {
 export function clearOfflineQueue(): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem(STORAGE_KEY);
-  window.dispatchEvent(
-    new CustomEvent("offline_queue_changed", { detail: { count: 0 } })
-  );
+  dispatchQueueChanged(0);
 }
 
 let isSyncInProgress = false;
 
+async function withSyncLock<T>(
+  work: () => Promise<T>,
+  onBusy: () => T
+): Promise<T> {
+  if (isSyncInProgress) {
+    return onBusy();
+  }
+
+  const runGuarded = async () => {
+    if (isSyncInProgress) return onBusy();
+    isSyncInProgress = true;
+    try {
+      return await work();
+    } finally {
+      isSyncInProgress = false;
+    }
+  };
+
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.locks &&
+    typeof navigator.locks.request === "function"
+  ) {
+    return navigator.locks.request(
+      SYNC_LOCK_NAME,
+      { ifAvailable: true },
+      async (lock) => {
+        if (!lock) return onBusy();
+        return runGuarded();
+      }
+    );
+  }
+
+  return runGuarded();
+}
+
+function isRetryableStatus(status: number): boolean {
+  return (
+    status === 401 ||
+    status === 403 ||
+    status === 408 ||
+    status === 429 ||
+    status >= 500
+  );
+}
+
 /**
  * Синхронізація накопичених офлайн-транзакцій із сервером.
- * Захищена mutex-блокуванням від дублюючих паралельних запусків
- * та НЕ видаляє транзакції при тимчасових/auth статусах (401, 403, 408, 429).
+ * Захищена Web Locks API + in-memory mutex від паралельних запусків,
+ * оновлює елементи поштучно (без затирання нових записів) та обмежує retryCount.
  */
 export async function syncOfflineQueue(): Promise<{
   synced: number;
   failed: number;
   remaining: number;
 }> {
-  if (isSyncInProgress) {
-    return { synced: 0, failed: 0, remaining: getOfflineQueue().length };
-  }
-
-  const queue = getOfflineQueue();
-  if (queue.length === 0) {
+  const initialQueue = getOfflineQueue();
+  if (initialQueue.length === 0) {
     return { synced: 0, failed: 0, remaining: 0 };
   }
 
-  isSyncInProgress = true;
-  let syncedCount = 0;
-  let failedCount = 0;
-  const remainingQueue: QueuedTransaction[] = [];
+  return withSyncLock(
+    async () => {
+      const queueSnapshot = getOfflineQueue();
+      if (queueSnapshot.length === 0) {
+        return { synced: 0, failed: 0, remaining: 0 };
+      }
 
-  try {
-    for (const item of queue) {
-      try {
-        const res = await fetch("/api/transactions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(item.payload),
-        });
+      let syncedCount = 0;
+      let failedCount = 0;
 
-        if (res.ok) {
-          syncedCount++;
-        } else if (
-          res.status === 401 ||
-          res.status === 403 ||
-          res.status === 408 ||
-          res.status === 429
-        ) {
-          // Сесія протухла / rate limit / timeout — зберігаємо транзакцію без втрати даних!
+      for (const item of queueSnapshot) {
+        if (item.retryCount >= MAX_OFFLINE_RETRY_COUNT) {
           console.warn(
-            `[OfflineQueue] Preserving transaction ${item.tempId} after retryable status ${res.status}`
+            `[OfflineQueue] Dropping transaction ${item.tempId} after reaching max retries (${MAX_OFFLINE_RETRY_COUNT})`
           );
-          remainingQueue.push({ ...item, retryCount: item.retryCount + 1 });
+          updateQueueItemInStorage(item.tempId, { type: "remove" });
           failedCount++;
-        } else if (res.status >= 400 && res.status < 500) {
-          // Постійна помилка валідації (400/422) — запис невалідний, прибираємо з черги
-          console.warn(
-            `[OfflineQueue] Transaction ${item.tempId} rejected by server with status ${res.status}`
-          );
-          failedCount++;
-        } else {
-          // Серверна помилка (5xx) чи збій — залишаємо на наступну спробу
-          remainingQueue.push({ ...item, retryCount: item.retryCount + 1 });
+          continue;
+        }
+
+        const payloadToSend: QueuedTransactionPayload = {
+          ...item.payload,
+          external_id:
+            item.payload.external_id || buildOfflineExternalId(item.tempId),
+        };
+
+        try {
+          const res = await fetch("/api/transactions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payloadToSend),
+          });
+
+          if (res.ok) {
+            updateQueueItemInStorage(item.tempId, { type: "remove" });
+            syncedCount++;
+          } else if (isRetryableStatus(res.status)) {
+            const nextRetryCount = item.retryCount + 1;
+            if (nextRetryCount >= MAX_OFFLINE_RETRY_COUNT) {
+              console.warn(
+                `[OfflineQueue] Dropping transaction ${item.tempId} after ${nextRetryCount} failed retries (status ${res.status})`
+              );
+              updateQueueItemInStorage(item.tempId, { type: "remove" });
+            } else {
+              console.warn(
+                `[OfflineQueue] Preserving transaction ${item.tempId} after retryable status ${res.status}`
+              );
+              updateQueueItemInStorage(item.tempId, {
+                type: "retry",
+                nextRetryCount,
+              });
+            }
+            failedCount++;
+          } else {
+            // Постійна помилка валідації (400/422) — запис невалідний, прибираємо з черги
+            console.warn(
+              `[OfflineQueue] Transaction ${item.tempId} rejected by server with status ${res.status}`
+            );
+            updateQueueItemInStorage(item.tempId, { type: "remove" });
+            failedCount++;
+          }
+        } catch {
+          // Мережа все ще недоступна
+          const nextRetryCount = item.retryCount + 1;
+          if (nextRetryCount >= MAX_OFFLINE_RETRY_COUNT) {
+            console.warn(
+              `[OfflineQueue] Dropping transaction ${item.tempId} after ${nextRetryCount} network failures`
+            );
+            updateQueueItemInStorage(item.tempId, { type: "remove" });
+          } else {
+            updateQueueItemInStorage(item.tempId, {
+              type: "retry",
+              nextRetryCount,
+            });
+          }
           failedCount++;
         }
-      } catch {
-        // Мережа все ще недоступна
-        remainingQueue.push({ ...item, retryCount: item.retryCount + 1 });
-        failedCount++;
       }
-    }
 
-    saveOfflineQueue(remainingQueue);
-    return {
-      synced: syncedCount,
-      failed: failedCount,
-      remaining: remainingQueue.length,
-    };
-  } finally {
-    isSyncInProgress = false;
-  }
+      return {
+        synced: syncedCount,
+        failed: failedCount,
+        remaining: getOfflineQueue().length,
+      };
+    },
+    () => ({ synced: 0, failed: 0, remaining: getOfflineQueue().length })
+  );
 }
