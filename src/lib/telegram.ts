@@ -28,6 +28,10 @@ function getTelegramCredentials(): { token: string; chatId: string } | null {
   return { token, chatId };
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function telegramApiRequest(
   method: string,
   body: Record<string, unknown> | FormData,
@@ -36,26 +40,56 @@ async function telegramApiRequest(
     token?: string;
     logLabel?: string;
     silent?: boolean;
+    retries?: number;
   }
 ): Promise<{ ok: boolean; errorText?: string }> {
   const token = options?.token ?? process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return { ok: false };
 
   const isFormData = body instanceof FormData;
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: "POST",
-      ...(isFormData
-        ? { body }
-        : {
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }),
-      signal: AbortSignal.timeout(options?.timeoutMs ?? 5000),
-    });
+  const maxRetries = options?.retries ?? 2;
 
-    if (!res.ok) {
-      const errorText = await res.text();
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: "POST",
+        ...(isFormData
+          ? { body }
+          : {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+        signal: AbortSignal.timeout(options?.timeoutMs ?? 8000),
+      });
+
+      const rawText = typeof res.text === "function" ? await res.text() : "";
+      let parsedJson:
+        | { ok?: boolean; description?: string; parameters?: { retry_after?: number } }
+        | null = null;
+      if (rawText && rawText.trim().startsWith("{")) {
+        try {
+          parsedJson = JSON.parse(rawText);
+        } catch {
+          parsedJson = null;
+        }
+      }
+
+      if (res.ok && (!parsedJson || parsedJson.ok !== false)) {
+        return { ok: true };
+      }
+
+      const errorText = parsedJson?.description || rawText || `HTTP ${res.status}`;
+      const isRateLimited = res.status === 429;
+      const isRetryableStatus = isRateLimited || res.status >= 500;
+
+      if (isRetryableStatus && attempt < maxRetries) {
+        const retryAfterMs = isRateLimited && parsedJson?.parameters?.retry_after
+          ? Math.min(Number(parsedJson.parameters.retry_after) * 1000, 3000)
+          : (attempt === 0 ? 300 : 800) + Math.floor(Math.random() * 120);
+        await sleep(retryAfterMs);
+        continue;
+      }
+
       if (!options?.silent) {
         console.error(
           `Failed Telegram ${options?.logLabel ?? method}:`,
@@ -63,17 +97,23 @@ async function telegramApiRequest(
         );
       }
       return { ok: false, errorText };
+    } catch (error) {
+      if (attempt < maxRetries) {
+        const backoffMs = (attempt === 0 ? 300 : 800) + Math.floor(Math.random() * 120);
+        await sleep(backoffMs);
+        continue;
+      }
+      if (!options?.silent) {
+        console.error(
+          `Network error in Telegram ${options?.logLabel ?? method}:`,
+          error
+        );
+      }
+      return { ok: false };
     }
-    return { ok: true };
-  } catch (error) {
-    if (!options?.silent) {
-      console.error(
-        `Network error in Telegram ${options?.logLabel ?? method}:`,
-        error
-      );
-    }
-    return { ok: false };
   }
+
+  return { ok: false };
 }
 
 export function getPersistentReplyKeyboard(): TelegramReplyMarkup {
@@ -138,6 +178,7 @@ export async function sendTelegramMessage(
 
     const res = await telegramApiRequest("sendMessage", payload, {
       token: creds.token,
+      timeoutMs: 10000,
       logLabel: "sendMessage",
     });
 
@@ -150,7 +191,11 @@ export async function sendTelegramMessage(
           text: plainText,
           ...(isLast && replyMarkup ? { reply_markup: replyMarkup } : {}),
         },
-        { token: creds.token, logLabel: "sendMessage (plain fallback)" }
+        {
+          token: creds.token,
+          timeoutMs: 10000,
+          logLabel: "sendMessage (plain fallback)",
+        }
       );
       if (!fallback.ok) allOk = false;
     } else if (!res.ok) {
@@ -191,8 +236,26 @@ export async function editTelegramMessageText(
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   };
   const res = await telegramApiRequest("editMessageText", payload, {
+    timeoutMs: 8000,
     logLabel: "editMessageText",
   });
+  if (!res.ok && res.errorText?.includes("can't parse entities")) {
+    const plainText = text.replace(/<[^>]*>/g, "");
+    const fallback = await telegramApiRequest(
+      "editMessageText",
+      {
+        chat_id: chatId,
+        message_id: messageId,
+        text: plainText,
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+      },
+      {
+        timeoutMs: 8000,
+        logLabel: "editMessageText (plain fallback)",
+      }
+    );
+    return fallback.ok;
+  }
   return res.ok;
 }
 
@@ -352,7 +415,7 @@ export async function sendTelegramChatAction(
   const res = await telegramApiRequest(
     "sendChatAction",
     { chat_id: creds.chatId, action },
-    { token: creds.token, timeoutMs: 3000, silent: true }
+    { token: creds.token, timeoutMs: 3000, silent: true, retries: 0 }
   );
   return res.ok;
 }

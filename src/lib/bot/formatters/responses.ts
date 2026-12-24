@@ -11,8 +11,9 @@ import {
   isWeekendOrLeisureDay,
 } from "@/lib/pacing";
 import { getKyivDayOfWeek } from "@/lib/behavioral-metrics";
+import { getKyivDateString } from "@/lib/date-kyiv";
 import { getCategoryEmoji } from "./emojis";
-import { formatKyivDateTime } from "./date";
+import { formatKyivDate, formatKyivDateTime } from "./date";
 
 /**
  * Форматує підтвердження створеної транзакції
@@ -95,18 +96,32 @@ export function formatTransactionConfirmation(params: {
       );
     }
 
+    const isTodayKyiv =
+      getKyivDateString(new Date(transaction.created_at)) ===
+      getKyivDateString(new Date());
+
     if (dailyBudget) {
-      if (dailyBudget.todayRemaining > 0) {
+      if (isTodayKyiv) {
+        if (dailyBudget.todayRemaining > 0) {
+          lines.push(
+            `🎯 На день залишилось: <b>${dailyBudget.todayRemaining.toLocaleString("uk-UA").replace(/\u00A0/g, " ")} ₴</b>`
+          );
+        } else if (dailyBudget.todayRemaining === 0) {
+          lines.push(`⚠️ <b>Денний бюджет на сьогодні вичерпано!</b>`);
+        } else {
+          const over = Math.abs(dailyBudget.todayRemaining)
+            .toLocaleString("uk-UA")
+            .replace(/\u00A0/g, " ");
+          lines.push(`⚠️ <b>Переліміт за сьогодні: -${over} ₴</b>`);
+        }
+      } else if (dailyBudget.todayRemaining > 0) {
         lines.push(
-          `🎯 На день залишилось: <b>${dailyBudget.todayRemaining.toLocaleString("uk-UA").replace(/\u00A0/g, " ")} ₴</b>`
+          `🎯 Залишок на сьогодні: <b>${dailyBudget.todayRemaining.toLocaleString("uk-UA").replace(/\u00A0/g, " ")} ₴</b>`
         );
-      } else if (dailyBudget.todayRemaining === 0) {
-        lines.push(`⚠️ <b>Денний бюджет на сьогодні вичерпано!</b>`);
       } else {
-        const over = Math.abs(dailyBudget.todayRemaining)
-          .toLocaleString("uk-UA")
-          .replace(/\u00A0/g, " ");
-        lines.push(`⚠️ <b>Переліміт за сьогодні: -${over} ₴</b>`);
+        lines.push(
+          `📌 Враховано в бюджеті за <b>${formatKyivDate(transaction.created_at)}</b>`
+        );
       }
     }
   }

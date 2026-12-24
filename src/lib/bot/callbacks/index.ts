@@ -8,9 +8,11 @@ import {
   handleSplitTransactionCallback,
 } from "./category";
 import { handleActionCallbacks } from "./actions";
+import { handlePendingActionCallback } from "./pending-actions";
 
 export * from "./category";
 export * from "./actions";
+export * from "./pending-actions";
 
 /**
  * Обробник callback_query від користувача в Telegram
@@ -81,6 +83,17 @@ export async function handleTelegramCallbackQuery(
     // 5. Розбиття чеку на позиції: tg_split:<txId>
     if (data.startsWith("tg_split:")) {
       return await handleSplitTransactionCallback(
+        queryId,
+        numericChatId,
+        messageId,
+        data,
+        client
+      );
+    }
+
+    // 5.5. Двофазні підтвердження: tg_pa:<actionId>:<choice>[:<arg>]
+    if (data.startsWith("tg_pa:")) {
+      return await handlePendingActionCallback(
         queryId,
         numericChatId,
         messageId,

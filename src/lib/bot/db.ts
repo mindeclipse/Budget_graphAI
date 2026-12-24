@@ -7,6 +7,7 @@ import {
 } from "@/lib/classify-formatter";
 import { processExpenseRoundup } from "@/lib/roundup-utils";
 import { checkDailyBudgetThreshold } from "@/lib/budget-alerts";
+import { getKyivDateString } from "@/lib/date-kyiv";
 
 /**
  * Записує транзакцію в Supabase та обробляє автоокруглення й сповіщення
@@ -29,6 +30,7 @@ export async function recordTelegramTransaction(
   transaction: Transaction;
   dailyBudget: DailyBudgetInfo | null;
   roundupResult: Awaited<ReturnType<typeof processExpenseRoundup>> | null;
+  isDuplicateRetry?: boolean;
 }> {
   const currency = params.currency || "UAH";
   const createdAt = params.date || new Date().toISOString();
@@ -70,6 +72,7 @@ export async function recordTelegramTransaction(
           transaction: existingTx as Transaction,
           dailyBudget: null,
           roundupResult: null,
+          isDuplicateRetry: true,
         };
       }
     }
@@ -100,8 +103,10 @@ export async function recordTelegramTransaction(
     console.error("[Telegram Bot] Safe daily budget error:", budgetErr);
   }
 
-  // 4. Перевірка перевищення денного ліміту (тільки якщо витрата враховується в бюджеті)
-  if (params.type === "expense" && !excludeFromBudget) {
+  // 4. Перевірка перевищення денного ліміту (лише для сьогоднішніх витрат із бюджету)
+  const isTodayKyiv =
+    getKyivDateString(new Date(createdAt)) === getKyivDateString(new Date());
+  if (params.type === "expense" && !excludeFromBudget && isTodayKyiv) {
     checkDailyBudgetThreshold(undefined, undefined, dailyBudget).catch(
       (err) => {
         console.error("[Telegram Bot] Daily budget threshold error:", err);

@@ -109,3 +109,28 @@ export async function downloadReceiptFromStorage(
     return null;
   }
 }
+
+/**
+ * Видаляє тимчасовий або скасований чек із приватного Supabase Storage bucket `receipts`.
+ */
+export async function deleteReceiptFromStorage(
+  supabase: Pick<SupabaseClient, "storage"> | SupabaseClient,
+  storagePath: string
+): Promise<boolean> {
+  if (
+    !supabase?.storage ||
+    typeof supabase.storage.from !== "function" ||
+    !isValidReceiptStoragePath(storagePath)
+  ) {
+    return false;
+  }
+
+  try {
+    const { error } = await supabase.storage
+      .from(RECEIPTS_BUCKET)
+      .remove([storagePath]);
+    return !error;
+  } catch {
+    return false;
+  }
+}
