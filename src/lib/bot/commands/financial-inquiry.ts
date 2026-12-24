@@ -18,5 +18,9 @@ export async function handleTelegramFinancialInquiry(
     supabaseAdmin as SupabaseClient,
     now
   );
-  return generateFinancialAssistantResponse(query, context);
+  return generateFinancialAssistantResponse(
+    query,
+    context,
+    supabaseAdmin as SupabaseClient
+  );
 }

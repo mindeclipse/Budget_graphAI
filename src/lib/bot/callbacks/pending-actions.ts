@@ -16,6 +16,20 @@ import {
 import { CategoryType } from "@/constants/categories";
 import { ParsedTelegramReceiptItem } from "@/lib/bot/types";
 import { TransactionReceiptMetadata } from "@/types/finance";
+import {
+  applyReimbursementOffset,
+  ReimbursementError,
+} from "@/lib/transactions/reimbursement";
+import {
+  updateTransactionRecord,
+  deleteTransactionRecord,
+  TransactionConflictError,
+} from "@/app/api/transactions/mutations";
+import {
+  AiDeletePendingPayload,
+  AiEditPendingPayload,
+  AiReimbursementPendingPayload,
+} from "@/lib/ai-tools/telegram-write-proposals";
 
 export interface AttachReceiptPendingPayload {
   receipt: TransactionReceiptMetadata;
@@ -212,6 +226,121 @@ export async function handlePendingActionCallback(
         confirmation.replyMarkup
       );
       await answerTelegramCallbackQuery(queryId, "Створено нову транзакцію");
+      return true;
+    }
+  }
+
+  if (choice === "confirm") {
+    if (consumed.action_type === "ai_reimbursement_offset") {
+      const payload =
+        consumed.payload as unknown as AiReimbursementPendingPayload;
+      try {
+        const result = await applyReimbursementOffset(supabaseAdmin, {
+          expenseTxId: payload.expenseTxId,
+          incomeTxId: payload.incomeTxId,
+          offsetAmount: payload.offsetAmount,
+        });
+
+        await editTelegramMessageText(
+          chatId,
+          messageId,
+          [
+            `✅ <b>Взаємозалік застосовано!</b>`,
+            ``,
+            `• <b>${escapeHtml(result.expense.merchant_raw)}</b>: ${payload.beforeSnapshot.expenseAmount.toFixed(2)} ₴ ➔ <b>${Number(result.expense.amount).toFixed(2)} ₴</b>`,
+            `• <b>${escapeHtml(result.income.merchant_raw)}</b> (+${payload.beforeSnapshot.incomeAmount.toFixed(2)} ₴): приховано з розрахунків бюджету`,
+          ].join("\n")
+        );
+        await answerTelegramCallbackQuery(queryId, "Взаємозалік застосовано");
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof ReimbursementError
+            ? err.message
+            : "Не вдалося застосувати взаємозалік";
+        await editTelegramMessageText(
+          chatId,
+          messageId,
+          `⚠️ <b>Помилка:</b> ${escapeHtml(msg)}`
+        );
+        await answerTelegramCallbackQuery(queryId, msg, true);
+        return false;
+      }
+    }
+
+    if (consumed.action_type === "ai_edit_transaction") {
+      const payload = consumed.payload as unknown as AiEditPendingPayload;
+      try {
+        const updated = await updateTransactionRecord(supabaseAdmin, {
+          id: payload.transactionId,
+          amount: payload.patch.amount,
+          category_name: payload.patch.category_name,
+          merchant_raw: payload.patch.merchant_raw,
+          exclude_from_budget: payload.patch.exclude_from_budget,
+          ...(payload.patch.note !== undefined
+            ? {
+                metadata: {
+                  comment: payload.patch.note,
+                  note: payload.patch.note,
+                  ai_edited_at: new Date().toISOString(),
+                },
+              }
+            : {
+                metadata: {
+                  ai_edited_at: new Date().toISOString(),
+                },
+              }),
+        });
+
+        await editTelegramMessageText(
+          chatId,
+          messageId,
+          [
+            `✅ <b>Транзакцію оновлено!</b>`,
+            ``,
+            `💳 <b>${escapeHtml(updated?.merchant_raw || payload.beforeSnapshot.merchant_raw)}</b>: <b>${Number(updated?.amount ?? payload.patch.amount ?? payload.beforeSnapshot.amount).toFixed(2)} ₴</b>`,
+            `🏷 Категорія: <b>${escapeHtml(updated?.category_name || payload.patch.category_name || payload.beforeSnapshot.category_name)}</b>`,
+          ].join("\n")
+        );
+        await answerTelegramCallbackQuery(queryId, "Зміни застосовано");
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof TransactionConflictError
+            ? err.message
+            : "Не вдалося оновити транзакцію";
+        await editTelegramMessageText(
+          chatId,
+          messageId,
+          `⚠️ <b>Помилка:</b> ${escapeHtml(msg)}`
+        );
+        await answerTelegramCallbackQuery(queryId, msg, true);
+        return false;
+      }
+    }
+
+    if (consumed.action_type === "ai_soft_delete_transaction") {
+      const payload = consumed.payload as unknown as AiDeletePendingPayload;
+      const res = await deleteTransactionRecord(supabaseAdmin, {
+        id: String(payload.transactionId),
+      });
+
+      if ("error" in res && res.status) {
+        await editTelegramMessageText(
+          chatId,
+          messageId,
+          `⚠️ <b>Помилка:</b> ${escapeHtml(res.error)}`
+        );
+        await answerTelegramCallbackQuery(queryId, res.error, true);
+        return false;
+      }
+
+      await editTelegramMessageText(
+        chatId,
+        messageId,
+        `🗑️ <b>Транзакцію переміщено до кошика:</b> ${escapeHtml(payload.beforeSnapshot.merchant_raw)} (${payload.beforeSnapshot.amount.toFixed(2)} ₴)`
+      );
+      await answerTelegramCallbackQuery(queryId, "Переміщено в кошик");
       return true;
     }
   }

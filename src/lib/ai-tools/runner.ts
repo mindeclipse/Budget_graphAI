@@ -1,4 +1,4 @@
-import { Content, GoogleGenAI } from "@google/genai";
+import { Content, FunctionDeclaration, GoogleGenAI } from "@google/genai";
 import { SupabaseClient } from "@supabase/supabase-js";
 import { SupportedGeminiModel } from "@/types/ai";
 import {
@@ -25,6 +25,16 @@ export interface RunGeminiToolLoopParams {
   maxToolRounds?: number;
   /** Чи дозволяти Function Calling (false у Demo Mode для повної ізоляції від БД). */
   enableTools?: boolean;
+  /** Опціональний набір декларацій інструментів (за замовчуванням 8 read-only інструментів). */
+  toolDeclarations?: FunctionDeclaration[];
+  /** Опціональний виконавець інструментів (за замовчуванням executeAiTool). */
+  executeTool?: (
+    name: string,
+    args: Record<string, unknown>,
+    supabase: Pick<SupabaseClient, "from">
+  ) => Promise<Record<string, unknown>>;
+  /** Опціональні назви інструментів для логів та UI. */
+  toolLabels?: Record<string, string>;
   /** Таймаут на один виклик generateContent (мс, за замовчуванням 12 000). */
   perCallTimeoutMs?: number;
   /** Загальний бюджет часу на весь запит із fallback (мс, за замовчуванням 30 000). */
@@ -78,6 +88,9 @@ export async function runGeminiToolLoop({
   maxOutputTokens = 2048,
   maxToolRounds = 2,
   enableTools = true,
+  toolDeclarations = AI_TOOL_DECLARATIONS,
+  executeTool = executeAiTool,
+  toolLabels = AI_TOOL_LABELS,
   perCallTimeoutMs = 20_000,
   totalDeadlineMs = 38_000,
   logPrefix = "[AI Tools]",
@@ -162,7 +175,7 @@ export async function runGeminiToolLoop({
             ...(abortSignal ? { abortSignal } : {}),
             httpOptions: { timeout: callTimeoutMs },
             ...(allowTools
-              ? { tools: [{ functionDeclarations: AI_TOOL_DECLARATIONS }] }
+              ? { tools: [{ functionDeclarations: toolDeclarations }] }
               : {}),
             ...(typeof getThinkingConfigForModel === "function"
               ? { thinkingConfig: getThinkingConfigForModel(model) }
@@ -187,19 +200,19 @@ export async function runGeminiToolLoop({
           const toolParts = await Promise.all(
             calls.map(async (fc, callIdx) => {
               const name = fc.name || "unknown";
-              const label = AI_TOOL_LABELS[name] || name;
-              if (AI_TOOL_LABELS[name])
-                usedToolLabels.add(AI_TOOL_LABELS[name]);
+              const label = toolLabels[name] || name;
+              if (toolLabels[name])
+                usedToolLabels.add(toolLabels[name]);
 
-              const result = await executeAiTool(
+              const result = await executeTool(
                 name,
                 (fc.args as Record<string, unknown>) || {},
                 supabase
               );
 
               if (!("error" in result)) {
-                if (AI_TOOL_LABELS[name]) {
-                  usedToolLabels.add(AI_TOOL_LABELS[name]);
+                if (toolLabels[name]) {
+                  usedToolLabels.add(toolLabels[name]);
                 }
                 const resultKey = `${name}:${JSON.stringify(fc.args || {})}#${callIdx}`;
                 collectedToolResultsMap.set(resultKey, { name, label, result });

@@ -53,11 +53,13 @@ async function execSearchTransactionsHistory(
   );
 
   const matched: Array<{
+    id?: number;
     amount: number;
     merchant_raw: string;
     category_name: string;
     type: string;
     created_at: string;
+    exclude_from_budget?: boolean;
   }> = [];
 
   const CHUNK = 1000;
@@ -66,7 +68,7 @@ async function execSearchTransactionsHistory(
     let q = supabase
       .from("transactions")
       ?.select(
-        "amount, merchant_raw, category_name, type, created_at, exclude_from_budget, tags, metadata"
+        "id, amount, merchant_raw, category_name, type, created_at, exclude_from_budget, tags, metadata"
       )
       ?.is("deleted_at", null)
       ?.gte("created_at", fromDate.toISOString());
@@ -90,11 +92,13 @@ async function execSearchTransactionsHistory(
     if (error || !data || data.length === 0) break;
 
     for (const row of data as Array<{
+      id?: number;
       amount: number;
       merchant_raw: string;
       category_name: string;
       type: string;
       created_at: string;
+      exclude_from_budget?: boolean;
       tags?: string[] | null;
       metadata?: TransactionMetadata | null;
     }>) {
@@ -123,11 +127,13 @@ async function execSearchTransactionsHistory(
       }
 
       matched.push({
+        id: row.id,
         amount: Number(row.amount) || 0,
         merchant_raw: sanitizePromptText(row.merchant_raw || "Невідомо", 60),
         category_name: sanitizePromptText(row.category_name || "Інше", 50),
         type: row.type || "expense",
         created_at: row.created_at,
+        exclude_from_budget: Boolean(row.exclude_from_budget),
       });
     }
 
@@ -178,6 +184,7 @@ async function execSearchTransactionsHistory(
     avgCheckUah,
     monthlyBreakdown,
     topMerchants,
+    recentMatches: matched.slice(0, 15),
   };
 }
 
