@@ -11,7 +11,7 @@
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_RLS_+_Storage-21262d?style=for-the-badge&logo=supabase&logoColor=3ecf8e&labelColor=161b22)](https://supabase.com/)
 [![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.6_%7C_4_Hydrogen_%7C_3.8_%7C_3.5_Lite-21262d?style=for-the-badge&logo=googlegemini&logoColor=a855f7&labelColor=161b22)](https://ai.google.dev/)
 [![WebAuthn](https://img.shields.io/badge/WebAuthn-FIDO2_%7C_Passkeys-21262d?style=for-the-badge&logo=fido&logoColor=60a5fa&labelColor=161b22)](https://fidoalliance.org/)
-[![Vitest](<https://img.shields.io/badge/Vitest-637_Passed_(67_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
+[![Vitest](<https://img.shields.io/badge/Vitest-657_Passed_(70_Suites)-21262d?style=for-the-badge&logo=vitest&logoColor=4ade80&labelColor=161b22>)](https://vitest.dev/)
 [![Playwright](<https://img.shields.io/badge/Playwright-42_E2E_Passed_(Desktop_+_Mobile)-21262d?style=for-the-badge&logo=playwright&logoColor=2ead33&labelColor=161b22>)](https://playwright.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Offline--First-21262d?style=for-the-badge&logo=pwa&logoColor=fbbf24&labelColor=161b22)](https://web.dev/progressive-web-apps/)
 
@@ -34,7 +34,7 @@
 [🧮 FinTech Engine](#-fintech-engine--algorithms) •
 [🤖 AI & Telegram](#-multimodal-ai--telegram-ecosystem) •
 [📁 Directory Structure](#-repository-structure) •
-[🧪 Testing (568 Unit + 42 E2E)](#-testing--quality-assurance) •
+[🧪 Testing (657 Unit + 42 E2E)](#-testing--quality-assurance) •
 [📡 API Reference](#-key-api-endpoints) •
 [🚀 Quick Start](#-quick-start)
 
@@ -151,7 +151,9 @@ Most personal finance trackers suffer from three fundamental structural flaws:
 
 ### 📲 4. Full-Duplex Telegram Bot & Mobile Integrations
 
-- **Interactive Telegram Webhook (`/api/webhooks/telegram`):** Inline keyboard actions, rapid expense input, and real-time category balance checks directly from messenger.
+- **Interactive Telegram Webhook (`/api/webhooks/telegram`):** Inline keyboard actions, rapid expense input, real-time category balance checks, and **Smart Receipt Attachment & Anti-Duplicate Matching** (attaches photo/PDF receipts to existing transactions by caption intent or ±48h duplicate detection via `telegram_pending_actions` + private `receipts` Storage bucket).
+- **Two-Phase AI Write Proposals (`propose_transaction_edit`, `propose_reimbursement_offset`, `propose_transaction_delete`):** Telegram AI safely proposes edits, soft-deletes, and shared-bill reimbursement offsets with mandatory inline button confirmation (`consume_telegram_pending_action` RPC), while Web AI (`/api/ai/chat`) remains strictly read-only.
+- **Transaction Amount Editing & Reimbursement Offsets (`/api/transactions/reimbursement`):** Edit transaction amounts in PWA & Telegram with split-transaction conflict guards (`409`), automatic amortization recalculation, roundup synchronization, and reversible shared-bill offsets (`metadata.reimbursement` / `reimbursement_for`).
 - **Natural Language & Voice Parser:** Transcribes voice notes and parses free-form text (e.g., _"Coffee 85 snacks"_) via heuristics and Gemini models.
 - **"What-If" Simulations, `/forecast` & Runway Queries:** Simulates discretionary purchases, runs instant 12-month 3-scenario capital projections & 6-month cushion stress-tests (`/forecast`), and answers natural-language portfolio questions via Gemini Function Calling.
 - **Dynamic Image Generator (`src/lib/dashboard-image/generator.tsx`):** Renders crisp serverless visual financial dashboard cards (SVG/Canvas) dispatched directly in Telegram digests.
@@ -318,7 +320,7 @@ flowchart LR
 | **Server State**            | **TanStack React Query**       | `v5.102`        | Optimistic UI updates, `networkMode: "always"` offline mutations, smart cache invalidation.                 |
 | **Data Visualization**      | **Recharts**                   | `v3.10`         | Declarative financial charts with smooth animations and responsive interactive tooltips.                    |
 | **Spreadsheet Parsing**     | **SheetJS (`xlsx`)**           | `v0.20.3`       | High-speed client/server parsing of complex banking statements and broker spreadsheets.                     |
-| **Unit & Integration**      | **Vitest**                     | `v5.1.2`        | Ultra-fast ESM test runner with native TypeScript support. **637 tests (67 suites) pass in ~12s**.          |
+| **Unit & Integration**      | **Vitest**                     | `v5.1.2`        | Ultra-fast ESM test runner with native TypeScript support. **657 tests (70 suites) pass in ~8s**.           |
 | **Browser E2E Testing**     | **Playwright**                 | `v1.66`         | Real Chromium verification on Desktop (`1440×900`) & Mobile PWA (`390×844` touch). **42 tests in ~12s**.    |
 | **Code Formatting**         | **Prettier + Tailwind Plugin** | `v3.9`          | Automated code alignment and utility class sorting enforced via GitHub Actions CI (`npm run format:check`). |
 
@@ -346,24 +348,27 @@ budget-pwa/
 │   ├── sw.js                     # 3-tier Native Service Worker with offline caching
 │   └── manifest.json             # Web App Manifest
 ├── src/
-│   ├── __tests__/                # 61 test suites (568 unit and integration tests)
+│   ├── __tests__/                # 70 test suites (657 unit and integration tests)
 │   │   ├── ai-chat.test.ts
 │   │   ├── bank-statement-parser.test.ts
 │   │   ├── behavioral-finance.test.ts
 │   │   ├── burn-rate-cycle.test.ts
 │   │   ├── offline-pin-security.test.ts
 │   │   ├── personal-cpi.test.ts
+│   │   ├── reimbursement-and-amount-edit.test.ts
+│   │   ├── telegram-ai-write-proposals.test.ts
+│   │   ├── telegram-receipt-matching.test.ts
 │   │   ├── telegram-webhook.test.ts
 │   │   ├── wishlist-price-tracking.test.ts
 │   │   └── weighted-pacing.test.ts
 │   ├── app/                      # Next.js 16 App Router
-│   │   ├── api/                  # 37 modular REST & Webhook endpoints
+│   │   ├── api/                  # 38 modular REST & Webhook endpoints
 │   │   │   ├── ai/               # /analyze, /chat (Function Calling), /memories (CRUD)
 │   │   │   ├── analytics/        # /personal-cpi
 │   │   │   ├── auth/             # /auth, /webauthn/login, /webauthn/register
 │   │   │   ├── backup/           # /backup, /backup/telegram (Automated JSON exports)
 │   │   │   ├── cron/             # /recurring, /digest, /pacing-alerts, /calendar-alerts
-│   │   │   ├── transactions/     # /transactions, /split, /restore, /import-csv, /import-inzhur
+│   │   │   ├── transactions/     # /transactions, /split, /reimbursement, /restore, /import-csv, /import-inzhur
 │   │   │   ├── webhooks/         # /monobank, /telegram
 │   │   │   ├── wishlist/         # /wishlist (Impulse defense & manual price history)
 │   │   │   └── widget/           # /widget/summary (Native iOS Scriptable widget)
@@ -399,24 +404,27 @@ budget-pwa/
 │   │   ├── ai-memory.ts          # Persistent AI user memory & digest feedback loop service
 │   │   ├── wealth-snapshot.ts    # Net Worth snapshot & historical delta service
 │   │   ├── bank-statement/       # Bank statement tokenizers, cleaners, and parsers
-│   │   ├── bot/                  # Telegram bot commands, callbacks, and formatters
+│   │   ├── bot/                  # Telegram bot commands, callbacks, receipt-matcher & pending-actions
 │   │   ├── dashboard-image/      # Serverless infographic card generator (SVG/Canvas)
 │   │   ├── financial-ai-assistant/# Gemini prompt definitions and report generators
 │   │   ├── inzhur/               # Inzhur REIT statement parser and reconciliation
 │   │   ├── pacing/               # Weighted pacing calculations and simulators
+│   │   ├── transactions/         # Reversible reimbursement offsets & shared-bill logic
 │   │   ├── date-kyiv.ts          # Timezone-independent Europe/Kyiv date & month range helpers
 │   │   ├── demo-data.ts          # Realistic mock dataset for interactive demo mode
 │   │   ├── offline-pin.ts        # PBKDF2 (600k) cryptographic offline access engine
 │   │   ├── offline-queue.ts      # Offline localStorage synchronization queue with mutex
 │   │   ├── personal-cpi.ts       # Laspeyres basket inflation index algorithm
 │   │   ├── rate-limiter.ts       # In-memory sliding window rate limiter
+│   │   ├── receipt-storage.ts    # Private Supabase Storage receipts bucket & base64 stripping
+│   │   ├── receipt-validation.ts # Magic-bytes verification (PDF/PNG/JPEG/WEBP) & XSS shield
 │   │   ├── roundup-utils.ts      # Spare change coin round-up calculations
 │   │   ├── session.ts            # Web Crypto HMAC cryptographic session tokens
 │   │   └── validations.ts        # Zod validation schemas across all entities
 │   ├── proxy.ts                  # Reverse-proxy boundary and security headers
 │   └── types/                    # Domain TypeScript types (Finance, AI, DB, Auth)
 └── supabase/
-    └── migrations/               # 18 production SQL migrations (RLS, indexes, soft-delete, revoked_sessions, net_worth_snapshots, ai_memories, ai_digest_history, atomic RPC)
+    └── migrations/               # 19 production SQL migrations (RLS, indexes, soft-delete, revoked_sessions, net_worth_snapshots, ai_memories, ai_digest_history, telegram_pending_actions, atomic RPC)
 ```
 
 ---
@@ -441,10 +449,10 @@ budget-pwa/
 
 ## 🧪 Testing & Quality Assurance
 
-BudgetGraph OS enforces a **two-layer automated testing pyramid** combining fast server/math unit & integration tests (**637 Vitest tests across 67 suites**) with full-browser end-to-end verification (**42 Playwright E2E tests across Desktop Chromium & Mobile PWA**):
+BudgetGraph OS enforces a **two-layer automated testing pyramid** combining fast server/math unit & integration tests (**657 Vitest tests across 70 suites**) with full-browser end-to-end verification (**42 Playwright E2E tests across Desktop Chromium & Mobile PWA**):
 
 ```bash
-# Run unit & integration test suite (637 tests / 67 suites)
+# Run unit & integration test suite (657 tests / 70 suites)
 npm test
 
 # Run full browser E2E suite (42 tests: Desktop 1440×900 + Mobile PWA 390×844)
@@ -464,7 +472,7 @@ npm run format:check
 npm run build
 ```
 
-### 1. Unit & Integration Test Suites (Vitest — 67 Suites / 637 Tests)
+### 1. Unit & Integration Test Suites (Vitest — 70 Suites / 657 Tests)
 
 - **Cryptography & Security:** Validates PBKDF2 offline PIN hashing, brute-force lockout thresholds, WebAuthn assertion verification, HMAC session security, and persistent session revocation (`offline-pin-security.test.ts`, `webauthn-speed-security.test.ts`).
 - **Financial Calculus:** Weighted Burn Rate modeling, Personal CPI inflation indexing, dynamic cycle end-date calculations, penny-accurate transaction splits, and round-up savings rules (`burn-rate-cycle.test.ts`, `weighted-pacing.test.ts`, `personal-cpi.test.ts`, `cycle-utils.test.ts`, `split-cascade-rollback.test.ts`).
@@ -507,7 +515,7 @@ Every E2E spec executes in real Chromium against a production Next.js build (`ne
 GitHub Actions runs four gated stages on every push and pull request to `main`:
 
 1. **`code-quality`** — `npm audit --audit-level=high`, Prettier format check, ESLint (`--max-warnings=0`, React Compiler rules), TypeScript `tsc --noEmit`.
-2. **`test`** — Full Vitest unit & integration suite (637 tests across 67 suites).
+2. **`test`** — Full Vitest unit & integration suite (657 tests across 70 suites).
 3. **`build`** — Production Next.js Turbopack build verification.
 4. **`e2e`** — Installs Playwright Chromium, builds with `E2E_TEST_ENV`, and executes all 42 Desktop + Mobile E2E tests (uploading HTML report artifacts on failure).
 
@@ -524,7 +532,8 @@ GitHub Actions runs four gated stages on every push and pull request to `main`:
 | `/api/ai/analyze`                 |               `POST`                | Comprehensive cycle & wealth financial audit     | Session token, Unified Context, Cooldown cascade    |
 | `/api/ai/chat`                    |               `POST`                | Conversational financial copilot session         | Session token, Unified Brain + 8 Function Tools     |
 | `/api/ai/memories`                | `GET` / `POST` / `PATCH` / `DELETE` | Persistent AI memory & personal financial rules  | Session required, Zod validation, `no-store`, RLS   |
-| `/api/transactions`               |           `GET` / `POST`            | Ingest and retrieve financial records            | Zod validation, Optimistic cache sync               |
+| `/api/transactions`               | `GET` / `POST` / `PATCH` / `DELETE` | Ingest, edit amount/metadata, and manage records | Zod validation, Split guard, Optimistic cache sync  |
+| `/api/transactions/reimbursement` |               `POST`                | Apply or revert shared-bill reimbursement offset | Session required, Audit trail, Reversible           |
 | `/api/transactions/split`         |               `POST`                | Split a transaction across multiple categories   | Penny balance exact match verification (0.01 ₴)     |
 | `/api/transactions/restore`       |               `POST`                | Restore a transaction from the soft-delete trash | 10-day safety retention window                      |
 | `/api/transactions/import-csv`    |               `POST`                | Ingest and parse bank statements                 | Memory stream, CSV injection sanitizer              |
@@ -620,7 +629,7 @@ CRON_SECRET=your-cron-secret-key
 
 #### 2. Database Setup
 
-Apply the 18 SQL migration scripts located in `supabase/migrations/` in chronological order (`YYYYMMDDHHMMSS_*.sql`) using the Supabase SQL Editor or Supabase CLI to set up schemas, RLS policies, `revoked_sessions`, `webauthn_challenges`, `net_worth_snapshots`, `ai_memories`, `ai_digest_history`, atomic balance RPCs, and performance indexes.
+Apply the 19 SQL migration scripts located in `supabase/migrations/` in chronological order (`YYYYMMDDHHMMSS_*.sql`) using the Supabase SQL Editor or Supabase CLI to set up schemas, RLS policies, `revoked_sessions`, `webauthn_challenges`, `net_worth_snapshots`, `ai_memories`, `ai_digest_history`, `telegram_pending_actions`, atomic balance RPCs, and performance indexes.
 
 #### 3. Launch Development Server
 
