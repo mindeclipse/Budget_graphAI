@@ -259,7 +259,7 @@ export async function updateTransactionRecord(
       : Boolean(currentTxSnapshot?.exclude_from_budget);
   const hasReimbursement = Boolean(
     (updateData.metadata as TransactionMetadata | undefined)?.reimbursement ??
-      currentTxSnapshot?.metadata?.reimbursement
+    currentTxSnapshot?.metadata?.reimbursement
   );
 
   if (

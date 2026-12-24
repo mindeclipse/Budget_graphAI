@@ -336,9 +336,10 @@ export async function syncRoundupOnAmountChange(
     if (roundupChildren.length === 0) return 0;
 
     const primaryChild = roundupChildren[0];
-    const oldRoundup = Math.round(
-      roundupChildren.reduce((s, tx) => s + Number(tx.amount || 0), 0) * 100
-    ) / 100;
+    const oldRoundup =
+      Math.round(
+        roundupChildren.reduce((s, tx) => s + Number(tx.amount || 0), 0) * 100
+      ) / 100;
     const newRoundup = calculateExpenseRoundup(newAmount);
     const delta = Math.round((newRoundup - oldRoundup) * 100) / 100;
 

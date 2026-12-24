@@ -102,12 +102,7 @@ export const transactionReimbursementSchema = z.discriminatedUnion("action", [
     action: z.literal("apply"),
     expenseTxId: z.coerce.number().int().positive(),
     incomeTxId: z.coerce.number().int().positive(),
-    offsetAmount: z
-      .number()
-      .finite()
-      .positive()
-      .max(10_000_000)
-      .optional(),
+    offsetAmount: z.number().finite().positive().max(10_000_000).optional(),
   }),
   z.object({
     action: z.literal("revert"),

@@ -33,12 +33,8 @@ describe("Phase 3: Telegram AI Two-Phase Write Proposals", () => {
           "я сьогодні витратив 700 в Red Monkey, справжня витрата 350, подруга повернула половину. Відредагуй суму"
         )
       ).toBe(true);
-      expect(
-        isFinancialInquiry("виправ суму Red Monkey на 350")
-      ).toBe(true);
-      expect(
-        isFinancialInquiry("видали транзакцію Сільпо 500")
-      ).toBe(true);
+      expect(isFinancialInquiry("виправ суму Red Monkey на 350")).toBe(true);
+      expect(isFinancialInquiry("видали транзакцію Сільпо 500")).toBe(true);
     });
   });
 

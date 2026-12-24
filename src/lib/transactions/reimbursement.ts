@@ -16,7 +16,9 @@ export class ReimbursementError extends Error {
 
 type DbClient = Pick<SupabaseClient, "from"> | SupabaseClient;
 
-function isSplitTx(tx: Pick<Transaction, "tags" | "parent_transaction_id">): boolean {
+function isSplitTx(
+  tx: Pick<Transaction, "tags" | "parent_transaction_id">
+): boolean {
   const tags = Array.isArray(tx.tags) ? tx.tags : [];
   return (
     tags.includes("розділена") ||
@@ -37,7 +39,11 @@ export async function applyReimbursementOffset(
     incomeTxId: number;
     offsetAmount?: number;
   }
-): Promise<{ expense: Transaction; income: Transaction; offsetAmount: number }> {
+): Promise<{
+  expense: Transaction;
+  income: Transaction;
+  offsetAmount: number;
+}> {
   const { expenseTxId, incomeTxId } = params;
 
   if (expenseTxId === incomeTxId) {
@@ -182,7 +188,9 @@ export async function applyReimbursementOffset(
     offset_amount: effectiveOffset,
     applied_at: appliedAt,
   };
-  const incTags = Array.from(new Set([...(incomeTx.tags || []), "компенсація"]));
+  const incTags = Array.from(
+    new Set([...(incomeTx.tags || []), "компенсація"])
+  );
 
   const { data: updatedIncome, error: incUpdateErr } = await supabase
     .from("transactions")
@@ -249,10 +257,7 @@ export async function revertReimbursementOffset(
   const restoredAmount = Number(reimb.original_amount);
   const nextExpMeta: TransactionMetadata = { ...(expenseTx.metadata || {}) };
   delete nextExpMeta.reimbursement;
-  if (
-    nextExpMeta.amortization &&
-    Number(nextExpMeta.amortization.months) > 1
-  ) {
+  if (nextExpMeta.amortization && Number(nextExpMeta.amortization.months) > 1) {
     nextExpMeta.amortization = {
       ...nextExpMeta.amortization,
       monthly_amount: Math.round(

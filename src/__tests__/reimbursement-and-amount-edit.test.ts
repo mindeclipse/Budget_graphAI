@@ -17,12 +17,12 @@ describe("Phase 2: Amount Editing Invariants & Reimbursement Offset", () => {
 
   describe("transactionUpdateSchema", () => {
     it("дозволяє валідне додатне amount і відхиляє <= 0 або > 10_000_000", () => {
-      expect(transactionUpdateSchema.safeParse({ id: 1, amount: 350 }).success).toBe(
-        true
-      );
-      expect(transactionUpdateSchema.safeParse({ id: 1, amount: 0 }).success).toBe(
-        false
-      );
+      expect(
+        transactionUpdateSchema.safeParse({ id: 1, amount: 350 }).success
+      ).toBe(true);
+      expect(
+        transactionUpdateSchema.safeParse({ id: 1, amount: 0 }).success
+      ).toBe(false);
       expect(
         transactionUpdateSchema.safeParse({ id: 1, amount: -50 }).success
       ).toBe(false);
@@ -55,7 +55,9 @@ describe("Phase 2: Amount Editing Invariants & Reimbursement Offset", () => {
 
       await expect(
         updateTransactionRecord(
-          mockSupabase as unknown as Parameters<typeof updateTransactionRecord>[0],
+          mockSupabase as unknown as Parameters<
+            typeof updateTransactionRecord
+          >[0],
           { id: 100, amount: 800 }
         )
       ).rejects.toBeInstanceOf(TransactionConflictError);
@@ -113,7 +115,9 @@ describe("Phase 2: Amount Editing Invariants & Reimbursement Offset", () => {
       };
 
       await updateTransactionRecord(
-        mockSupabase as unknown as Parameters<typeof updateTransactionRecord>[0],
+        mockSupabase as unknown as Parameters<
+          typeof updateTransactionRecord
+        >[0],
         { id: 200, amount: 3000 }
       );
 
@@ -170,18 +174,20 @@ describe("Phase 2: Amount Editing Invariants & Reimbursement Offset", () => {
         capture: Record<string, unknown>[],
         baseRow: Record<string, unknown>
       ) => ({
-        update: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
-          capture.push(payload);
-          return {
-            eq: vi.fn().mockReturnThis(),
-            is: vi.fn().mockReturnThis(),
-            select: vi.fn().mockReturnThis(),
-            single: vi.fn().mockResolvedValue({
-              data: { ...baseRow, ...payload },
-              error: null,
-            }),
-          };
-        }),
+        update: vi
+          .fn()
+          .mockImplementation((payload: Record<string, unknown>) => {
+            capture.push(payload);
+            return {
+              eq: vi.fn().mockReturnThis(),
+              is: vi.fn().mockReturnThis(),
+              select: vi.fn().mockReturnThis(),
+              single: vi.fn().mockResolvedValue({
+                data: { ...baseRow, ...payload },
+                error: null,
+              }),
+            };
+          }),
       });
 
       let step = 0;
@@ -196,7 +202,9 @@ describe("Phase 2: Amount Editing Invariants & Reimbursement Offset", () => {
       };
 
       const applied = await applyReimbursementOffset(
-        supabaseApply as unknown as Parameters<typeof applyReimbursementOffset>[0],
+        supabaseApply as unknown as Parameters<
+          typeof applyReimbursementOffset
+        >[0],
         { expenseTxId: 10, incomeTxId: 11 }
       );
 
@@ -204,15 +212,21 @@ describe("Phase 2: Amount Editing Invariants & Reimbursement Offset", () => {
       expect(expUpdatePayloads[0].amount).toBe(350);
       expect(expUpdatePayloads[0].tags).toContain("частково_компенсовано");
       expect(
-        (expUpdatePayloads[0].metadata as { reimbursement?: { original_amount: number } })
-          .reimbursement?.original_amount
+        (
+          expUpdatePayloads[0].metadata as {
+            reimbursement?: { original_amount: number };
+          }
+        ).reimbursement?.original_amount
       ).toBe(700);
 
       expect(incUpdatePayloads[0].exclude_from_budget).toBe(true);
       expect(incUpdatePayloads[0].tags).toContain("компенсація");
       expect(
-        (incUpdatePayloads[0].metadata as { reimbursement_for?: { expense_tx_id: number } })
-          .reimbursement_for?.expense_tx_id
+        (
+          incUpdatePayloads[0].metadata as {
+            reimbursement_for?: { expense_tx_id: number };
+          }
+        ).reimbursement_for?.expense_tx_id
       ).toBe(10);
 
       // Тепер скасовуємо компенсацію
@@ -258,7 +272,9 @@ describe("Phase 2: Amount Editing Invariants & Reimbursement Offset", () => {
       };
 
       const reverted = await revertReimbursementOffset(
-        supabaseRevert as unknown as Parameters<typeof revertReimbursementOffset>[0],
+        supabaseRevert as unknown as Parameters<
+          typeof revertReimbursementOffset
+        >[0],
         10
       );
 
@@ -306,7 +322,9 @@ describe("Phase 2: Amount Editing Invariants & Reimbursement Offset", () => {
 
       await expect(
         applyReimbursementOffset(
-          supabaseMock as unknown as Parameters<typeof applyReimbursementOffset>[0],
+          supabaseMock as unknown as Parameters<
+            typeof applyReimbursementOffset
+          >[0],
           { expenseTxId: 10, incomeTxId: 11 }
         )
       ).rejects.toBeInstanceOf(ReimbursementError);

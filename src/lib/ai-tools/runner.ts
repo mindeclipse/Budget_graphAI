@@ -201,8 +201,7 @@ export async function runGeminiToolLoop({
             calls.map(async (fc, callIdx) => {
               const name = fc.name || "unknown";
               const label = toolLabels[name] || name;
-              if (toolLabels[name])
-                usedToolLabels.add(toolLabels[name]);
+              if (toolLabels[name]) usedToolLabels.add(toolLabels[name]);
 
               const result = await executeTool(
                 name,

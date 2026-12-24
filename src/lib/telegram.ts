@@ -51,21 +51,26 @@ async function telegramApiRequest(
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-        method: "POST",
-        ...(isFormData
-          ? { body }
-          : {
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body),
-            }),
-        signal: AbortSignal.timeout(options?.timeoutMs ?? 8000),
-      });
+      const res = await fetch(
+        `https://api.telegram.org/bot${token}/${method}`,
+        {
+          method: "POST",
+          ...(isFormData
+            ? { body }
+            : {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+              }),
+          signal: AbortSignal.timeout(options?.timeoutMs ?? 8000),
+        }
+      );
 
       const rawText = typeof res.text === "function" ? await res.text() : "";
-      let parsedJson:
-        | { ok?: boolean; description?: string; parameters?: { retry_after?: number } }
-        | null = null;
+      let parsedJson: {
+        ok?: boolean;
+        description?: string;
+        parameters?: { retry_after?: number };
+      } | null = null;
       if (rawText && rawText.trim().startsWith("{")) {
         try {
           parsedJson = JSON.parse(rawText);
@@ -78,14 +83,16 @@ async function telegramApiRequest(
         return { ok: true };
       }
 
-      const errorText = parsedJson?.description || rawText || `HTTP ${res.status}`;
+      const errorText =
+        parsedJson?.description || rawText || `HTTP ${res.status}`;
       const isRateLimited = res.status === 429;
       const isRetryableStatus = isRateLimited || res.status >= 500;
 
       if (isRetryableStatus && attempt < maxRetries) {
-        const retryAfterMs = isRateLimited && parsedJson?.parameters?.retry_after
-          ? Math.min(Number(parsedJson.parameters.retry_after) * 1000, 3000)
-          : (attempt === 0 ? 300 : 800) + Math.floor(Math.random() * 120);
+        const retryAfterMs =
+          isRateLimited && parsedJson?.parameters?.retry_after
+            ? Math.min(Number(parsedJson.parameters.retry_after) * 1000, 3000)
+            : (attempt === 0 ? 300 : 800) + Math.floor(Math.random() * 120);
         await sleep(retryAfterMs);
         continue;
       }
@@ -99,7 +106,8 @@ async function telegramApiRequest(
       return { ok: false, errorText };
     } catch (error) {
       if (attempt < maxRetries) {
-        const backoffMs = (attempt === 0 ? 300 : 800) + Math.floor(Math.random() * 120);
+        const backoffMs =
+          (attempt === 0 ? 300 : 800) + Math.floor(Math.random() * 120);
         await sleep(backoffMs);
         continue;
       }

@@ -6,9 +6,7 @@ export type TelegramPendingActionType =
   | "ai_reimbursement_offset"
   | "ai_soft_delete_transaction";
 
-export interface TelegramPendingActionRow<
-  T = Record<string, unknown>,
-> {
+export interface TelegramPendingActionRow<T = Record<string, unknown>> {
   id: number;
   chat_id: string;
   message_id: number | null;
@@ -27,7 +25,9 @@ type DbLike = Pick<SupabaseClient, "from"> & {
 /**
  * Зберігає відкладену дію в БД із TTL та прив'язкою до chat_id.
  */
-export async function createTelegramPendingAction<T extends Record<string, unknown>>(
+export async function createTelegramPendingAction<
+  T extends Record<string, unknown>,
+>(
   supabaseAdmin: DbLike,
   params: {
     chatId: string | number;
@@ -73,9 +73,7 @@ export async function createTelegramPendingAction<T extends Record<string, unkno
 /**
  * Атомарно споживає pending-дію (одноразово, із перевіркою chat_id та TTL).
  */
-export async function consumeTelegramPendingAction<
-  T = Record<string, unknown>,
->(
+export async function consumeTelegramPendingAction<T = Record<string, unknown>>(
   supabaseAdmin: DbLike,
   id: number,
   chatId: string | number,

@@ -1,10 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { parseReceiptCaption } from "@/lib/bot/receipt-matcher";
 import { formatTransactionConfirmation } from "@/lib/bot/formatters/responses";
-import {
-  sendTelegramMessage,
-  editTelegramMessageText,
-} from "@/lib/telegram";
+import { sendTelegramMessage, editTelegramMessageText } from "@/lib/telegram";
 import { handlePendingActionCallback } from "@/lib/bot/callbacks/pending-actions";
 
 describe("Phase 1: Telegram Receipt Attachment, Anti-Duplicate & Delivery", () => {
@@ -280,7 +277,9 @@ describe("Phase 1: Telegram Receipt Attachment, Anti-Duplicate & Delivery", () =
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         is: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({ data: existingTx, error: null }),
+        maybeSingle: vi
+          .fn()
+          .mockResolvedValue({ data: existingTx, error: null }),
       };
 
       const updateChainForAttach = {
@@ -335,9 +334,8 @@ describe("Phase 1: Telegram Receipt Attachment, Anti-Duplicate & Delivery", () =
         formatKyivDateTime: vi.fn().mockReturnValue("22.12.2026 19:23"),
       }));
 
-      const { handleDocumentReceipt } = await import(
-        "@/app/api/webhooks/telegram/handlers/receipt-handler"
-      );
+      const { handleDocumentReceipt } =
+        await import("@/app/api/webhooks/telegram/handlers/receipt-handler");
 
       await handleDocumentReceipt(
         {

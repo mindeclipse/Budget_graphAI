@@ -71,7 +71,11 @@ export async function handlePendingActionCallback(
   const arg = parts[3];
 
   if (!Number.isSafeInteger(actionId) || actionId <= 0) {
-    await answerTelegramCallbackQuery(queryId, "Некоректний ідентифікатор", true);
+    await answerTelegramCallbackQuery(
+      queryId,
+      "Некоректний ідентифікатор",
+      true
+    );
     return false;
   }
 
@@ -103,7 +107,11 @@ export async function handlePendingActionCallback(
       );
     }
 
-    await editTelegramMessageText(chatId, messageId, "❌ <b>Дію скасовано.</b>");
+    await editTelegramMessageText(
+      chatId,
+      messageId,
+      "❌ <b>Дію скасовано.</b>"
+    );
     await answerTelegramCallbackQuery(queryId, "Скасовано");
     return true;
   }
@@ -159,7 +167,11 @@ export async function handlePendingActionCallback(
           messageId,
           "⚠️ <b>Не вдалося прикріпити чек — транзакцію не знайдено або видалено.</b>"
         );
-        await answerTelegramCallbackQuery(queryId, "Помилка прикріплення", true);
+        await answerTelegramCallbackQuery(
+          queryId,
+          "Помилка прикріплення",
+          true
+        );
         return false;
       }
 
@@ -201,7 +213,8 @@ export async function handlePendingActionCallback(
           type: draft.type,
           date: draft.date,
           external_id: payload.externalId,
-          tags: payload.tags && payload.tags.length > 0 ? payload.tags : undefined,
+          tags:
+            payload.tags && payload.tags.length > 0 ? payload.tags : undefined,
           metadata: {
             source_type: draft.sourceType,
             file_name: draft.fileName,

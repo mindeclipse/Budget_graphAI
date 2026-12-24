@@ -14,7 +14,8 @@ export const TELEGRAM_PROPOSAL_TOOL_NAMES = {
 
 export const TELEGRAM_PROPOSAL_TOOL_LABELS: Record<string, string> = {
   [TELEGRAM_PROPOSAL_TOOL_NAMES.PROPOSE_EDIT]: "Підготовка редагування",
-  [TELEGRAM_PROPOSAL_TOOL_NAMES.PROPOSE_REIMBURSEMENT]: "Підготовка взаємозаліку",
+  [TELEGRAM_PROPOSAL_TOOL_NAMES.PROPOSE_REIMBURSEMENT]:
+    "Підготовка взаємозаліку",
   [TELEGRAM_PROPOSAL_TOOL_NAMES.PROPOSE_DELETE]: "Підготовка видалення",
 };
 
@@ -72,7 +73,8 @@ export const TELEGRAM_WRITE_PROPOSAL_DECLARATIONS: FunctionDeclaration[] = [
         },
         excludeFromBudget: {
           type: Type.BOOLEAN,
-          description: "Чи виключити транзакцію з розрахунків бюджету. Опціонально.",
+          description:
+            "Чи виключити транзакцію з розрахунків бюджету. Опціонально.",
         },
         note: {
           type: Type.STRING,
@@ -110,7 +112,12 @@ export const TELEGRAM_WRITE_PROPOSAL_DECLARATIONS: FunctionDeclaration[] = [
 const proposeReimbursementSchema = z.object({
   expenseTransactionId: z.coerce.number().int().positive(),
   incomeTransactionId: z.coerce.number().int().positive(),
-  offsetAmount: z.coerce.number().finite().positive().max(10_000_000).optional(),
+  offsetAmount: z.coerce
+    .number()
+    .finite()
+    .positive()
+    .max(10_000_000)
+    .optional(),
   reason: z.string().trim().max(240).optional(),
 });
 
@@ -177,7 +184,9 @@ export interface AiDeletePendingPayload {
   reason?: string;
 }
 
-function isSplitTx(tx: Pick<Transaction, "tags" | "parent_transaction_id">): boolean {
+function isSplitTx(
+  tx: Pick<Transaction, "tags" | "parent_transaction_id">
+): boolean {
   const tags = Array.isArray(tx.tags) ? tx.tags : [];
   return (
     tags.includes("розділена") ||
@@ -225,7 +234,9 @@ export async function executeTelegramProposalTool(
     const expTx = expRes.data as Transaction | null;
     const incTx = incRes.data as Transaction | null;
     if (!expTx || !incTx) {
-      return { result: { error: "Одну або обидві транзакції не знайдено в БД" } };
+      return {
+        result: { error: "Одну або обидві транзакції не знайдено в БД" },
+      };
     }
     if (expTx.type !== "expense" || incTx.type !== "income") {
       return {
@@ -281,10 +292,13 @@ export async function executeTelegramProposalTool(
     });
 
     if (!actionId) {
-      return { result: { error: "Не вдалося створити чернетку підтвердження" } };
+      return {
+        result: { error: "Не вдалося створити чернетку підтвердження" },
+      };
     }
 
-    const newExpenseAmount = Math.round((expAmount - effectiveOffset) * 100) / 100;
+    const newExpenseAmount =
+      Math.round((expAmount - effectiveOffset) * 100) / 100;
     return {
       pendingActionId: actionId,
       result: {
@@ -334,7 +348,9 @@ export async function executeTelegramProposalTool(
     }
     if (amount !== undefined && isSplitTx(tx)) {
       return {
-        result: { error: "Неможливо змінити суму розділеної (спліт) транзакції" },
+        result: {
+          error: "Неможливо змінити суму розділеної (спліт) транзакції",
+        },
       };
     }
 
@@ -369,7 +385,9 @@ export async function executeTelegramProposalTool(
     });
 
     if (!actionId) {
-      return { result: { error: "Не вдалося створити чернетку підтвердження" } };
+      return {
+        result: { error: "Не вдалося створити чернетку підтвердження" },
+      };
     }
 
     return {
@@ -421,7 +439,9 @@ export async function executeTelegramProposalTool(
     });
 
     if (!actionId) {
-      return { result: { error: "Не вдалося створити чернетку підтвердження" } };
+      return {
+        result: { error: "Не вдалося створити чернетку підтвердження" },
+      };
     }
 
     return {

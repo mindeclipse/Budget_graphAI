@@ -121,7 +121,9 @@ export function detectAttachReceiptIntent(text: string): AttachReceiptIntent {
  * - розпізнає команду прикріплення (не записуючи її в metadata.comment);
  * - не засмічує metadata.comment чистими хештегами або голими назвами категорій.
  */
-export function parseReceiptCaption(captionText?: string): ParsedReceiptCaption {
+export function parseReceiptCaption(
+  captionText?: string
+): ParsedReceiptCaption {
   const caption = (captionText || "").trim();
   if (!caption) {
     return {
@@ -254,96 +256,106 @@ export async function findReceiptMatchCandidates(
     for (const row of data as Transaction[]) {
       if (row.type === "transfer") continue;
       const txAmount = Number(row.amount || 0);
-    const amountExact = Math.abs(txAmount - params.amount) <= 0.01;
-    const hasExistingReceipt = Boolean(row.metadata?.receipt?.hasContent || row.metadata?.receipt?.storagePath || row.metadata?.receipt?.base64);
+      const amountExact = Math.abs(txAmount - params.amount) <= 0.01;
+      const hasExistingReceipt = Boolean(
+        row.metadata?.receipt?.hasContent ||
+        row.metadata?.receipt?.storagePath ||
+        row.metadata?.receipt?.base64
+      );
 
-    const hintMatched = params.attachIntent.hintMerchant
-      ? merchantsLookSimilar(row.merchant_raw, params.attachIntent.hintMerchant)
-      : false;
-    const receiptMerchantMatched = merchantsLookSimilar(
-      row.merchant_raw,
-      params.merchant
-    );
+      const hintMatched = params.attachIntent.hintMerchant
+        ? merchantsLookSimilar(
+            row.merchant_raw,
+            params.attachIntent.hintMerchant
+          )
+        : false;
+      const receiptMerchantMatched = merchantsLookSimilar(
+        row.merchant_raw,
+        params.merchant
+      );
 
-    const txKyivDay = getKyivDateString(new Date(row.created_at));
-    const txMs = new Date(row.created_at).getTime();
-    const diffHours = Number.isFinite(receiptTimeMs)
-      ? Math.abs(receiptTimeMs - txMs) / (1000 * 60 * 60)
-      : 999;
+      const txKyivDay = getKyivDateString(new Date(row.created_at));
+      const txMs = new Date(row.created_at).getTime();
+      const diffHours = Number.isFinite(receiptTimeMs)
+        ? Math.abs(receiptTimeMs - txMs) / (1000 * 60 * 60)
+        : 999;
 
-    if (!isAttach) {
-      // Автоматичний антидубль: тільки без існуючого чека, точна сума, в межах ±48 год
-      if (hasExistingReceipt || !amountExact || diffHours > 48) {
+      if (!isAttach) {
+        // Автоматичний антидубль: тільки без існуючого чека, точна сума, в межах ±48 год
+        if (hasExistingReceipt || !amountExact || diffHours > 48) {
+          continue;
+        }
+
+        // Для авто-антидубля вимагаємо або збіг мерчанта, або це банківська транзакція (monobank/apple_pay/pwa) за ту ж дату/добу
+        const isBankOrManualSource = row.source !== "telegram_bot";
+        if (
+          !receiptMerchantMatched &&
+          !(isBankOrManualSource && diffHours <= 24)
+        ) {
+          continue;
+        }
+
+        let score = 50;
+        if (receiptMerchantMatched) score += 35;
+        if (isBankOrManualSource) score += 15;
+        if (diffHours <= 2) score += 10;
+
+        candidates.push({
+          transaction: row,
+          score,
+          reason: receiptMerchantMatched
+            ? "Збіг суми та мерчанта"
+            : "Збіг суми за останні 24 год",
+        });
         continue;
       }
 
-      // Для авто-антидубля вимагаємо або збіг мерчанта, або це банківська транзакція (monobank/apple_pay/pwa) за ту ж дату/добу
-      const isBankOrManualSource = row.source !== "telegram_bot";
-      if (!receiptMerchantMatched && !(isBankOrManualSource && diffHours <= 24)) {
+      // Режим явного інтенту прикріплення ("прикріпи це до ...")
+      if (!amountExact && !hintMatched && !receiptMerchantMatched) {
         continue;
       }
 
-      let score = 50;
-      if (receiptMerchantMatched) score += 35;
-      if (isBankOrManualSource) score += 15;
-      if (diffHours <= 2) score += 10;
+      let score = 0;
+      const reasons: string[] = [];
 
-      candidates.push({
-        transaction: row,
-        score,
-        reason: receiptMerchantMatched
-          ? "Збіг суми та мерчанта"
-          : "Збіг суми за останні 24 год",
-      });
-      continue;
-    }
+      if (amountExact) {
+        score += 50;
+        reasons.push("точна сума");
+      }
+      if (hintMatched) {
+        score += 45;
+        reasons.push("мерчант із підпису");
+      } else if (receiptMerchantMatched) {
+        score += 35;
+        reasons.push("мерчант із чека");
+      }
 
-    // Режим явного інтенту прикріплення ("прикріпи це до ...")
-    if (!amountExact && !hintMatched && !receiptMerchantMatched) {
-      continue;
-    }
+      if (
+        params.attachIntent.dayHint === "yesterday" &&
+        txKyivDay === targetYesterdayKyiv
+      ) {
+        score += 25;
+        reasons.push("вчорашня дата");
+      } else if (
+        params.attachIntent.dayHint === "today" &&
+        txKyivDay === targetTodayKyiv
+      ) {
+        score += 20;
+        reasons.push("сьогоднішня дата");
+      }
 
-    let score = 0;
-    const reasons: string[] = [];
+      if (!hasExistingReceipt) {
+        score += 10;
+      }
 
-    if (amountExact) {
-      score += 50;
-      reasons.push("точна сума");
+      if (score >= 45) {
+        candidates.push({
+          transaction: row,
+          score,
+          reason: reasons.join(", "),
+        });
+      }
     }
-    if (hintMatched) {
-      score += 45;
-      reasons.push("мерчант із підпису");
-    } else if (receiptMerchantMatched) {
-      score += 35;
-      reasons.push("мерчант із чека");
-    }
-
-    if (
-      params.attachIntent.dayHint === "yesterday" &&
-      txKyivDay === targetYesterdayKyiv
-    ) {
-      score += 25;
-      reasons.push("вчорашня дата");
-    } else if (
-      params.attachIntent.dayHint === "today" &&
-      txKyivDay === targetTodayKyiv
-    ) {
-      score += 20;
-      reasons.push("сьогоднішня дата");
-    }
-
-    if (!hasExistingReceipt) {
-      score += 10;
-    }
-
-    if (score >= 45) {
-      candidates.push({
-        transaction: row,
-        score,
-        reason: reasons.join(", "),
-      });
-    }
-  }
 
     return candidates.sort((a, b) => b.score - a.score).slice(0, 4);
   } catch {
