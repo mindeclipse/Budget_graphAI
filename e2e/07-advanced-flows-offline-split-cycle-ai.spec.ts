@@ -216,4 +216,91 @@ test.describe("07. Advanced Flows: Offline Mode, Split, New Cycle, Calendar & AI
 
     tracker.assertClean();
   });
+
+  test("TransactionActionSheet: редагування суми (PATCH amount) та блокування суми на спліт-операції", async ({
+    page,
+  }) => {
+    const recorder = await mockAuthenticatedFinanceApis(page);
+    const tracker = attachConsoleErrorGuard(page);
+
+    await loginAsOwner(page);
+    await switchTab(page, "history");
+
+    // 1. Редагуємо суму звичайної транзакції ("Сільпо")
+    await page
+      .getByRole("button", { name: "Відкрити операцію: Сільпо" })
+      .first()
+      .click();
+
+    const silpoSheet = page.getByRole("dialog", {
+      name: /Редагування транзакції: Сільпо/,
+    });
+    await expect(silpoSheet).toBeVisible();
+
+    const amountInput = silpoSheet.locator('input[type="number"]').first();
+    await expect(amountInput).toBeEnabled();
+    await amountInput.fill("520.5");
+
+    await silpoSheet.getByRole("button", { name: /Зберегти/i }).click();
+    await expect(silpoSheet).toBeHidden();
+
+    expect(recorder.updatedTransactions.length).toBeGreaterThanOrEqual(1);
+    expect(recorder.updatedTransactions[0]).toMatchObject({
+      id: 1001,
+      amount: 520.5,
+    });
+
+    // 2. Перевіряємо, що для спліт-транзакції ("Спільний чек") поле суми заблоковане
+    await page
+      .getByRole("button", { name: "Відкрити операцію: Спільний чек" })
+      .first()
+      .click();
+
+    const splitSheet = page.getByRole("dialog", {
+      name: /Редагування транзакції: Спільний чек/,
+    });
+    await expect(splitSheet).toBeVisible();
+    await expect(
+      splitSheet.getByText("Заблоковано для спліт-операцій")
+    ).toBeVisible();
+    await expect(
+      splitSheet.locator('input[type="number"]').first()
+    ).toBeDisabled();
+
+    await page.keyboard.press("Escape");
+    await expect(splitSheet).toBeHidden();
+    tracker.assertClean();
+  });
+
+  test("TransactionActionSheet: відображення та скасування компенсації (POST /api/transactions/reimbursement)", async ({
+    page,
+  }) => {
+    const recorder = await mockAuthenticatedFinanceApis(page);
+    const tracker = attachConsoleErrorGuard(page);
+
+    await loginAsOwner(page);
+    await switchTab(page, "history");
+
+    await page
+      .getByRole("button", { name: "Відкрити операцію: Red Monkey" })
+      .first()
+      .click();
+
+    const sheet = page.getByRole("dialog", {
+      name: /Редагування транзакції: Red Monkey/,
+    });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText("Частково компенсовано")).toBeVisible();
+
+    await sheet.getByRole("button", { name: "Скасувати", exact: true }).click();
+    await expect(sheet).toBeHidden();
+
+    expect(recorder.reimbursementPayloads).toHaveLength(1);
+    expect(recorder.reimbursementPayloads[0]).toEqual({
+      action: "revert",
+      expenseTxId: 1004,
+    });
+
+    tracker.assertClean();
+  });
 });

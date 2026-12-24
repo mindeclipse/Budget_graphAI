@@ -368,5 +368,121 @@ describe("Phase 1: Telegram Receipt Attachment, Anti-Duplicate & Delivery", () =
         undefined
       );
     });
+
+    it("створює pending action з кнопками при автоматичному антидублі без підпису", async () => {
+      vi.resetModules();
+
+      const existingTx = {
+        id: 4090,
+        amount: 648,
+        currency: "UAH",
+        merchant_raw: "Rozetka",
+        category_name: "Улюбленці",
+        source: "monobank",
+        type: "expense",
+        created_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+        tags: [],
+        metadata: {},
+      };
+
+      const sendMock = vi.fn().mockResolvedValue(true);
+      const recordMock = vi.fn();
+      const insertPendingSpy = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: { id: 912 }, error: null }),
+        }),
+      });
+
+      const selectChainForSearch = {
+        select: vi.fn().mockReturnThis(),
+        is: vi.fn().mockReturnThis(),
+        gte: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [existingTx], error: null }),
+      };
+
+      const supabaseMock = {
+        from: vi.fn().mockImplementation((table: string) => {
+          if (table === "telegram_pending_actions") {
+            return { insert: insertPendingSpy };
+          }
+          return selectChainForSearch;
+        }),
+      };
+
+      vi.doMock("@/lib/telegram", () => ({
+        sendTelegramMessage: sendMock,
+        sendTelegramChatAction: vi.fn().mockResolvedValue(true),
+        getTelegramFile: vi.fn().mockResolvedValue({
+          buffer: Buffer.from("%PDF-1.7\nRozetka"),
+          filePath: "documents/rozetka.pdf",
+          fileName: "rozetka.pdf",
+        }),
+      }));
+
+      vi.doMock("@/lib/receipt-storage", () => ({
+        uploadReceiptToStorage: vi
+          .fn()
+          .mockResolvedValue("2026/12/rozetka.pdf"),
+      }));
+
+      vi.doMock("@/lib/telegram-bot", () => ({
+        parseMultimodalReceipt: vi.fn().mockResolvedValue({
+          amount: 648,
+          currency: "UAH",
+          merchant: "Rozetka",
+          suggested_category: "Улюбленці",
+          type: "expense",
+          date: existingTx.created_at,
+        }),
+        applyMerchantRules: vi.fn().mockResolvedValue({
+          merchant: "Rozetka",
+          category: "Улюбленці",
+        }),
+        recordTelegramTransaction: recordMock,
+        formatTransactionConfirmation: vi.fn(),
+        formatKyivDateTime: vi.fn().mockReturnValue("23.12.2026 14:48"),
+      }));
+
+      const { handleDocumentReceipt } =
+        await import("@/app/api/webhooks/telegram/handlers/receipt-handler");
+
+      await handleDocumentReceipt(
+        {
+          message_id: 778,
+          chat: { id: 280769950 },
+          document: {
+            file_id: "doc_rozetka",
+            file_name: "rozetka.pdf",
+            mime_type: "application/pdf",
+          },
+        },
+        supabaseMock as unknown as Parameters<typeof handleDocumentReceipt>[1]
+      );
+
+      expect(recordMock).not.toHaveBeenCalled();
+      expect(insertPendingSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action_type: "attach_receipt",
+          chat_id: "280769950",
+        })
+      );
+      expect(sendMock).toHaveBeenCalledWith(
+        expect.stringContaining("Можливий дубль транзакції"),
+        expect.objectContaining({
+          inline_keyboard: expect.arrayContaining([
+            [
+              expect.objectContaining({
+                callback_data: "tg_pa:912:pick:4090",
+              }),
+            ],
+            [
+              expect.objectContaining({ callback_data: "tg_pa:912:new" }),
+              expect.objectContaining({ callback_data: "tg_pa:912:cancel" }),
+            ],
+          ]),
+        })
+      );
+    });
   });
 });

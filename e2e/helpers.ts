@@ -126,6 +126,8 @@ export async function assertModalFocusTrapAndEscape(
 
 export interface MockApiRecorder {
   createdTransactions: Array<Record<string, unknown>>;
+  updatedTransactions: Array<Record<string, unknown>>;
+  reimbursementPayloads: Array<Record<string, unknown>>;
   deletedSavingsGoalIds: number[];
   deletedWishlistIds: number[];
   splitPayloads: Array<Record<string, unknown>>;
@@ -165,6 +167,8 @@ export async function mockAuthenticatedFinanceApis(
 
   const recorder: MockApiRecorder = {
     createdTransactions: [],
+    updatedTransactions: [],
+    reimbursementPayloads: [],
     deletedSavingsGoalIds: [],
     deletedWishlistIds: [],
     splitPayloads: [],
@@ -210,6 +214,40 @@ export async function mockAuthenticatedFinanceApis(
       type: "investment",
       exclude_from_budget: true,
       tags: ["капітал"],
+      metadata: null,
+    },
+    {
+      id: 1004,
+      created_at: new Date(now.getTime() - 12 * 3600 * 1000).toISOString(),
+      amount: 350,
+      currency: "UAH",
+      merchant_raw: "Red Monkey",
+      category_name: "Кафе та ресторани",
+      source: "monobank",
+      type: "expense",
+      exclude_from_budget: false,
+      tags: ["частково_компенсовано"],
+      metadata: {
+        reimbursement: {
+          original_amount: 700,
+          offset_amount: 350,
+          linked_income_ids: [1005],
+          applied_at: new Date(now.getTime() - 10 * 3600 * 1000).toISOString(),
+        },
+      },
+    },
+    {
+      id: 1006,
+      created_at: new Date(now.getTime() - 48 * 3600 * 1000).toISOString(),
+      amount: 900,
+      currency: "UAH",
+      merchant_raw: "Спільний чек",
+      category_name: "Продукти",
+      source: "manual",
+      type: "expense",
+      exclude_from_budget: false,
+      parent_transaction_id: 1000,
+      tags: ["спліт"],
       metadata: null,
     },
   ];
@@ -386,6 +424,39 @@ export async function mockAuthenticatedFinanceApis(
       return;
     }
 
+    if (req.method() === "PATCH") {
+      const payload = req.postDataJSON() as Record<string, unknown>;
+      recorder.updatedTransactions.push(payload);
+      const txId = Number(payload.id);
+      let updatedTx: (typeof transactions)[number] | undefined;
+      transactions = transactions.map((t) => {
+        if (t.id !== txId) return t;
+        updatedTx = {
+          ...t,
+          ...(payload.amount !== undefined
+            ? { amount: Number(payload.amount) }
+            : {}),
+          ...(payload.category_name
+            ? { category_name: String(payload.category_name) }
+            : {}),
+          ...(payload.clean_title || payload.merchant_raw
+            ? {
+                merchant_raw: String(
+                  payload.clean_title || payload.merchant_raw
+                ),
+              }
+            : {}),
+        };
+        return updatedTx;
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true, updated: updatedTx }),
+      });
+      return;
+    }
+
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -394,6 +465,24 @@ export async function mockAuthenticatedFinanceApis(
   });
 
   // Реєструємо ПІСЛЯ **/api/transactions**, бо Playwright обробляє page.route() у порядку LIFO
+  await page.route("**/api/transactions/reimbursement**", async (route) => {
+    if (route.request().method() === "POST") {
+      const payload = route.request().postDataJSON() as Record<string, unknown>;
+      recorder.reimbursementPayloads.push(payload);
+      if (payload.action === "revert") {
+        const expId = Number(payload.expenseTxId);
+        transactions = transactions.map((t) =>
+          t.id === expId ? { ...t, amount: 700, tags: [], metadata: null } : t
+        );
+      }
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true }),
+    });
+  });
+
   await page.route("**/api/transactions/split**", async (route) => {
     if (route.request().method() === "POST") {
       recorder.splitPayloads.push(
