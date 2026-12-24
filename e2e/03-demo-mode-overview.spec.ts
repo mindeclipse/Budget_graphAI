@@ -6,11 +6,16 @@ import {
   mockWebAuthnPrewarm,
 } from "./helpers";
 
+test.use({ serviceWorkers: "block" });
+
 test.describe("03. Demo Mode, Overview Dashboard & Tab Navigation", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockWebAuthnPrewarm(page);
+  });
+
   test("відкриває /?demo=true з 0 помилок консолі, рендерить ключові метрики та перемикає вкладки", async ({
     page,
   }) => {
-    await mockWebAuthnPrewarm(page);
     const tracker = attachConsoleErrorGuard(page);
 
     await page.goto("/?demo=true");

@@ -36,7 +36,8 @@ export function useWebAuthn({
     if (
       typeof window === "undefined" ||
       !window.PublicKeyCredential ||
-      !navigator.onLine
+      !navigator.onLine ||
+      new URLSearchParams(window.location.search).get("demo") === "true"
     )
       return;
     try {

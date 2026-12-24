@@ -6,6 +6,8 @@ import {
   mockWebAuthnPrewarm,
 } from "./helpers";
 
+test.use({ serviceWorkers: "block" });
+
 test.describe("04. Wealth Tab, Portfolio, Goals, Wishlist & ModalShell A11y", () => {
   test("рендерить вкладку Капітал та перевіряє ModalShell focus-trap і Escape на модалках капіталу", async ({
     page,

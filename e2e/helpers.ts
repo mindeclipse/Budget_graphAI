@@ -73,7 +73,12 @@ export async function switchTab(
   if (isDesktop) {
     const desktopTab = page.getByRole("tab", { name: desktopLabels[tab] });
     await expect(desktopTab).toBeVisible();
-    await desktopTab.click();
+    await expect(async () => {
+      await desktopTab.click();
+      await expect(desktopTab).toHaveAttribute("aria-selected", "true", {
+        timeout: 500,
+      });
+    }).toPass({ timeout: 8000 });
     return;
   }
 
@@ -82,7 +87,12 @@ export async function switchTab(
   });
   const mobileBtn = mobileNav.getByRole("button", { name: mobileLabels[tab] });
   await expect(mobileBtn).toBeVisible();
-  await mobileBtn.click();
+  await expect(async () => {
+    await mobileBtn.click();
+    await expect(mobileBtn).toHaveAttribute("aria-current", "page", {
+      timeout: 500,
+    });
+  }).toPass({ timeout: 8000 });
 }
 
 /**
