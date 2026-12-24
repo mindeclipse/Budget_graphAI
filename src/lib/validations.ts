@@ -79,6 +79,12 @@ export const transactionCreateSchema = z.object({
 
 export const transactionUpdateSchema = z.object({
   id: z.coerce.number().int().positive("ID повинен бути додатним числом"),
+  amount: z
+    .number()
+    .finite("Сума повинна бути коректним числом")
+    .positive("Сума повинна бути більшою за нуль")
+    .max(10_000_000, "Сума перевищує допустимий ліміт")
+    .optional(),
   category_name: z.string().trim().min(1).max(100).optional(),
   merchant_raw: z.string().trim().min(1).max(255).optional(),
   clean_title: z.string().trim().min(1).max(255).optional(),
@@ -90,6 +96,24 @@ export const transactionUpdateSchema = z.object({
   exclude_from_budget: z.boolean().optional(),
   metadata: boundedMetadataSchema,
 });
+
+export const transactionReimbursementSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("apply"),
+    expenseTxId: z.coerce.number().int().positive(),
+    incomeTxId: z.coerce.number().int().positive(),
+    offsetAmount: z
+      .number()
+      .finite()
+      .positive()
+      .max(10_000_000)
+      .optional(),
+  }),
+  z.object({
+    action: z.literal("revert"),
+    expenseTxId: z.coerce.number().int().positive(),
+  }),
+]);
 
 export const recurringTemplateSchema = z.object({
   title: z.string().trim().min(1, "Назва обов'язкова").max(150),

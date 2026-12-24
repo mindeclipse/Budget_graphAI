@@ -4,12 +4,27 @@ export interface TransactionAmortizationMetadata {
   start_date?: string;
 }
 
+export interface TransactionReimbursementMetadata {
+  original_amount: number;
+  offset_amount: number;
+  linked_income_ids: number[];
+  applied_at: string;
+}
+
+export interface TransactionReimbursementForMetadata {
+  expense_tx_id: number;
+  offset_amount: number;
+  applied_at: string;
+}
+
 export interface TransactionMetadata {
   comment?: string | null;
   note?: string | null;
   is_emergency?: boolean;
   amortization?: TransactionAmortizationMetadata | null;
   receipt?: TransactionReceiptMetadata | null;
+  reimbursement?: TransactionReimbursementMetadata | null;
+  reimbursement_for?: TransactionReimbursementForMetadata | null;
   recurring_id?: number;
   [key: string]: unknown;
 }

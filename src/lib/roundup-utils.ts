@@ -303,6 +303,83 @@ export async function syncRoundupGoalForParentLifecycle(
   }
 }
 
+/**
+ * Синхронізує існуючу транзакцію автоокруглення та баланс "Фінансова подушка"
+ * при ручному виправленні суми (amount) батьківської витрати.
+ */
+export async function syncRoundupOnAmountChange(
+  supabaseAdmin: SavingsGoalQueryClient,
+  params: {
+    parentTxId: number;
+    newAmount: number;
+    currency?: string;
+  }
+): Promise<number> {
+  const { parentTxId, newAmount, currency = "UAH" } = params;
+  if (!parentTxId || currency !== "UAH" || newAmount <= 0) return 0;
+
+  try {
+    const { data: childTransfers, error: fetchErr } = await supabaseAdmin
+      .from("transactions")
+      .select("id, amount, merchant_raw, category_name")
+      .eq("parent_transaction_id", parentTxId)
+      .eq("type", "transfer")
+      .is("deleted_at", null);
+
+    if (fetchErr || !childTransfers || childTransfers.length === 0) {
+      return 0;
+    }
+
+    const roundupChildren = childTransfers.filter((tx) =>
+      isRoundupTransaction(tx.merchant_raw, tx.category_name)
+    );
+    if (roundupChildren.length === 0) return 0;
+
+    const primaryChild = roundupChildren[0];
+    const oldRoundup = Math.round(
+      roundupChildren.reduce((s, tx) => s + Number(tx.amount || 0), 0) * 100
+    ) / 100;
+    const newRoundup = calculateExpenseRoundup(newAmount);
+    const delta = Math.round((newRoundup - oldRoundup) * 100) / 100;
+
+    if (Math.abs(delta) < 0.005) return 0;
+
+    if (newRoundup <= 0) {
+      await supabaseAdmin
+        .from("transactions")
+        .update({ deleted_at: new Date().toISOString() })
+        .in(
+          "id",
+          roundupChildren.map((c) => c.id)
+        );
+    } else {
+      await supabaseAdmin
+        .from("transactions")
+        .update({ amount: newRoundup })
+        .eq("id", primaryChild.id);
+    }
+
+    const existingGoal = await findSavingsGoalByName(
+      supabaseAdmin,
+      ROUNDUP_GOAL_NAME,
+      "UAH"
+    );
+    if (existingGoal) {
+      await adjustSavingsGoalBalance(
+        supabaseAdmin,
+        existingGoal.id,
+        existingGoal.current_amount,
+        delta
+      );
+    }
+
+    return delta;
+  } catch (err) {
+    console.warn("[syncRoundupOnAmountChange] Error:", err);
+    return 0;
+  }
+}
+
 export interface ProcessRoundupOptions {
   parentTxId?: number | null;
   amount: number;

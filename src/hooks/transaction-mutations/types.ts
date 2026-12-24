@@ -2,6 +2,7 @@ import { TransactionMetadata } from "@/types/finance";
 
 export interface UpdateTransactionPayload {
   id: number;
+  amount?: number;
   category_name?: string;
   merchant_raw?: string;
   clean_title?: string;

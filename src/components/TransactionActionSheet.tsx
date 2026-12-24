@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Transaction,
   TransactionMetadata,
@@ -37,6 +38,7 @@ export interface TransactionActionSheetProps {
   onReceiptUpdated?: () => void;
   onUpdateTransaction?: (payload: {
     id: number;
+    amount?: number;
     category_name?: string;
     clean_title?: string;
     merchant_raw?: string;
@@ -57,9 +59,11 @@ export function TransactionActionSheet({
   onReceiptUpdated,
   onUpdateTransaction,
 }: TransactionActionSheetProps) {
+  const queryClient = useQueryClient();
   const [displayedTransaction, setDisplayedTransaction] =
     useState<Transaction | null>(incomingTransaction);
   const [cleanTitleInput, setCleanTitleInput] = useState("");
+  const [amountInput, setAmountInput] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [saveAsRule, setSaveAsRule] = useState(true);
   const [commentInput, setCommentInput] = useState("");
@@ -87,6 +91,7 @@ export function TransactionActionSheet({
     if (incomingTransaction) {
       setDisplayedTransaction(incomingTransaction);
       setCleanTitleInput(incomingTransaction.merchant_raw || "");
+      setAmountInput(String(Number(incomingTransaction.amount || 0)));
       setSelectedCategory(incomingTransaction.category_name || "");
       setCurrentTags(incomingTransaction.tags || []);
       setSaveAsRule(true);
@@ -125,6 +130,21 @@ export function TransactionActionSheet({
   const transaction = incomingTransaction ?? displayedTransaction;
   if (!transaction) return null;
 
+  const txTags = Array.isArray(transaction.tags) ? transaction.tags : [];
+  const isSplitTransaction =
+    txTags.includes("розділена") ||
+    (transaction.parent_transaction_id != null && txTags.includes("спліт"));
+
+  const parsedAmount = Number(amountInput.replace(",", "."));
+  const isValidAmount =
+    Number.isFinite(parsedAmount) &&
+    parsedAmount > 0 &&
+    parsedAmount <= 10_000_000;
+  const isAmountModified =
+    !isSplitTransaction &&
+    isValidAmount &&
+    Math.abs(parsedAmount - Number(transaction.amount || 0)) > 0.001;
+
   const isTitleModified =
     cleanTitleInput.trim() !== "" &&
     cleanTitleInput.trim() !== transaction.merchant_raw;
@@ -136,16 +156,25 @@ export function TransactionActionSheet({
     commentInput.trim() !== initialCommentFormatted.trim();
   const isDirty =
     isTitleModified ||
+    isAmountModified ||
     isEmergencyModified ||
     isAmortizationModified ||
     isCommentModified;
 
   const handleSave = async (targetCategory: string = selectedCategory) => {
     if (!transaction || isSubmitting) return;
+    if (!isSplitTransaction && !isValidAmount) {
+      toast.error("Вкажіть коректну додатну суму");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
       triggerHaptic("success");
+
+      const effectiveAmount = isAmountModified
+        ? Math.round(parsedAmount * 100) / 100
+        : Number(transaction.amount || 0);
 
       const existingMetadata = transaction.metadata || {};
       const newMetadata: TransactionMetadata = { ...existingMetadata };
@@ -159,7 +188,7 @@ export function TransactionActionSheet({
         delete newMetadata.is_emergency;
         if (amortizationMonths > 1) {
           const monthlyAmount = Math.round(
-            Number(transaction.amount || 0) / amortizationMonths
+            effectiveAmount / amortizationMonths
           );
           newMetadata.amortization = {
             months: amortizationMonths,
@@ -194,6 +223,7 @@ export function TransactionActionSheet({
       if (onUpdateTransaction) {
         await onUpdateTransaction({
           id: transaction.id,
+          ...(isAmountModified ? { amount: effectiveAmount } : {}),
           category_name: targetCategory,
           clean_title: cleanTitleInput.trim() || transaction.merchant_raw,
           merchant_raw: transaction.merchant_raw,
@@ -208,6 +238,7 @@ export function TransactionActionSheet({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id: transaction.id,
+            ...(isAmountModified ? { amount: effectiveAmount } : {}),
             category_name: targetCategory,
             clean_title: cleanTitleInput.trim() || transaction.merchant_raw,
             merchant_raw: transaction.merchant_raw,
@@ -237,6 +268,37 @@ export function TransactionActionSheet({
       triggerHaptic("error");
       console.error("Не вдалося оновити транзакцію:", err);
       toast.error("Помилка збереження змін");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRevertReimbursement = async () => {
+    if (!transaction || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/transactions/reimbursement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "revert",
+          expenseTxId: transaction.id,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Не вдалося скасувати компенсацію");
+      }
+      await queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      await queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      await queryClient.invalidateQueries({ queryKey: ["wealth", "summary"] });
+      onReceiptUpdated?.();
+      toast.success("Компенсацію скасовано, суму відновлено!");
+      onClose();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Помилка скасування компенсації"
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -298,8 +360,70 @@ export function TransactionActionSheet({
           onToggleSaveAsRule={setSaveAsRule}
         />
 
+        {/* Поле редагування суми */}
+        <div>
+          <label className="mb-1.5 flex items-center justify-between text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+            <span>Сума (₴)</span>
+            {isSplitTransaction && (
+              <span className="text-[10px] font-normal text-amber-400 normal-case">
+                Заблоковано для спліт-операцій
+              </span>
+            )}
+          </label>
+          <input
+            type="number"
+            step="0.01"
+            min="0.01"
+            disabled={isSplitTransaction || isSubmitting}
+            value={amountInput}
+            onChange={(e) => setAmountInput(e.target.value)}
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-900/80 px-3.5 py-2.5 font-mono text-base text-white tabular-nums placeholder-zinc-600 transition-colors focus:border-zinc-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
+          />
+        </div>
+
+        {/* Інформація про компенсацію / спільний чек */}
+        {transaction.metadata?.reimbursement && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs">
+            <div className="text-emerald-200">
+              <div className="font-semibold">Частково компенсовано</div>
+              <div className="mt-0.5 text-[11px] text-emerald-300/80">
+                Початково:{" "}
+                {Number(
+                  transaction.metadata.reimbursement.original_amount
+                ).toFixed(2)}{" "}
+                ₴ • Повернуто:{" "}
+                {Number(
+                  transaction.metadata.reimbursement.offset_amount
+                ).toFixed(2)}{" "}
+                ₴
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRevertReimbursement}
+              disabled={isSubmitting}
+              className="shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 transition-colors hover:bg-emerald-500/30 disabled:opacity-50"
+            >
+              Скасувати
+            </button>
+          </div>
+        )}
+
+        {transaction.metadata?.reimbursement_for && (
+          <div className="rounded-2xl border border-zinc-700/60 bg-zinc-900/60 p-3 text-xs text-zinc-300">
+            <span className="font-semibold">Компенсаційний переказ:</span>{" "}
+            виключено з бюджету для взаємозаліку витрати (
+            {Number(
+              transaction.metadata.reimbursement_for.offset_amount
+            ).toFixed(2)}{" "}
+            ₴).
+          </div>
+        )}
+
         <ActionSheetAmortizationSection
-          amount={Number(transaction.amount)}
+          amount={
+            isValidAmount ? parsedAmount : Number(transaction.amount || 0)
+          }
           isEmergency={isEmergency}
           onToggleEmergency={setIsEmergency}
           amortizationMonths={amortizationMonths}

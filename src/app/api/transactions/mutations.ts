@@ -2,9 +2,20 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { cleanMerchantRaw } from "@/lib/normalize";
 import { checkDailyBudgetThreshold } from "@/lib/budget-alerts";
-import { syncRoundupGoalForParentLifecycle } from "@/lib/roundup-utils";
+import {
+  syncRoundupGoalForParentLifecycle,
+  syncRoundupOnAmountChange,
+} from "@/lib/roundup-utils";
 import { getCurrencyRate } from "@/lib/currency";
 import { TransactionMetadata } from "@/types/finance";
+
+export class TransactionConflictError extends Error {
+  status = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = "TransactionConflictError";
+  }
+}
 
 export type TransactionMutationPayload = Record<string, unknown> & {
   amount?: number;
@@ -81,6 +92,7 @@ export async function updateTransactionRecord(
   supabase: SupabaseClient,
   updatePayload: {
     id: number;
+    amount?: number;
     category_name?: string;
     merchant_raw?: string;
     clean_title?: string;
@@ -92,6 +104,7 @@ export async function updateTransactionRecord(
 ) {
   const {
     id,
+    amount,
     category_name,
     merchant_raw,
     clean_title,
@@ -102,6 +115,7 @@ export async function updateTransactionRecord(
   } = updatePayload;
 
   const updateData: Record<string, unknown> = {};
+  if (amount !== undefined) updateData.amount = amount;
   if (category_name) updateData.category_name = category_name;
   if (clean_title || merchant_raw)
     updateData.merchant_raw = clean_title || merchant_raw;
@@ -109,18 +123,59 @@ export async function updateTransactionRecord(
   if (exclude_from_budget !== undefined)
     updateData.exclude_from_budget = exclude_from_budget;
 
+  type TxSnapshot = {
+    amount?: number;
+    currency?: string;
+    type?: string;
+    tags?: string[] | null;
+    parent_transaction_id?: number | null;
+    exclude_from_budget?: boolean;
+    metadata?: TransactionMetadata | null;
+  };
+  let currentTxSnapshot: TxSnapshot | null = null;
+
+  if (amount !== undefined || (metadata !== undefined && metadata !== null)) {
+    const { data: currentTx } = await supabase
+      .from("transactions")
+      .select(
+        amount !== undefined
+          ? "amount, currency, type, tags, parent_transaction_id, exclude_from_budget, metadata"
+          : "metadata"
+      )
+      .eq("id", id)
+      .single();
+    currentTxSnapshot = (currentTx as TxSnapshot | null) ?? null;
+  }
+
+  const isAmountChanging =
+    amount !== undefined &&
+    currentTxSnapshot?.amount !== undefined &&
+    Math.abs(Number(currentTxSnapshot.amount) - amount) > 0.001;
+
+  if (amount !== undefined && currentTxSnapshot) {
+    const existingTags = Array.isArray(currentTxSnapshot.tags)
+      ? currentTxSnapshot.tags
+      : [];
+    const isSplitParent = existingTags.includes("розділена");
+    const isSplitChild =
+      currentTxSnapshot.parent_transaction_id != null &&
+      existingTags.includes("спліт");
+
+    if (isSplitParent || isSplitChild) {
+      throw new TransactionConflictError(
+        "Неможливо змінити суму розділеної транзакції або її частини. Скасуйте спліт або видаліть його."
+      );
+    }
+  }
+
   if (metadata !== undefined) {
     if (metadata === null) {
       updateData.metadata = null;
     } else {
-      const { data: currentTx } = await supabase
-        .from("transactions")
-        .select("metadata")
-        .eq("id", id)
-        .single();
       const existingMeta: TransactionMetadata =
-        currentTx?.metadata && typeof currentTx.metadata === "object"
-          ? (currentTx.metadata as TransactionMetadata)
+        currentTxSnapshot?.metadata &&
+        typeof currentTxSnapshot.metadata === "object"
+          ? (currentTxSnapshot.metadata as TransactionMetadata)
           : {};
       const mergedMeta: Record<string, unknown> = {
         ...existingMeta,
@@ -144,6 +199,28 @@ export async function updateTransactionRecord(
       ) {
         mergedMeta.receipt = existingReceipt;
       }
+
+      // Автоперерахунок амортизації при зміні суми
+      if (
+        isAmountChanging &&
+        amount !== undefined &&
+        metadata.amortization === undefined &&
+        mergedMeta.amortization &&
+        typeof mergedMeta.amortization === "object"
+      ) {
+        const amort = mergedMeta.amortization as {
+          months?: number;
+          monthly_amount?: number;
+          start_date?: string;
+        };
+        if (Number(amort.months) > 1) {
+          mergedMeta.amortization = {
+            ...amort,
+            monthly_amount: Math.round(amount / Number(amort.months)),
+          };
+        }
+      }
+
       Object.keys(mergedMeta).forEach((k) => {
         if (mergedMeta[k] === null) {
           delete mergedMeta[k];
@@ -151,6 +228,20 @@ export async function updateTransactionRecord(
       });
       updateData.metadata = mergedMeta;
     }
+  } else if (
+    isAmountChanging &&
+    amount !== undefined &&
+    currentTxSnapshot?.metadata?.amortization &&
+    Number(currentTxSnapshot.metadata.amortization.months) > 1
+  ) {
+    const months = Number(currentTxSnapshot.metadata.amortization.months);
+    updateData.metadata = {
+      ...currentTxSnapshot.metadata,
+      amortization: {
+        ...currentTxSnapshot.metadata.amortization,
+        monthly_amount: Math.round(amount / months),
+      },
+    };
   }
 
   const { data: updatedRows, error: txError } = await supabase
@@ -160,6 +251,31 @@ export async function updateTransactionRecord(
     .select();
 
   if (txError) throw txError;
+
+  // Синхронізація автоокруглення при ручному виправленні суми (не для частково компенсованих витрат)
+  const effectiveExclude =
+    exclude_from_budget !== undefined
+      ? exclude_from_budget
+      : Boolean(currentTxSnapshot?.exclude_from_budget);
+  const hasReimbursement = Boolean(
+    (updateData.metadata as TransactionMetadata | undefined)?.reimbursement ??
+      currentTxSnapshot?.metadata?.reimbursement
+  );
+
+  if (
+    isAmountChanging &&
+    amount !== undefined &&
+    currentTxSnapshot?.type === "expense" &&
+    (currentTxSnapshot?.currency || "UAH") === "UAH" &&
+    !effectiveExclude &&
+    !hasReimbursement
+  ) {
+    await syncRoundupOnAmountChange(supabase, {
+      parentTxId: id,
+      newAmount: amount,
+      currency: currentTxSnapshot.currency || "UAH",
+    });
+  }
 
   if (save_as_rule && category_name) {
     // Використовуємо вже повернений рядок з .update().select() без зайвого SELECT-запиту

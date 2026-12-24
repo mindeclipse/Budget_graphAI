@@ -87,6 +87,7 @@ export function useCrudMutations() {
             item.id === newTxData.id
               ? {
                   ...item,
+                  amount: newTxData.amount ?? item.amount,
                   category_name: newTxData.category_name ?? item.category_name,
                   merchant_raw:
                     newTxData.clean_title ??

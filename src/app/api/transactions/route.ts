@@ -10,6 +10,7 @@ import {
   insertTransaction,
   updateTransactionRecord,
   deleteTransactionRecord,
+  TransactionConflictError,
 } from "./mutations";
 
 export async function GET(req: NextRequest) {
@@ -109,6 +110,9 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ success: true, updated });
   } catch (err: unknown) {
+    if (err instanceof TransactionConflictError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
     console.error("Transaction PATCH error:", err);
     return NextResponse.json(
       { error: getSafeErrorMessage(err) },
