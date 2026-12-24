@@ -14,6 +14,7 @@ import {
 } from "@/lib/session";
 import { getClientIp } from "@/lib/security";
 import {
+  checkAiRateLimit,
   checkRateLimit,
   recordFailedAttempt,
   resetRateLimit,
@@ -35,16 +36,20 @@ interface WebAuthnCredentialRow {
 export async function GET(req: Request) {
   const ip = getClientIp(new Headers(req.headers));
   const rateKey = `webauthn_get_${ip}`;
-  const limitStatus = await checkRateLimit(rateKey);
+  const limitStatus = checkAiRateLimit(rateKey, 120, 60 * 1000);
   if (!limitStatus.allowed) {
     return NextResponse.json(
       {
-        error: `Забагато запитів біометричного входу. Спробуйте через ${limitStatus.waitMinutes || 15} хв.`,
+        error: "Забагато запитів біометричного входу. Спробуйте за хвилину.",
       },
-      { status: 429 }
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(limitStatus.retryAfterSeconds || 60),
+        },
+      }
     );
   }
-  await recordFailedAttempt(rateKey);
 
   try {
     const { rpID } = getWebAuthnRpInfo(req);

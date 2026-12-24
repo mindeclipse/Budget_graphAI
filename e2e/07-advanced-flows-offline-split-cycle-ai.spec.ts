@@ -94,7 +94,10 @@ test.describe("07. Advanced Flows: Offline Mode, Split, New Cycle, Calendar & AI
     await switchTab(page, "history");
 
     // Клікаємо по першій транзакції ("Сільпо")
-    await page.getByText("Сільпо", { exact: true }).first().click();
+    await page
+      .getByRole("button", { name: "Відкрити операцію: Сільпо" })
+      .first()
+      .click();
 
     const actionSheet = page.getByRole("dialog", {
       name: /Редагування транзакції: Сільпо/,
